@@ -52,6 +52,12 @@ interface ShoppingRepository {
 
     /** Rejoint une liste à partir d'un lien d'invitation. Renvoie l'id de la liste. */
     suspend fun joinWithLink(link: String): String
+
+    /** Partage sans propriétaire : n'importe quel membre actif peut faire ces actions, sur cette liste uniquement. */
+    suspend fun acceptMember(listId: String, deviceId: String)
+    suspend fun refuseMember(listId: String, deviceId: String)
+    suspend fun removeMember(listId: String, deviceId: String)
+    suspend fun leaveList(listId: String)
 }
 
 data class SyncState(

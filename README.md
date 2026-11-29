@@ -8,8 +8,9 @@ On peut donc se séparer dans les rayons sans prendre deux fois la même chose.
 ## Statut
 
 **Étape 1 (cadrage) en cours de validation.** Le projet compile en squelette avec des écrans
-provisoires. Maquette interactive : <https://claude.ai/artifact/XGC1yvbaSwb4vyJzaErZbV> (source dans [`docs/maquette`](docs/maquette)).
-Simulateur à deux téléphones (invitation WhatsApp, synchro, réseau coupé) : <https://claude.ai/artifact/H2an4N6DS4d8Ftiv2PguPs> (source dans [`docs/simulateur`](docs/simulateur)).
+provisoires. **Référence actuelle des écrans : le simulateur à deux téléphones** (six onglets, partage sans
+propriétaire, invitation WhatsApp, synchro, réseau coupé) : <https://claude.ai/artifact/H2an4N6DS4d8Ftiv2PguPs> (source dans [`docs/simulateur`](docs/simulateur)).
+Première maquette, remplacée par le simulateur : <https://claude.ai/artifact/XGC1yvbaSwb4vyJzaErZbV> ([`docs/maquette`](docs/maquette)).
 
 | Étape | Contenu | État |
 |---|---|---|
@@ -92,36 +93,37 @@ Dans « Partager la liste », le bouton **Inviter par WhatsApp** ouvre WhatsApp 
 
 La partie après `#` contient l'identifiant de la liste et sa clé de chiffrement. Elle n'est jamais
 envoyée à la page web : le téléphone la lit et ouvre directement l'appli (Android App Links).
-Si l'appli n'est pas installée, la page propose de la télécharger. Pour retirer quelqu'un, on crée
-une nouvelle clé et on réinvite les autres.
+Si l'appli n'est pas installée, la page propose de la télécharger. Ouvrir le lien envoie une **demande** ;
+n'importe quel membre de la liste l'accepte. Pour retirer quelqu'un, n'importe quel membre le passe
+en « retiré » ; les autres téléphones changent alors la clé de la liste pour qu'il ne puisse plus suivre.
 
-## Écrans
+## Écrans (onglets)
 
-L'appli a six écrans, accessibles par une barre de navigation en bas, dans l'ordre d'une séance de courses.
-La messagerie (« Questions à tous ») est accessible depuis tous les écrans par une bulle en haut à droite.
+L'appli a six onglets en bas. Tant qu'aucune liste n'est créée ou choisie, seul l'onglet « Listes »
+est actif ; les autres sont grisés. Dès qu'une liste est créée ou choisie, tous les onglets
+s'activent et l'appli passe à « Compléter ». Tous les onglets travaillent sur la liste choisie.
+La messagerie (« Questions à tous ») est accessible depuis tous les onglets par une bulle en haut à droite.
 Au tout premier lancement, on saisit son prénom (affiché aux autres dans « pris par … »).
 
-1. **Préparer la liste**
-   - partir de la **liste précédente** (tous ses produits, remis « à prendre »),
-     des **produits manquants** de la liste précédente (ceux qui avaient été reportés),
-     ou d'une **nouvelle liste vide** ;
-   - **renommer** la liste ;
-   - **ajouter des produits à la main** (nom, quantité, unité pièces / g / ml)
-     **ou par scan du code-barres** (voir plus bas) ;
-   - modifier ou supprimer un produit ;
-   - bouton « Liste prête : la partager ».
-2. **Partager la liste** : participants, bouton **Inviter par WhatsApp** (message prêt avec le lien).
-3. **On fait les courses** : les produits à prendre. Pour éviter les fausses manipulations, les deux
+1. **Listes** : créer une liste vide, voir ses listes et en ouvrir une, **renommer** la liste choisie,
+   ou **repartir d'une liste existante** (tous ses produits remis « à prendre », ou seulement
+   ceux qui avaient été reportés) pour la modifier.
+2. **Compléter** : **ajouter des produits à la main** (nom, quantité, unité pièces / g / ml)
+   **ou par scan du code-barres** (voir plus bas) ; modifier ou supprimer un produit.
+3. **Partager** : l'accès à **cette liste uniquement**. Il n'y a **pas de propriétaire** : chaque
+   participant peut **inviter par WhatsApp**, **accepter ou refuser** une demande, **retirer l'accès**
+   de quelqu'un, ou **quitter** la liste. Celui qui ouvre le lien d'invitation envoie une demande ;
+   n'importe quel membre l'accepte.
+4. **Courses** : la liste brute des produits à prendre. Pour éviter les fausses manipulations, les deux
    boutons sont aux deux extrémités de la ligne : **reporter** tout à gauche (« pas en rayon ici »)
    et **caddie avec flèche** tout à droite (« je l'ai mis dans le caddie »). Un appui sur le nom permet
-   de **modifier** le produit (nom, marque, quantité, unité) ou de le **supprimer** ; un bouton permet
-   d'**ajouter** un produit. Chaque mouvement apparaît aussitôt chez les autres.
-4. **Dans le caddie** : les produits pris, avec « pris par Sophie · 10:42 », et « Ressortir » en cas d'erreur.
-5. **Produits reportés** : les produits pas trouvés, avec « Remettre » ; ils servent de base à la
-   prochaine liste (« produits manquants »).
-6. **Ticket de caisse** : prendre la photo du ticket, partagée avec la liste. Ce qu'on en fera
-   (suivi des dépenses, vérification…) sera décidé plus tard. « Terminer les courses » vide le caddie
-   et garde les reports pour la prochaine fois.
+   de **modifier** le produit ou de le **supprimer** ; un bouton permet d'**ajouter** un produit.
+   Chaque mouvement apparaît aussitôt chez les autres.
+5. **Reportés** : la sous-liste des produits pas trouvés, avec « Remettre » ; ils servent de base à la
+   prochaine liste.
+6. **Caddie** : la sous-liste des produits pris, avec « pris par Sophie · 10:42 » et « Ressortir » en cas
+   d'erreur. On y prend aussi la **photo du ticket de caisse** (usage à décider plus tard).
+   « Terminer les courses » vide le caddie et garde les reports pour la prochaine fois.
 
 ### Questions à tous (messagerie)
 
@@ -158,7 +160,8 @@ en ajouter ou en retirer une plus tard.
 ```
 liste
   id, name (renommable), createdAt, basedOn (id de la liste d'origine si réutilisée)
-  members{ deviceId: { name, joinedAt } }
+  members{ deviceId: { name, joinedAt, state (PENDING | ACTIVE | REMOVED), stateBy, stateAt } }
+            (pas de propriétaire : tout membre ACTIVE peut accepter, refuser ou retirer)
   items{ itemId: { name, brand, quantity (nombre), unit (PIECE | GRAM | MILLILITER),
                    status (TO_BUY | IN_CART | POSTPONED), statusBy, statusByName, statusAt,
                    addedBy, createdAt, barcode } }
@@ -179,7 +182,7 @@ app/src/main/java/fr/pascal/listecourses/
   MainActivity.kt              point d'entrée
   data/Models.kt               classes du modèle de données
   data/ShoppingRepository.kt   contrat d'accès aux données (implémentation Automerge + synchro à l'étape 2)
-  ui/AppNavigation.kt          navigation entre les 5 écrans
+  ui/AppNavigation.kt          navigation entre les 6 onglets
   ui/screens/                  écrans (provisoires pour l'instant)
   ui/theme/                    couleurs et thème
 ```

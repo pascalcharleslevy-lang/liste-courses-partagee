@@ -7,36 +7,44 @@ import androidx.navigation.compose.rememberNavController
 import fr.pascal.listecourses.ui.screens.PlaceholderScreen
 
 /**
- * Les six écrans d'une séance de courses (voir README, section « Écrans »),
- * accessibles par une barre de navigation en bas. Contenu réel à partir de l'étape 2.
+ * Les six onglets (voir README, section « Écrans »). Tant qu'aucune liste n'est choisie,
+ * seul LISTS est actif ; dès qu'une liste est créée ou choisie, tous s'activent et on va sur FILL.
+ * Le ticket de caisse se prend dans CART. Contenu réel à partir de l'étape 2.
  */
 object Routes {
-    const val PREPARE = "preparer"
+    const val LISTS = "listes"
+    const val FILL = "completer"
     const val SHARE = "partager"
     const val SHOP = "courses"
-    const val CART = "caddie"
     const val POSTPONED = "reportes"
-    const val RECEIPT = "ticket"
+    const val CART = "caddie"
+
+    /** Onglets accessibles sans liste choisie. */
+    val withoutList = setOf(LISTS)
 }
 
 @Composable
 fun AppNavigation() {
     val nav = rememberNavController()
-    NavHost(navController = nav, startDestination = Routes.PREPARE) {
-        composable(Routes.PREPARE) {
+    NavHost(navController = nav, startDestination = Routes.LISTS) {
+        composable(Routes.LISTS) {
             PlaceholderScreen(
-                title = "Préparer la liste",
-                description = "Partir de la liste précédente, des produits manquants ou d'une liste vide. Renommer, ajouter à la main ou par scan.",
-                actionLabel = "Liste prête : la partager",
-                onAction = { nav.navigate(Routes.SHARE) },
+                title = "Choisir ou créer une liste",
+                description = "Créer une liste, ouvrir une liste existante, la renommer, ou repartir d'une liste (tous les produits ou seulement les reportés).",
+                actionLabel = "Ouvrir la liste",
+                onAction = { nav.navigate(Routes.FILL) },
+            )
+        }
+        composable(Routes.FILL) {
+            PlaceholderScreen(
+                title = "Compléter la liste",
+                description = "Ajouter à la main ou par scan, modifier, supprimer.",
             )
         }
         composable(Routes.SHARE) {
             PlaceholderScreen(
                 title = "Partager la liste",
-                description = "Participants et invitation par WhatsApp.",
-                actionLabel = "Aller faire les courses",
-                onAction = { nav.navigate(Routes.SHOP) },
+                description = "Sans propriétaire : inviter par WhatsApp, accepter, refuser, retirer, quitter. Cette liste uniquement.",
             )
         }
         composable(Routes.SHOP) {
@@ -45,14 +53,11 @@ fun AppNavigation() {
                 description = "Reporter à gauche, caddie à droite. Ajouter, modifier, supprimer un produit.",
             )
         }
-        composable(Routes.CART) {
-            PlaceholderScreen(title = "Dans le caddie", description = "Produits pris, par qui et quand.")
-        }
         composable(Routes.POSTPONED) {
             PlaceholderScreen(title = "Produits reportés", description = "Pas trouvés ici, base de la prochaine liste.")
         }
-        composable(Routes.RECEIPT) {
-            PlaceholderScreen(title = "Ticket de caisse", description = "Photo du ticket, usage à définir.")
+        composable(Routes.CART) {
+            PlaceholderScreen(title = "Dans le caddie", description = "Produits pris, par qui et quand. Photo du ticket de caisse.")
         }
     }
 }
