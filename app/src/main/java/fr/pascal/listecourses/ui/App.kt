@@ -117,9 +117,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.core.content.FileProvider
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -458,34 +455,20 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
     var code by remember { mutableStateOf("") }
     var source by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
-    var choices by remember { mutableStateOf<List<Product>>(emptyList()) }
     fun fill(p: Product) {
         name = p.name; brand = p.brand; unit = p.unit
         qty = formatQty(p.qty, p.unit).substringBefore(' ')
         source = p.source.substringBefore(" (")
         msg = null
     }
-    // 1) le téléphone lit le code-barres (sans aucune base) ; 2) le numéro lu est envoyé à toutes les bases gratuites.
-    fun scan() {
-        val opts = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
-            .build()
-        GmsBarcodeScanning.getClient(ctx, opts).startScan()
-            .addOnSuccessListener { b ->
-                val c = b.rawValue ?: return@addOnSuccessListener
-                code = c; source = ""
-                msg = "Code $c · recherche…"
-                scope.launch {
-                    val found = ProductLookup.lookupAll(c)
-                    when (found.size) {
-                        0 -> msg = "Code $c · inconnu des bases, à saisir"
-                        1 -> fill(found[0])
-                        else -> { msg = null; choices = found }
-                    }
-                }
-            }
-            .addOnFailureListener { msg = "Scan impossible" }
-    }
+    var scanning by remember { mutableStateOf(false) }
+    if (scanning) ScanFlow(
+        onResult = { c, p ->
+            scanning = false; code = c
+            if (p != null) fill(p) else { source = ""; msg = "Code $c · inconnu des bases, à saisir" }
+        },
+        onCancel = { scanning = false },
+    )
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(if (item == null) "Ajouter un produit" else "Modifier le produit") },
@@ -496,7 +479,7 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
                 OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 UnitPicker(unit) { unit = it }
                 if (item == null) {
-                    OutlinedButton(onClick = { scan() }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scanner un code-barres")
                     }
                     (msg ?: if (source.isNotEmpty()) "Code $code · $source" else null)?.let { Text(it, fontSize = 12.sp) }
@@ -519,23 +502,6 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
             }) { Text("Enregistrer") }
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
-    )
-    if (choices.isNotEmpty()) AlertDialog(
-        onDismissRequest = { choices = emptyList() },
-        title = { Text("Quel produit ?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                choices.forEach { p ->
-                    Card(Modifier.fillMaxWidth().clickable { fill(p); choices = emptyList() }) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text(p.name, fontWeight = FontWeight.SemiBold)
-                            Text(listOf(p.brand, formatQty(p.qty, p.unit), p.source).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Annuler") } },
     )
 }
 

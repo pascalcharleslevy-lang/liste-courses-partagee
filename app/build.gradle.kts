@@ -79,8 +79,11 @@ dependencies {
     // Synchro à distance : WebRTC direct + rendez-vous par relais Nostr publics (gratuit)
     implementation(libs.webrtc)
     implementation(libs.okhttp)
-    // Scan du code-barres (écran de scan fourni par Google Play services, sans autorisation caméra)
-    implementation(libs.code.scanner)
+    // Scan du code-barres dans l'appli : caméra (CameraX) + lecture du code par ZXing (libre, sans Google)
+    implementation(libs.camera.camera2)
+    implementation(libs.camera.lifecycle)
+    implementation(libs.camera.view)
+    implementation(libs.zxing.core)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

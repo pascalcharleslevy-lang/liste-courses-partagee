@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -23,14 +24,18 @@ object ProductLookup {
         "Open Products Facts" to "https://world.openproductsfacts.org",
     )
 
+    /** Noms des bases interrogées, dans l'ordre d'affichage. */
+    val BASES: List<String> = OPEN_FACTS.map { it.first } + "UPCitemdb"
+
     /**
-     * Interroge toutes les bases gratuites en même temps et renvoie toutes les réponses trouvées
-     * (sans doublon de nom). Plusieurs réponses différentes → l'appli laisse choisir.
+     * Interroge toutes les bases gratuites en même temps. [onBase] est appelé (sur le fil principal)
+     * dès qu'une base a répondu. Renvoie toutes les réponses trouvées, sans doublon de nom.
      */
-    suspend fun lookupAll(code: String): List<Product> = coroutineScope {
+    suspend fun lookupAll(code: String, onBase: (String, Product?) -> kotlin.Unit = { _, _ -> }): List<Product> = coroutineScope {
         val cached = Repo.knownProduct(code)?.let { it.copy(source = it.source + " (déjà scanné)") }
-        val jobs = OPEN_FACTS.map { (label, base) -> async(Dispatchers.IO) { openFacts(label, base, code) } } +
-            async(Dispatchers.IO) { upcItemDb(code) }
+        val jobs = OPEN_FACTS.map { (label, base) ->
+            async(Dispatchers.IO) { openFacts(label, base, code).also { r -> withContext(Dispatchers.Main) { onBase(label, r) } } }
+        } + async(Dispatchers.IO) { upcItemDb(code).also { r -> withContext(Dispatchers.Main) { onBase("UPCitemdb", r) } } }
         val found = listOfNotNull(cached) + jobs.awaitAll().filterNotNull()
         found.distinctBy { (it.name.trim() + "|" + it.brand.trim()).lowercase() }
     }
