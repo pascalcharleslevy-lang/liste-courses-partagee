@@ -100,8 +100,9 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
     val status = remember { mutableStateMapOf<String, Product?>() }
     var results by remember { mutableStateOf<List<Product>>(emptyList()) }
 
-    LaunchedEffect(phase) {
-        if (phase == Phase.FOUND) {
+    // Clé = le code lu, et non la phase : changer de phase ne doit pas annuler la recherche en cours.
+    LaunchedEffect(code) {
+        if (code.isNotEmpty()) {
             delay(700)
             phase = Phase.BASES
             val found = ProductLookup.lookupAll(code) { base, p -> status[base] = p }
