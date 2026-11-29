@@ -34,9 +34,14 @@ import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PersonAdd
@@ -423,98 +428,14 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     editing?.let { EditDialog(list.id, it) { editing = null } }
 }
 
-/** Ajouter un produit : à la main, ou par code-barres (toutes les bases gratuites interrogées). */
+/** Un seul bouton : il ouvre la saisie, avec le scan du code-barres en dessous. */
 @Composable
 private fun AddProduct(listId: String) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var manual by remember { mutableStateOf(false) }
-    var msg by remember { mutableStateOf<String?>(null) }
-    var choices by remember { mutableStateOf<List<Product>>(emptyList()) }
-    var scanned by remember { mutableStateOf<Product?>(null) }
-    fun scan() {
-        val opts = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
-            .build()
-        GmsBarcodeScanning.getClient(ctx, opts).startScan()
-            .addOnSuccessListener { b ->
-                val code = b.rawValue ?: return@addOnSuccessListener
-                msg = "Recherche…"
-                scope.launch {
-                    val found = ProductLookup.lookupAll(code)
-                    msg = null
-                    when (found.size) {
-                        0 -> scanned = Product(code, "", "", 1.0, QtyUnit.PIECE, "")
-                        1 -> scanned = found[0]
-                        else -> choices = found
-                    }
-                }
-            }
-            .addOnFailureListener { msg = "Scan impossible" }
+    var open by remember { mutableStateOf(false) }
+    Button(onClick = { open = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        Icon(Icons.Filled.AddCircle, null); Spacer(Modifier.width(8.dp)); Text("Ajouter un produit")
     }
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { manual = true }, modifier = Modifier.weight(1f).height(52.dp)) {
-                Icon(Icons.Filled.Edit, null); Spacer(Modifier.width(6.dp)); Text("À la main")
-            }
-            Button(
-                onClick = { scan() }, modifier = Modifier.weight(1f).height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B1F1A)),
-            ) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("Code-barres") }
-        }
-        msg?.let { Text(it, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
-    }
-    if (manual) EditDialog(listId, null) { manual = false }
-    if (choices.isNotEmpty()) AlertDialog(
-        onDismissRequest = { choices = emptyList() },
-        title = { Text("Quel produit ?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                choices.forEach { p ->
-                    Card(Modifier.fillMaxWidth().clickable { scanned = p; choices = emptyList() }) {
-                        Column(Modifier.padding(10.dp)) {
-                            Text(p.name, fontWeight = FontWeight.SemiBold)
-                            Text(listOf(p.brand, formatQty(p.qty, p.unit), p.source).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Annuler") } },
-    )
-    scanned?.let { ScanDialog(listId, it) { scanned = null } }
-}
-
-@Composable
-private fun ScanDialog(listId: String, p: Product, onDone: () -> kotlin.Unit) {
-    var name by remember { mutableStateOf(p.name) }
-    var brand by remember { mutableStateOf(p.brand) }
-    var qty by remember { mutableStateOf(formatQty(p.qty, p.unit).substringBefore(' ')) }
-    var unit by remember { mutableStateOf(p.unit) }
-    AlertDialog(
-        onDismissRequest = onDone,
-        title = { Text(if (p.source.isEmpty()) "Produit inconnu" else "Produit trouvé") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${p.code}" + if (p.source.isEmpty()) "" else " · ${p.source}", fontSize = 12.sp)
-                OutlinedTextField(name, { name = it }, label = { Text("Produit") }, singleLine = true)
-                OutlinedTextField(brand, { brand = it }, label = { Text("Marque") }, singleLine = true)
-                OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                UnitPicker(unit) { unit = it }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
-                if (name.isNotBlank()) {
-                    Repo.addItem(listId, name.trim(), q, unit, brand.trim(), p.code)
-                    Repo.rememberProduct(listId, Product(p.code, name.trim(), brand.trim(), q, unit, p.source.substringBefore(" (").ifEmpty { "saisie" }))
-                }
-                onDone()
-            }) { Text("Ajouter") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
-    )
+    if (open) EditDialog(listId, null) { open = false }
 }
 
 @Composable
@@ -528,19 +449,58 @@ private fun detail(x: Item) = (if (x.brand.isNotBlank()) x.brand + " · " else "
 
 @Composable
 private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(item?.name ?: "") }
     var brand by remember { mutableStateOf(item?.brand ?: "") }
     var qty by remember { mutableStateOf(item?.let { formatQty(it.qty, it.unit).substringBefore(' ') } ?: "") }
     var unit by remember { mutableStateOf(item?.unit ?: QtyUnit.PIECE) }
+    var code by remember { mutableStateOf("") }
+    var source by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var choices by remember { mutableStateOf<List<Product>>(emptyList()) }
+    fun fill(p: Product) {
+        name = p.name; brand = p.brand; unit = p.unit
+        qty = formatQty(p.qty, p.unit).substringBefore(' ')
+        source = p.source.substringBefore(" (")
+        msg = null
+    }
+    // 1) le téléphone lit le code-barres (sans aucune base) ; 2) le numéro lu est envoyé à toutes les bases gratuites.
+    fun scan() {
+        val opts = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+            .build()
+        GmsBarcodeScanning.getClient(ctx, opts).startScan()
+            .addOnSuccessListener { b ->
+                val c = b.rawValue ?: return@addOnSuccessListener
+                code = c; source = ""
+                msg = "Code $c · recherche…"
+                scope.launch {
+                    val found = ProductLookup.lookupAll(c)
+                    when (found.size) {
+                        0 -> msg = "Code $c · inconnu des bases, à saisir"
+                        1 -> fill(found[0])
+                        else -> { msg = null; choices = found }
+                    }
+                }
+            }
+            .addOnFailureListener { msg = "Scan impossible" }
+    }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(if (item == null) "Ajouter un produit" else "Modifier le produit") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Produit") }, singleLine = true)
-                OutlinedTextField(brand, { brand = it }, label = { Text("Marque (facultatif)") }, singleLine = true)
+                OutlinedTextField(brand, { brand = it }, label = { Text("Marque") }, singleLine = true)
                 OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 UnitPicker(unit) { unit = it }
+                if (item == null) {
+                    OutlinedButton(onClick = { scan() }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scanner un code-barres")
+                    }
+                    (msg ?: if (source.isNotEmpty()) "Code $code · $source" else null)?.let { Text(it, fontSize = 12.sp) }
+                }
                 if (item != null) TextButton(onClick = { Repo.deleteItem(listId, item.id); onDone() }) {
                     Text("Supprimer le produit", color = Color(0xFFB42318))
                 }
@@ -550,13 +510,32 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
             Button(onClick = {
                 val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
                 if (name.isNotBlank()) {
-                    if (item == null) Repo.addItem(listId, name.trim(), q, unit, brand.trim())
-                    else Repo.editItem(listId, item.id, name.trim(), q, unit, brand.trim())
+                    if (item == null) {
+                        Repo.addItem(listId, name.trim(), q, unit, brand.trim(), code)
+                        if (code.isNotEmpty()) Repo.rememberProduct(listId, Product(code, name.trim(), brand.trim(), q, unit, source.ifEmpty { "saisie" }))
+                    } else Repo.editItem(listId, item.id, name.trim(), q, unit, brand.trim())
                 }
                 onDone()
             }) { Text("Enregistrer") }
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
+    if (choices.isNotEmpty()) AlertDialog(
+        onDismissRequest = { choices = emptyList() },
+        title = { Text("Quel produit ?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                choices.forEach { p ->
+                    Card(Modifier.fillMaxWidth().clickable { fill(p); choices = emptyList() }) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(p.name, fontWeight = FontWeight.SemiBold)
+                            Text(listOf(p.brand, formatQty(p.qty, p.unit), p.source).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Annuler") } },
     )
 }
 
@@ -603,38 +582,21 @@ private fun ShareScreen(list: ListState) {
 @Composable
 private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
     var editing by remember { mutableStateOf<Item?>(null) }
-    var sorting by rememberSaveable { mutableStateOf(false) }
     val order by Repo.order.collectAsState()
     val todo = Repo.mine(list.id, list.todo, order)
+    val cur by rememberUpdatedState(list)
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragY by remember { mutableStateOf(0f) }
+    val heights = remember { mutableMapOf<String, Int>() }
+    val gap = with(LocalDensity.current) { 6.dp.toPx() }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                if (sorting) Text("Mon ordre", fontWeight = FontWeight.SemiBold)
-                else Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                if (todo.size > 1) TextButton(onClick = { sorting = !sorting }) {
-                    if (sorting) Text("OK") else { Icon(Icons.Filled.SwapVert, null); Text("Ordre") }
-                }
-                if (!sorting) Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        if (sorting) items(todo, key = { it.id }) { x ->
-            val i = todo.indexOf(x)
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Color(0xFFE3E6DF))) {
-                Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Text(detail(x), fontSize = 12.sp)
-                    }
-                    IconButton(onClick = { Repo.move(list.id, list.items, list.todo, x.id, -1) }, enabled = i > 0) {
-                        Icon(Icons.Filled.KeyboardArrowUp, "Monter ${x.name}")
-                    }
-                    IconButton(onClick = { Repo.move(list.id, list.items, list.todo, x.id, 1) }, enabled = i < todo.size - 1) {
-                        Icon(Icons.Filled.KeyboardArrowDown, "Descendre ${x.name}")
-                    }
-                }
-            }
-        }
-        if (!sorting && list.todo.isEmpty()) item {
+        if (list.todo.isEmpty()) item {
             Card {
                 Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.Bold)
@@ -642,15 +604,40 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 }
             }
         }
-        if (!sorting) items(todo, key = { it.id }) { x ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Color(0xFFE3E6DF))) {
+        items(todo, key = { it.id }) { x ->
+            val dragging = dragId == x.id
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Color(0xFFE3E6DF)),
+                modifier = Modifier
+                    .onSizeChanged { heights[x.id] = it.height }
+                    .zIndex(if (dragging) 1f else 0f)
+                    .graphicsLayer { translationY = if (dragging) dragY else 0f; shadowElevation = if (dragging) 12f else 0f },
+            ) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Reporter tout à gauche, caddie tout à droite : jamais côte à côte.
                     Surface(
                         onClick = { Repo.setStatus(list.id, x.id, Status.LATER) },
                         shape = RoundedCornerShape(12.dp), color = LaterBg, modifier = Modifier.size(52.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, "Reporter ${x.name}", tint = LaterOrange) } }
-                    Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 10.dp, vertical = 4.dp)) {
+                    // Poignée ≡ : glisser pour changer l'ordre (réglage personnel, non synchronisé).
+                    Box(
+                        Modifier.padding(start = 6.dp).size(width = 32.dp, height = 52.dp).pointerInput(x.id) {
+                            detectDragGestures(
+                                onDragStart = { dragId = x.id; dragY = 0f },
+                                onDragEnd = { dragId = null; dragY = 0f },
+                                onDragCancel = { dragId = null; dragY = 0f },
+                            ) { change, amount ->
+                                change.consume()
+                                dragY += amount.y
+                                val step = (heights[x.id] ?: 150) + gap
+                                val l = cur
+                                if (dragY > step / 2 && Repo.move(l.id, l.items, l.todo, x.id, 1)) dragY -= step
+                                else if (dragY < -step / 2 && Repo.move(l.id, l.items, l.todo, x.id, -1)) dragY += step
+                            }
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.DragHandle, "Déplacer ${x.name}", tint = Color(0xFF8A9286)) }
+                    Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
                         Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         Text(detail(x), fontSize = 12.sp)
                     }
@@ -664,7 +651,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 }
             }
         }
-        if (!sorting) item { AddProduct(list.id) }
+        item { AddProduct(list.id) }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
 }

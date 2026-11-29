@@ -13,6 +13,7 @@ import java.util.UUID
  * Aucun serveur : les autres téléphones reçoivent les ops par [onLocalOp] (voir NearbySync).
  */
 object Repo {
+    const val DOWNLOAD_PAGE = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/"
     const val INVITE_BASE = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/rejoindre"
 
     private lateinit var dir: File
@@ -87,14 +88,14 @@ object Repo {
     }
 
     /** Fait monter (delta = -1) ou descendre (+1) un produit parmi [visible], pour ce téléphone seulement. */
-    fun move(listId: String, all: List<Item>, visible: List<Item>, itemId: String, delta: Int) {
+    fun move(listId: String, all: List<Item>, visible: List<Item>, itemId: String, delta: Int): Boolean {
         val v = mine(listId, visible).map { it.id }
         val i = v.indexOf(itemId)
         val j = i + delta
-        if (i < 0 || j !in v.indices) return
+        if (i < 0 || j !in v.indices) return false
         val full = mine(listId, all).map { it.id }.toMutableList()
         val a = full.indexOf(v[i]); val b = full.indexOf(v[j])
-        if (a < 0 || b < 0) return
+        if (a < 0 || b < 0) return false
         full[a] = v[j]; full[b] = v[i]
         _order.value = _order.value + (listId to full)
         runCatching {
@@ -102,6 +103,7 @@ object Repo {
             _order.value.forEach { (k, ids) -> o.put(k, org.json.JSONArray(ids)) }
             orderFile.writeText(o.toString())
         }
+        return true
     }
 
     fun setName(n: String) {
@@ -233,9 +235,10 @@ object Repo {
         val doc = docs[listId] ?: return ""
         val st = doc.state()
         val link = "$INVITE_BASE#" + listOf(doc.id, doc.key, Uri.encode(st.name)).joinToString(".")
-        return "${_name.value} vous invite à la liste de courses « ${st.name} ».\n\n" +
-            "Pour la rejoindre : installez l'appli Un caddie pour deux, puis appuyez longuement sur ce message, " +
-            "« Partager » (ou « Copier »), et choisissez l'appli (ou « Coller une invitation » dans Listes).\n\n$link"
+        return "🛒 *Inscription à la liste « ${st.name} »*\n" +
+            "${_name.value} vous invite. Touchez ce lien :\n$link\n\n" +
+            "📲 *Téléchargement de l’application*\n" +
+            "Si vous n’avez pas encore l’appli Un caddie pour deux (Android) :\n$DOWNLOAD_PAGE"
     }
 
     /** Rejoint une liste à partir du texte d'invitation. Renvoie l'id de la liste, ou null. */
