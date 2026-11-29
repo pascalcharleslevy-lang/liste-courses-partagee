@@ -13,7 +13,7 @@ provisoires. La synchronisation réelle arrive à l'étape 2.
 | Étape | Contenu | État |
 |---|---|---|
 | 1. Cadrage | Choix techniques, écrans, modèle de données, squelette | ✅ |
-| 2. Prototype | Créer une liste, ajouter, cocher, voir le cochage en direct | à venir |
+| 2. Prototype | Créer une liste, ajouter, mettre au caddie ou reporter, voir le changement en direct | à venir |
 | 3. Partage | Code et lien d'invitation, s'abonner, « pris par … » | à venir |
 | 4. Scan code-barres | Scanner un produit pour remplir nom, photo et quantité | à venir |
 | 5. Tests et APK | Tests en magasin, réseau faible, APK à installer | à venir |
@@ -36,9 +36,12 @@ Android 8.0 minimum (`minSdk 26`), cible Android 15 (`targetSdk 35`).
 1. **Bienvenue** : au premier lancement, on saisit son prénom (affiché aux autres dans « pris par … »).
 2. **Mes listes** : les listes auxquelles je suis abonné. Boutons « Nouvelle liste » et « Rejoindre avec un code ».
 3. **Liste de courses** (l'écran principal, en magasin) :
-   - en haut, les articles **à prendre** ; un appui sur la case = « je l'ai mis dans le caddie » ;
-   - l'article coché quitte la partie « à prendre » chez tout le monde en moins d'une seconde ;
-   - en bas, une section repliable **Dans le caddie** avec « pris par Marie, 10 h 42 », et la possibilité de décocher en cas d'erreur ;
+   - en haut, les articles **à prendre**, chacun avec deux boutons :
+     **caddie avec flèche** = « je l'ai mis dans le caddie », et **reporter** = « pas en rayon ici, on le prendra ailleurs » ;
+   - l'article quitte la partie « à prendre » chez tout le monde en moins d'une seconde ;
+   - une section **Dans le caddie** avec « pris par Sophie · 10:42 », et une section **Reporté** (« reporté par vous »),
+     avec dans les deux la possibilité d'annuler en cas d'erreur ;
+   - en fin de courses, « Terminer les courses » vide le caddie et remet les articles reportés dans « À prendre » ;
    - un champ en bas d'écran pour ajouter un article : nom, quantité, et unité au choix entre **pièces** (3 bouteilles d'eau), **grammes** ou **millilitres** (affichés en kg / L à partir de 1 000) ;
    - glisser pour supprimer un article.
 4. **Partager la liste** : affiche le code d'invitation, bouton « Envoyer le lien », liste des abonnés.
@@ -78,12 +81,12 @@ en ajouter ou en retirer une plus tard.
 users/{uid}                     displayName
 lists/{listId}                  name, ownerId, memberIds[], memberNames{uid: prénom}, inviteCode, createdAt
 lists/{listId}/items/{itemId}   name, quantity (nombre), unit (PIECE | GRAM | MILLILITER), addedBy, createdAt,
-                                checked, checkedBy, checkedByName, checkedAt
+                                status (TO_BUY | IN_CART | POSTPONED), statusBy, statusByName, statusAt
 inviteCodes/{code}              listId, createdBy
 products/{barcode}              name, brand, imageUrl, quantity, unit, source, updatedAt   (cache du scan, étape 4)
 ```
 
-Quand deux personnes cochent le même article presque en même temps, c'est la
+Quand deux personnes changent le même article presque en même temps, c'est la
 première écriture qui compte (transaction Firestore) : l'article affiche le nom
 de celle ou celui qui l'a pris en premier.
 

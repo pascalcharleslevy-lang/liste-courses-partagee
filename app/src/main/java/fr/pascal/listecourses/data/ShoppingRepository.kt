@@ -16,9 +16,14 @@ interface ShoppingRepository {
     suspend fun createList(name: String): String
     suspend fun addItem(listId: String, name: String, quantity: Double = 1.0, unit: QuantityUnit = QuantityUnit.PIECE)
 
-    /** Coche l'article au nom de l'utilisateur courant (« je l'ai mis dans le caddie »). */
-    suspend fun checkItem(listId: String, itemId: String)
-    suspend fun uncheckItem(listId: String, itemId: String)
+    /**
+     * Change le statut d'un article au nom de l'utilisateur courant :
+     * IN_CART (mis dans le caddie), POSTPONED (reporté) ou TO_BUY (annuler).
+     */
+    suspend fun setStatus(listId: String, itemId: String, status: ItemStatus)
+
+    /** Après les courses : vide « Dans le caddie » et remet les articles reportés dans « À prendre ». */
+    suspend fun finishShopping(listId: String)
     suspend fun deleteItem(listId: String, itemId: String)
 
     /** Rejoint une liste à partir d'un code d'invitation. Renvoie l'id de la liste. */

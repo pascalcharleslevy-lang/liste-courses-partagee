@@ -45,6 +45,16 @@ enum class QuantityUnit(val symbol: String) {
     }
 }
 
+/** Les deux façons de « cocher » un article, plus l'état de départ. */
+enum class ItemStatus {
+    /** Encore à prendre : visible chez tout le monde dans « À prendre ». */
+    TO_BUY,
+    /** Mis dans le caddie (icône caddie + flèche). */
+    IN_CART,
+    /** Reporté : pas trouvé dans ce magasin, à prendre plus tard ailleurs. Reste sur la liste pour la prochaine fois. */
+    POSTPONED,
+}
+
 data class ShoppingItem(
     val id: String = "",
     val name: String = "",
@@ -53,11 +63,12 @@ data class ShoppingItem(
     val unit: QuantityUnit = QuantityUnit.PIECE,
     val addedBy: String = "",
     val createdAt: Timestamp? = null,
-    /** Coché = mis dans le caddie par quelqu'un : disparaît de la liste « à prendre » de tous. */
-    val checked: Boolean = false,
-    val checkedBy: String? = null,
-    val checkedByName: String? = null,
-    val checkedAt: Timestamp? = null,
+    /** À prendre, dans le caddie, ou reporté (absent du magasin, à prendre ailleurs). */
+    val status: ItemStatus = ItemStatus.TO_BUY,
+    /** Qui a changé le statut en dernier, et quand (« pris par Sophie · 10:42 »). */
+    val statusBy: String? = null,
+    val statusByName: String? = null,
+    val statusAt: Timestamp? = null,
 )
 
 data class InviteCode(
