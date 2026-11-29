@@ -1,0 +1,213 @@
+package fr.pascal.listecourses.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * Moteur de fusion sans serveur.
+ *
+ * Chaque liste est un journal d'opérations (op). Chaque téléphone garde toutes les ops de la liste.
+ * Fusionner deux téléphones = faire l'union de leurs ops. L'état de la liste se recalcule en
+ * rejouant les ops dans un ordre que tous les téléphones partagent (horloge de Lamport, puis
+ * identifiant du téléphone, puis identifiant de l'op) : tout le monde arrive au même résultat,
+ * et pour un même champ, le changement le plus récent gagne.
+ *
+ * Format d'une op (JSON) :
+ *   id   identifiant unique
+ *   c    horloge de Lamport
+ *   dev  identifiant du téléphone auteur
+ *   who  prénom de l'auteur
+ *   t    type : name | add | edit | del | status | member | ask | answer
+ *   i    produit ou question concerné (selon le type)
+ *   ...  champs propres au type
+ */
+
+enum class QtyUnit(val code: String, val label: String) {
+    PIECE("piece", "pièces"), GRAM("g", "g"), MILLILITER("ml", "ml");
+
+    companion object {
+        fun of(code: String?) = entries.firstOrNull { it.code == code } ?: PIECE
+    }
+}
+
+enum class Status(val code: String) {
+    TODO("todo"), CART("cart"), LATER("later");
+
+    companion object {
+        fun of(code: String?) = entries.firstOrNull { it.code == code } ?: TODO
+    }
+}
+
+data class Item(
+    val id: String,
+    val name: String,
+    val brand: String,
+    val qty: Double,
+    val unit: QtyUnit,
+    val status: Status,
+    val statusBy: String,
+    val statusAt: Long,
+    val order: Long,
+)
+
+data class Member(val dev: String, val name: String, val active: Boolean)
+
+data class Answer(val who: String, val at: Long, val text: String)
+
+data class Question(
+    val id: String,
+    val who: String,
+    val at: Long,
+    val text: String,
+    val itemId: String?,
+    val answers: List<Answer>,
+)
+
+data class ListState(
+    val id: String,
+    val name: String,
+    val items: List<Item>,
+    val members: List<Member>,
+    val questions: List<Question>,
+) {
+    val todo get() = items.filter { it.status == Status.TODO }
+    val cart get() = items.filter { it.status == Status.CART }
+    val later get() = items.filter { it.status == Status.LATER }
+    fun item(id: String?) = items.firstOrNull { it.id == id }
+}
+
+/** Un produit changé par plusieurs personnes pendant une coupure. */
+data class Conflict(val listId: String, val itemId: String, val itemName: String, val text: String)
+
+class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> = mutableListOf()) {
+
+    private val ids = HashSet<String>().apply { ops.forEach { add(it.getString("id")) } }
+
+    fun has(opId: String) = opId in ids
+
+    fun nextClock(): Long = (ops.maxOfOrNull { it.optLong("c") } ?: 0L) + 1
+
+    fun add(op: JSONObject): Boolean {
+        val oid = op.getString("id")
+        if (oid in ids) return false
+        ids.add(oid)
+        ops.add(op)
+        return true
+    }
+
+    fun opIds(): Set<String> = ids
+
+    private fun sorted() = ops.sortedWith(
+        compareBy<JSONObject>({ it.optLong("c") }, { it.optString("dev") }, { it.optString("id") })
+    )
+
+    fun state(fallbackName: String = "Liste"): ListState {
+        var name = fallbackName
+        val items = LinkedHashMap<String, Item>()
+        val deleted = HashSet<String>()
+        val members = LinkedHashMap<String, Member>()
+        val questions = LinkedHashMap<String, Question>()
+        for (op in sorted()) {
+            val i = op.optString("i")
+            val who = op.optString("who")
+            val at = op.optLong("at")
+            when (op.optString("t")) {
+                "name" -> name = op.optString("name", name)
+                "add" -> if (i !in items && i !in deleted) items[i] = Item(
+                    id = i, name = op.optString("name"), brand = op.optString("brand"),
+                    qty = op.optDouble("qty", 1.0), unit = QtyUnit.of(op.optString("unit")),
+                    status = Status.of(op.optString("s")), statusBy = who, statusAt = at, order = op.optLong("c"),
+                )
+                "edit" -> items[i]?.let {
+                    items[i] = it.copy(
+                        name = op.optString("name", it.name), brand = op.optString("brand", it.brand),
+                        qty = op.optDouble("qty", it.qty), unit = QtyUnit.of(op.optString("unit", it.unit.code)),
+                    )
+                }
+                "del" -> { items.remove(i); deleted.add(i) }
+                "status" -> items[i]?.let {
+                    items[i] = it.copy(status = Status.of(op.optString("s")), statusBy = who, statusAt = at)
+                }
+                "member" -> {
+                    val dev = op.optString("target")
+                    members[dev] = Member(dev, op.optString("name"), op.optString("state") != "removed")
+                }
+                "ask" -> if (i !in questions) questions[i] = Question(
+                    i, who, at, op.optString("text"), op.optString("item").ifEmpty { null }, emptyList(),
+                )
+                "answer" -> questions[i]?.let {
+                    questions[i] = it.copy(answers = it.answers + Answer(who, at, op.optString("text")))
+                }
+            }
+        }
+        return ListState(id, name, items.values.sortedBy { it.order }, members.values.toList(), questions.values.toList())
+    }
+
+    /**
+     * Fusionne les ops d'un autre téléphone, qui nous envoie TOUT son journal.
+     * Conflit : un produit touché à la fois par des ops qu'on ne connaissait pas
+     * et par nos propres ops que l'autre ne connaissait pas (changements faits en parallèle).
+     */
+    fun mergeFull(incoming: List<JSONObject>, myDev: String): Pair<Boolean, List<Conflict>> {
+        val theirIds = incoming.map { it.getString("id") }.toSet()
+        val mineUnknown = ops.filter { it.getString("id") !in theirIds && it.optString("dev") == myDev && isItemChange(it) }
+        val newOps = incoming.filter { !has(it.getString("id")) }
+        newOps.forEach { add(it) }
+        if (newOps.isEmpty()) return false to emptyList()
+        val theirsNew = newOps.filter { isItemChange(it) }
+        val conflicts = mutableListOf<Conflict>()
+        val st = state()
+        for (itemId in mineUnknown.map { it.optString("i") }.toSet()) {
+            val theirs = theirsNew.filter { it.optString("i") == itemId }
+            if (theirs.isEmpty()) continue
+            val mine = mineUnknown.filter { it.optString("i") == itemId }
+            val a = mine.maxBy { it.optLong("c") }
+            val b = theirs.maxBy { it.optLong("c") }
+            val win = if (compareOps(a, b) >= 0) a else b
+            val nm = st.item(itemId)?.name ?: "produit supprimé"
+            val text = "${a.optString("who")} ${verb(a)}, ${b.optString("who")} ${verb(b)} pendant la coupure. " +
+                "Gardé : le changement de ${win.optString("who")} (le plus récent). Vérifiez."
+            conflicts.add(Conflict(id, itemId, nm, text))
+        }
+        return true to conflicts
+    }
+
+    private fun compareOps(a: JSONObject, b: JSONObject): Int {
+        val c = a.optLong("c").compareTo(b.optLong("c"))
+        if (c != 0) return c
+        val d = a.optString("dev").compareTo(b.optString("dev"))
+        if (d != 0) return d
+        return a.optString("id").compareTo(b.optString("id"))
+    }
+
+    private fun isItemChange(op: JSONObject) = op.optString("t") in setOf("status", "edit", "del")
+
+    private fun verb(op: JSONObject) = when (op.optString("t")) {
+        "status" -> when (op.optString("s")) {
+            "cart" -> "l’a mis au caddie"
+            "later" -> "l’a reporté"
+            else -> "l’a remis à prendre"
+        }
+        "edit" -> "l’a modifié"
+        else -> "l’a supprimé"
+    }
+
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("key", key).put("ops", JSONArray(ops))
+
+    companion object {
+        fun fromJson(o: JSONObject): ListDoc {
+            val arr = o.optJSONArray("ops") ?: JSONArray()
+            val ops = MutableList(arr.length()) { arr.getJSONObject(it) }
+            return ListDoc(o.getString("id"), o.optString("key"), ops)
+        }
+    }
+}
+
+fun formatQty(q: Double, unit: QtyUnit): String {
+    fun n(x: Double) = if (x == Math.floor(x)) x.toLong().toString() else "%.2f".format(x).trimEnd('0').trimEnd(',', '.')
+    return when (unit) {
+        QtyUnit.PIECE -> "${n(q)} ${if (q > 1) "pièces" else "pièce"}"
+        QtyUnit.GRAM -> if (q >= 1000) "${n(q / 1000)} kg" else "${n(q)} g"
+        QtyUnit.MILLILITER -> if (q >= 1000) "${n(q / 1000)} L" else "${n(q)} ml"
+    }
+}

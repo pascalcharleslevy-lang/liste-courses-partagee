@@ -12,8 +12,18 @@ android {
         applicationId = "fr.pascal.listecourses"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    signingConfigs {
+        // Clé de test commune (pas secrète) : permet d'installer chaque nouvelle version par-dessus l'ancienne.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -47,7 +57,8 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
 
     implementation(libs.kotlinx.coroutines.android)
-    // Étape 2 : moteur de fusion (CRDT Automerge) et transport (Nearby Connections, WebRTC).
+    // Synchro directe entre téléphones proches (gratuit, sans serveur)
+    implementation(libs.play.services.nearby)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

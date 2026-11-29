@@ -1,20 +1,86 @@
 package fr.pascal.listecourses
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import fr.pascal.listecourses.ui.AppNavigation
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.sync.NearbySync
+import fr.pascal.listecourses.ui.App
+import fr.pascal.listecourses.ui.Incoming
 import fr.pascal.listecourses.ui.theme.ListeCoursesTheme
 
 class MainActivity : ComponentActivity() {
+
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        startSyncIfAllowed()
+    }
+
+    private fun neededPermissions(): Array<String> = when {
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.NEARBY_WIFI_DEVICES,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        )
+        Build.VERSION.SDK_INT >= 31 -> arrayOf(
+            Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_ADVERTISE,
+            Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.ACCESS_FINE_LOCATION,
+        )
+        else -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+
+    private fun missing() = neededPermissions().filter {
+        ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun startSyncIfAllowed() {
+        if (Repo.name.value.isNotBlank() && missing().isEmpty()) NearbySync.start(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Repo.init(this)
         enableEdgeToEdge()
-        setContent {
-            ListeCoursesTheme {
-                AppNavigation()
-            }
+        handle(intent)
+        setContent { ListeCoursesTheme { App() } }
+        // au tout premier lancement, la synchro démarre dès que le prénom est saisi
+        lifecycleScope.launch { Repo.name.collect { if (it.isNotBlank()) ensureSync() } }
+    }
+
+    private var asked = false
+
+    private fun ensureSync() {
+        val m = missing()
+        if (m.isEmpty()) NearbySync.start(this)
+        else if (!asked) { asked = true; askPermissions.launch(m.toTypedArray()) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handle(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (Repo.name.value.isNotBlank()) ensureSync()
+    }
+
+    /** Invitation reçue : « Partager » depuis WhatsApp (texte) ou lien ouvert. */
+    private fun handle(intent: Intent?) {
+        intent ?: return
+        val text = when (intent.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
         }
+        if (text != null && text.contains("rejoindre#")) Incoming.text.value = text
     }
 }
