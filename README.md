@@ -8,7 +8,8 @@ On peut donc se séparer dans les rayons sans prendre deux fois la même chose.
 ## Statut
 
 **Étape 1 (cadrage) en cours de validation.** Le projet compile en squelette avec des écrans
-provisoires. Maquette interactive : <https://claude.ai/artifact/XGC1yvbaSwb4vyJzaErZbV>
+provisoires. Maquette interactive : <https://claude.ai/artifact/XGC1yvbaSwb4vyJzaErZbV> (source dans [`docs/maquette`](docs/maquette)).
+Simulateur à deux téléphones (invitation WhatsApp, synchro, réseau coupé) : <https://claude.ai/artifact/H2an4N6DS4d8Ftiv2PguPs> (source dans [`docs/simulateur`](docs/simulateur)).
 
 | Étape | Contenu | État |
 |---|---|---|
