@@ -129,8 +129,14 @@ Au tout premier lancement, on saisit son prénom (affiché aux autres dans « pr
 
 ### Questions à tous (messagerie)
 
-- un fil unique, simple, partagé par tous les participants ;
-- questions rapides en un appui : **Quelle quantité ?**, **Quelle marque ?**, **Tu le trouves où ?** ;
+- un fil unique, simple, partagé par tous les participants de la liste ;
+- **question sur un produit** : chaque produit (Compléter, Courses, Reportés, Caddie) a un bouton **?**.
+  Il ouvre la messagerie avec le début du message déjà écrit : « Pour [produit] en quantité [quantité] : ».
+  La question est liée au produit (étiquette « À propos de … ») et le **?** du produit affiche
+  le nombre de questions ;
+- **question générale** : la bulle en haut de l'écran ouvre la même messagerie sans produit ;
+- questions rapides en un appui : **Quelle quantité ?**, **Quelle marque ?**, **Tu le trouves où ?**
+  (ajoutées après le début du message quand on part d'un produit) ;
 - tout le monde peut répondre ; la réponse s'affiche sous la question.
 
 ## Scan du code-barres (étape 4)

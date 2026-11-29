@@ -118,6 +118,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .sheet h3 { margin: 0; font-size: 17px; }
 .lbl { font-size: 11.5px; font-weight: 600; color: var(--a-muted); }
 .overlay { position: absolute; inset: 0; background: var(--a-bg); display: flex; flex-direction: column; z-index: 20; }
+.b-q { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid #BFD3EA; background: #FFFFFF; color: #1F5FA8; font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; position: relative; padding: 0; }
+.b-q[data-has="1"] { background: #EAF1FA; }
+.b-q .qn { position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px; border-radius: 8px; background: #1F5FA8; color: #FFFFFF; font-size: 9.5px; display: flex; align-items: center; justify-content: center; padding: 0 3px; }
+.about { align-self: flex-start; font-size: 11.5px; font-weight: 700; color: #1F5FA8; background: #EAF1FA; border-radius: 6px; padding: 2px 7px; }
 .thread { background: var(--a-surface); border: 1px solid var(--a-line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
 .ans { margin-left: 8px; padding-left: 10px; border-left: 2px solid #D5DAD1; display: flex; flex-direction: column; gap: 2px; }
 .qchip { height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--a-field); background: var(--a-surface); color: #3C4339; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -159,7 +163,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   <div class="top">
     <div>
       <h1>Simulateur à deux téléphones</h1>
-      <p class="lede">Vous jouez Pascal à gauche et Sophie à droite. Dans « Listes », créez ou choisissez une liste : les autres onglets s’activent et l’appli passe à « Compléter ». Invitez Sophie par WhatsApp depuis « Partager » ; en touchant le lien, elle entre directement dans la liste, sans validation. Faites ensuite les courses à deux, et coupez le réseau d’un téléphone pour voir les mouvements attendre puis se fusionner.</p>
+      <p class="lede">Vous jouez Pascal à gauche et Sophie à droite. Dans « Listes », créez ou choisissez une liste : les autres onglets s’activent et l’appli passe à « Compléter ». Invitez Sophie par WhatsApp depuis « Partager » ; en touchant le lien, elle entre directement dans la liste, sans validation. Le bouton « ? » d’un produit pose une question sur ce produit ; la bulle en haut sert aux questions générales. Faites ensuite les courses à deux, et coupez le réseau d’un téléphone pour voir les mouvements attendre puis se fusionner.</p>
     </div>
     <button class="btn-page" id="reset" type="button">Recommencer</button>
   </div>
@@ -274,7 +278,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   function phoneState(k, mode) {
     return { k: k, mode: mode, lists: {}, current: null, pending: null, joinL: null, unread: 0, notif: false, toast: '', toastT: null,
       waTo: null, waDraft: false, waOther: {},
-      ui: { screen: 'lists', panel: null, reuseFrom: null, reuseScope: 'all', renaming: false, unit: 'piece', edit: null, scan: 0, chat: false, replyTo: null, confirm: null },
+      ui: { screen: 'lists', panel: null, reuseFrom: null, reuseScope: 'all', renaming: false, unit: 'piece', edit: null, scan: 0, chat: false, chatItem: null, replyTo: null, confirm: null },
       inputs: {} };
   }
 
@@ -531,6 +535,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     }).join('') + '</div>';
   }
   function detail(x) { return (x.brand ? esc(x.brand) + ' · ' : '') + qty(x.qty, x.unit); }
+  function qBtn(k, x, extra) {
+    var r = st.phones[k].lists[st.phones[k].current];
+    var n = r ? r.tOrder.filter(function (t) { return r.threads[t].itemId === x.id; }).length : 0;
+    return '<button class="b-q" data-a="qitem" data-id="' + x.id + '" data-has="' + (n ? 1 : 0) + '" aria-label="Poser une question sur ' + esc(x.name) + '" style="' + (extra || '') + '">?' + (n ? '<span class="qn">' + n + '</span>' : '') + '</button>';
+  }
   function byLine(k, x) { return (x.by === NAME[k] ? 'vous' : esc(x.by)) + ' · ' + x.at; }
 
   function screen(k, s, r, all, todo, cart, later) {
@@ -579,7 +588,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         unitSeg('draft', ui.unit) + '<button class="b-cart" data-a="add" aria-label="Ajouter à la liste" style="width:44px">' + ICON.plus + '</button></div></div>';
       h += '<span class="h2">Dans la liste · ' + all.length + '</span>';
       h += all.length ? '<ul class="list">' + all.map(function (x) {
-        return '<li><span class="nm" style="cursor:default"><span class="n">' + esc(x.name) + '</span><span class="d">' + detail(x) + '</span></span><button class="b-ghost" data-a="edit" data-id="' + x.id + '" aria-label="Modifier ' + esc(x.name) + '">' + ICON.edit + '</button></li>';
+        return '<li><span class="nm" style="cursor:default"><span class="n">' + esc(x.name) + '</span><span class="d">' + detail(x) + '</span></span>' + qBtn(k, x) + '<button class="b-ghost" data-a="edit" data-id="' + x.id + '" aria-label="Modifier ' + esc(x.name) + '">' + ICON.edit + '</button></li>';
       }).join('') + '</ul>' : '<p class="empty card">La liste est vide : ajoutez ou scannez des produits.</p>';
       h += '<button class="secondary" data-a="tab" data-v="share">Partager la liste</button>';
     } else if (s === 'share') {
@@ -597,11 +606,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       var tot = all.length || 1;
       h += '<span style="font-size:12px;color:#586055">' + cart.length + ' au caddie · ' + later.length + ' reporté(s) · ' + todo.length + ' à prendre</span>' +
         '<div class="progress"><span style="background:#2E6B3A;width:' + Math.round(cart.length / tot * 100) + '%"></span><span style="background:#D98A3D;width:' + Math.round(later.length / tot * 100) + '%"></span></div>' +
-        '<div class="row" style="justify-content:space-between;font-size:11px;color:#586055;padding:0 2px"><span style="color:#A4510B;font-weight:600">← reporter</span><span>nom : modifier</span><span style="color:#2E6B3A;font-weight:600">caddie →</span></div>';
+        '<div class="row" style="justify-content:space-between;font-size:11px;color:#586055;padding:0 2px"><span style="color:#A4510B;font-weight:600">← reporter</span><span>nom : modifier · ? : question</span><span style="color:#2E6B3A;font-weight:600">caddie →</span></div>';
       if (!todo.length) h += '<div class="card" style="padding:14px;text-align:center;display:flex;flex-direction:column;gap:10px"><b style="color:#2E6B3A">Plus rien à prendre ici.</b><button class="primary" data-a="tab" data-v="cart">Voir le caddie</button></div>';
       else h += '<ul class="list">' + todo.map(function (x) {
         return '<li><button class="b-post" data-a="later" data-id="' + x.id + '" aria-label="Reporter ' + esc(x.name) + '">' + ICON.later + '</button>' +
-          '<button class="nm" data-a="edit" data-id="' + x.id + '" aria-label="Modifier ' + esc(x.name) + '"><span class="n">' + esc(x.name) + '</span><span class="d">' + detail(x) + '</span></button>' +
+          '<button class="nm" data-a="edit" data-id="' + x.id + '" aria-label="Modifier ' + esc(x.name) + '"><span class="n">' + esc(x.name) + '</span><span class="d">' + detail(x) + '</span></button>' + qBtn(k, x, 'margin-right:14px') +
           '<button class="b-cart" data-a="cart" data-id="' + x.id + '" aria-label="Mettre ' + esc(x.name) + ' dans le caddie">' + ICON.cart + '</button></li>';
       }).join('') + '</ul>';
       h += '<button class="plain" data-a="new" style="height:44px;justify-content:center;border-style:dashed;color:#2E6B3A;font-size:14px">' + ICON.plus + 'Ajouter un produit</button>';
@@ -622,7 +631,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       h += list.length ? '<ul class="list">' + list.map(function (x) {
         var c = s === 'cart' ? (COLOR[x.by] || '#2E6B3A') : '#A4510B';
         var chip = s === 'cart' ? '<span class="chip" style="background:' + c + '">' + ICON.cartS + '</span>' : '<span class="chip" style="background:#FDF6EF;border:1px solid #E8C9AE;color:#A4510B">' + ICON.later + '</span>';
-        return '<li style="padding-left:10px">' + chip + '<span class="nm" style="cursor:default"><span class="n">' + esc(x.name) + ' · ' + detail(x) + '</span><span class="by" style="color:' + c + '">' + (s === 'cart' ? 'Pris par ' : 'Reporté par ') + byLine(k, x) + '</span></span><button class="b-ghost" data-a="todo" data-id="' + x.id + '">' + ICON.undo + (s === 'cart' ? 'Ressortir' : 'Remettre') + '</button></li>';
+        return '<li style="padding-left:10px">' + chip + '<span class="nm" style="cursor:default"><span class="n">' + esc(x.name) + ' · ' + detail(x) + '</span><span class="by" style="color:' + c + '">' + (s === 'cart' ? 'Pris par ' : 'Reporté par ') + byLine(k, x) + '</span></span>' + qBtn(k, x) + '<button class="b-ghost" data-a="todo" data-id="' + x.id + '">' + ICON.undo + (s === 'cart' ? 'Ressortir' : 'Remettre') + '</button></li>';
       }).join('') + '</ul>' : '<p class="empty card">' + (s === 'cart' ? 'Rien dans le caddie pour l’instant.' : 'Aucun produit reporté.') + '</p>';
     }
     return h;
@@ -647,19 +656,21 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     var who = function (n) { return '<b style="color:' + (COLOR[n] || '#3C4339') + '">' + (n === NAME[k] ? 'Vous' : esc(n)) + '</b>'; };
     var ths = r.tOrder.map(function (id) { return r.threads[id]; }).reverse();
     var body = ths.length ? ths.map(function (t) {
-      return '<div class="thread"><span style="font-size:12px;color:#586055">' + who(t.author) + ' · ' + t.at + '</span><b style="font-size:14.5px">' + esc(t.text) + '</b>' +
+      var ti = t.itemId && r.items[t.itemId];
+      return '<div class="thread"' + (ui.chatItem && t.itemId === ui.chatItem ? ' style="border-color:#1F5FA8"' : '') + '>' + (ti ? '<span class="about">À propos de : ' + esc(ti.name) + ' · ' + qty(ti.qty, ti.unit) + '</span>' : '<span class="about" style="color:#586055;background:#F1F3EE">Question générale</span>') + '<span style="font-size:12px;color:#586055">' + who(t.author) + ' · ' + t.at + '</span><b style="font-size:14.5px">' + esc(t.text) + '</b>' +
         t.answers.map(function (a) { return '<div class="ans"><span style="font-size:12px;color:#586055">' + who(a.author) + ' · ' + a.at + '</span><span>' + esc(a.text) + '</span></div>'; }).join('') +
         (ui.replyTo === t.id
           ? '<div class="row"><label class="sr" for="' + k + '-reply">Votre réponse</label><input class="field" id="' + k + '-reply" data-in placeholder="Votre réponse" autocomplete="off"><button class="primary" data-a="reply-send" data-id="' + t.id + '" style="height:44px;background:#1F5FA8">Envoyer</button></div>'
           : '<button class="qchip" data-a="reply" data-id="' + t.id + '" style="align-self:flex-start;background:#EAF1FA;color:#1F5FA8;border-color:#EAF1FA">Répondre</button>') + '</div>';
     }).join('') : '<p class="empty">Aucune question. Posez-en une : tous les participants la reçoivent.</p>';
-    return '<div class="overlay"><div class="a-head"><button class="ibtn" data-a="chat-close" aria-label="Fermer les questions" style="border:0;color:#1B1F1A">' + ICON.back + '</button><div class="t"><h2 class="a-title">Questions à tous</h2><span class="a-sub">' + esc(r.name) + ' · tout le monde peut répondre</span></div></div>' +
+    return '<div class="overlay"><div class="a-head"><button class="ibtn" data-a="chat-close" aria-label="Fermer les questions" style="border:0;color:#1B1F1A">' + ICON.back + '</button><div class="t"><h2 class="a-title">Questions à tous</h2><span class="a-sub">' + (ui.chatItem && r.items[ui.chatItem] ? 'Nouvelle question sur « ' + esc(r.items[ui.chatItem].name) + ' »' : esc(r.name) + ' · questions générales') + ' · tout le monde peut répondre</span></div></div>' +
       '<div class="a-main">' + body + '</div><div style="background:#FFFFFF;border-top:1px solid #E3E6DF;padding:10px 12px 16px;display:flex;flex-direction:column;gap:8px"><div class="row" style="flex-wrap:wrap">' +
       ['Quelle quantité ?', 'Quelle marque ?', 'Tu le trouves où ?'].map(function (q) { return '<button class="qchip" data-a="qchip" data-v="' + q + '">' + q + '</button>'; }).join('') +
       '</div><div class="row"><label class="sr" for="' + k + '-ask">Votre question</label><input class="field" id="' + k + '-ask" data-in placeholder="Votre question à tous" autocomplete="off"><button class="b-cart" data-a="ask" aria-label="Envoyer la question" style="background:#1F5FA8;width:44px">' + ICON.send + '</button></div></div></div>';
   }
 
   /* ---------- Actions ---------- */
+  function itemPrefix(x) { return 'Pour ' + x.name + (x.brand ? ' (' + x.brand + ')' : '') + ' en quantité ' + (x.unit === 'piece' ? fmtNum(x.qty) + (x.qty > 1 ? ' pièces' : ' pièce') : qty(x.qty, x.unit)) + ' : '; }
   function val(k, id) { var v = st.phones[k].inputs[k + '-' + id]; return v == null ? '' : String(v); }
   function clearIn(k, ids) { ids.forEach(function (id) { delete st.phones[k].inputs[k + '-' + id]; }); }
   function select(k, id) { var ph = st.phones[k]; ph.current = id; ph.ui.screen = 'fill'; ph.ui.panel = null; ph.ui.renaming = false; ph.ui.chat = false; ph.unread = 0; }
@@ -734,10 +745,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         delete ph.lists[lid]; ph.current = null; ui.screen = 'lists';
         toast(k, 'Vous avez quitté « ' + lname + ' »'); return;
       /* Questions à tous */
-      case 'chat': ui.chat = true; ph.unread = 0; break;
-      case 'chat-close': ui.chat = false; ui.replyTo = null; break;
-      case 'qchip': ph.inputs[k + '-ask'] = v; break;
-      case 'ask': var qt = val(k, 'ask').trim(); if (!qt) break; act(k, { t: 'ask', th: { id: nid('t'), author: me, at: now(), text: qt, answers: [] } }); clearIn(k, ['ask']); break;
+      case 'chat': ui.chat = true; ui.chatItem = null; ph.unread = 0; clearIn(k, ['ask']); break;
+      case 'qitem':
+        var qi = r && r.items[id]; if (!qi) break;
+        ui.chat = true; ui.chatItem = id; ph.unread = 0;
+        ph.inputs[k + '-ask'] = itemPrefix(qi); break;
+      case 'chat-close': ui.chat = false; ui.chatItem = null; ui.replyTo = null; clearIn(k, ['ask']); break;
+      case 'qchip': ph.inputs[k + '-ask'] = (ui.chatItem && r && r.items[ui.chatItem] ? itemPrefix(r.items[ui.chatItem]) : '') + v; break;
+      case 'ask': var qt = val(k, 'ask').trim(); if (!qt) break; act(k, { t: 'ask', th: { id: nid('t'), author: me, at: now(), text: qt, answers: [], itemId: ui.chatItem || null } }); clearIn(k, ['ask']); ui.chatItem = null; break;
       case 'reply': ui.replyTo = id; clearIn(k, ['reply']); break;
       case 'reply-send': var rt = val(k, 'reply').trim(); if (!rt) break; act(k, { t: 'answer', thId: id, a: { id: nid('a'), author: me, at: now(), text: rt } }); ui.replyTo = null; clearIn(k, ['reply']); break;
       /* WhatsApp (simulé) */
