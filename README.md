@@ -222,8 +222,8 @@ d'opérations maison (même principe qu'Automerge, plus simple à faire tourner 
 1. Une seule fois : dans GitHub, *Settings → Secrets and variables → Actions*, créer les secrets
    `KEYSTORE_B64` (contenu de `KEYSTORE_B64.txt`) et `KEYSTORE_PASSWORD` (contenu de `KEYSTORE_PASSWORD.txt`).
    Garder `release.jks` et son mot de passe en lieu sûr : sans eux, plus aucune mise à jour ne peut s'installer par-dessus.
-2. Créer une étiquette `vX.Y.Z` (par exemple via *Releases → Draft a new release*, ou `git tag v1.0.0 && git push --tags`).
-   Le workflow `.github/workflows/release.yml` compile l'APK signé et le publie.
+2. Publier une version `vX.Y.Z` (*Releases → Draft a new release*, nouvelle étiquette `v1.0.1`, « Publish release »).
+   Le workflow `.github/workflows/release.yml` compile l'APK signé et l'ajoute à cette version.
 
 
 
