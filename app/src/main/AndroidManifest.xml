@@ -16,7 +16,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Lien d'invitation : https://listecourses.app/rejoindre/CODE (à brancher à l'étape 3) -->
+            <!-- Lien d'invitation WhatsApp : https://pascalcharleslevy-lang.github.io/liste-courses-partagee/rejoindre#... (App Links, étape 3) -->
         </activity>
     </application>
 </manifest>

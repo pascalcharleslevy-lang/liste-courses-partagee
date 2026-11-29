@@ -1,31 +1,31 @@
 package fr.pascal.listecourses.data
 
-import com.google.firebase.Timestamp
-
 /**
- * Modèle de données Firestore (voir README, section « Modèle de données »).
+ * Modèle de données (voir README, section « Modèle de données »).
  *
- * users/{uid}                      -> AppUser
- * lists/{listId}                   -> ShoppingList
- * lists/{listId}/items/{itemId}    -> ShoppingItem
- * inviteCodes/{code}               -> InviteCode
+ * Il n'y a pas de serveur central : chaque liste est un document Automerge (CRDT)
+ * stocké sur chaque téléphone participant, et fusionné à chaque mouvement reçu.
+ * Les dates sont en millisecondes depuis 1970 (heure du téléphone qui a fait l'action).
  */
-
-data class AppUser(
-    val uid: String = "",
-    val displayName: String = "",
-)
 
 data class ShoppingList(
     val id: String = "",
+    /** Nom affiché, renommable par n'importe quel participant. */
     val name: String = "",
-    val ownerId: String = "",
-    /** UID des personnes abonnées à la liste (propriétaire inclus). */
-    val memberIds: List<String> = emptyList(),
-    /** Prénoms des abonnés, indexés par UID, pour afficher « pris par … ». */
-    val memberNames: Map<String, String> = emptyMap(),
-    val inviteCode: String = "",
-    val createdAt: Timestamp? = null,
+    val createdAt: Long = 0,
+    /** Id de la liste qui a servi de base, quand la liste a été créée à partir d'une autre. */
+    val basedOn: String? = null,
+    /** Participants, indexés par identifiant de téléphone. */
+    val members: Map<String, ListMember> = emptyMap(),
+    val items: Map<String, ShoppingItem> = emptyMap(),
+    val messages: List<ListMessage> = emptyList(),
+    /** Cache des produits scannés, partagé entre participants (étape 4). */
+    val products: Map<String, ProductInfo> = emptyMap(),
+)
+
+data class ListMember(
+    val name: String = "",
+    val joinedAt: Long = 0,
 )
 
 /** Unité de quantité d'un article : à la pièce (3 bouteilles), en grammes ou en millilitres. */
@@ -58,21 +58,47 @@ enum class ItemStatus {
 data class ShoppingItem(
     val id: String = "",
     val name: String = "",
+    val brand: String? = null,
     /** Quantité exprimée dans [unit] (grammes et millilitres stockés tels quels, pas en kg / L). */
     val quantity: Double = 1.0,
     val unit: QuantityUnit = QuantityUnit.PIECE,
+    val barcode: String? = null,
     val addedBy: String = "",
-    val createdAt: Timestamp? = null,
+    val createdAt: Long = 0,
     /** À prendre, dans le caddie, ou reporté (absent du magasin, à prendre ailleurs). */
     val status: ItemStatus = ItemStatus.TO_BUY,
     /** Qui a changé le statut en dernier, et quand (« pris par Sophie · 10:42 »). */
     val statusBy: String? = null,
     val statusByName: String? = null,
-    val statusAt: Timestamp? = null,
+    val statusAt: Long? = null,
 )
 
-data class InviteCode(
-    val code: String = "",
-    val listId: String = "",
-    val createdBy: String = "",
+enum class MessageKind { QUESTION, ANSWER }
+
+/** Sujet d'une question rapide ; une réponse QUANTITY ou BRAND peut être appliquée à l'article. */
+enum class MessageTopic { QUANTITY, BRAND, WHERE, OTHER }
+
+/** Message de la messagerie de la liste : une question est envoyée à tous, tout le monde peut répondre. */
+data class ListMessage(
+    val id: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val at: Long = 0,
+    val text: String = "",
+    val kind: MessageKind = MessageKind.QUESTION,
+    val topic: MessageTopic = MessageTopic.OTHER,
+    /** Article concerné, facultatif. */
+    val itemId: String? = null,
+    /** Pour une réponse : l'id de la question. */
+    val replyTo: String? = null,
+)
+
+data class ProductInfo(
+    val name: String = "",
+    val brand: String? = null,
+    val imageUrl: String? = null,
+    val quantity: Double? = null,
+    val unit: QuantityUnit? = null,
+    /** Base d'où vient l'info (« Open Food Facts »…), affichée pour respecter la licence. */
+    val source: String = "",
 )

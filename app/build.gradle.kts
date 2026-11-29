@@ -4,12 +4,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Le plugin Firebase n'est appliqué que si google-services.json est présent,
-// pour que le projet compile avant la création du projet Firebase.
-if (file("google-services.json").exists()) {
-    apply(plugin = libs.plugins.google.services.get().pluginId)
-}
-
 android {
     namespace = "fr.pascal.listecourses"
     compileSdk = 35
@@ -52,10 +46,8 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation(libs.androidx.navigation.compose)
 
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
-    implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.kotlinx.coroutines.android)
+    // Étape 2 : moteur de fusion (CRDT Automerge) et transport (Nearby Connections, WebRTC).
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

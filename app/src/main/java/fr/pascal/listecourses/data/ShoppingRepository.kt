@@ -3,29 +3,54 @@ package fr.pascal.listecourses.data
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Contrat d'accès aux données. L'implémentation Firestore arrive à l'étape 2
- * (synchro temps réel via des listeners Firestore exposés en Flow).
+ * Contrat d'accès aux données. L'implémentation arrive à l'étape 2 :
+ * documents Automerge stockés sur le téléphone, chaque modification étant
+ * envoyée aussitôt aux autres participants (Nearby Connections en magasin, WebRTC à distance).
  */
 interface ShoppingRepository {
-    /** Listes auxquelles l'utilisateur courant est abonné, mises à jour en direct. */
+    /** Listes auxquelles ce téléphone participe, mises à jour à chaque fusion. */
     fun observeMyLists(): Flow<List<ShoppingList>>
 
-    /** Articles d'une liste, mis à jour en direct (cochages des autres inclus). */
-    fun observeItems(listId: String): Flow<List<ShoppingItem>>
+    /** Une liste, mise à jour en direct (mouvements et messages des autres inclus). */
+    fun observeList(listId: String): Flow<ShoppingList>
+
+    /** État de la synchro : téléphones à proximité, dernier échange. */
+    fun observeSyncState(listId: String): Flow<SyncState>
 
     suspend fun createList(name: String): String
+    suspend fun renameList(listId: String, name: String)
+
+    /**
+     * Crée une nouvelle liste à partir d'une ancienne : mêmes articles, tous remis « à prendre ».
+     * Avec [keepMembers], les mêmes participants la reçoivent sans nouvelle invitation.
+     */
+    suspend fun createFromList(sourceListId: String, name: String, keepMembers: Boolean): String
+
     suspend fun addItem(listId: String, name: String, quantity: Double = 1.0, unit: QuantityUnit = QuantityUnit.PIECE)
+    suspend fun updateItem(listId: String, itemId: String, quantity: Double? = null, unit: QuantityUnit? = null, brand: String? = null)
 
     /**
      * Change le statut d'un article au nom de l'utilisateur courant :
      * IN_CART (mis dans le caddie), POSTPONED (reporté) ou TO_BUY (annuler).
      */
     suspend fun setStatus(listId: String, itemId: String, status: ItemStatus)
+    suspend fun deleteItem(listId: String, itemId: String)
 
     /** Après les courses : vide « Dans le caddie » et remet les articles reportés dans « À prendre ». */
     suspend fun finishShopping(listId: String)
-    suspend fun deleteItem(listId: String, itemId: String)
 
-    /** Rejoint une liste à partir d'un code d'invitation. Renvoie l'id de la liste. */
-    suspend fun joinWithCode(code: String): String
+    suspend fun askQuestion(listId: String, text: String, topic: MessageTopic, itemId: String? = null)
+    suspend fun answer(listId: String, questionId: String, text: String)
+
+    /** Lien d'invitation à envoyer par WhatsApp (identifiant et clé de la liste après le #). */
+    suspend fun inviteLink(listId: String): String
+
+    /** Rejoint une liste à partir d'un lien d'invitation. Renvoie l'id de la liste. */
+    suspend fun joinWithLink(link: String): String
 }
+
+data class SyncState(
+    val nearbyPeers: Int = 0,
+    val relayConnected: Boolean = false,
+    val lastSyncAt: Long? = null,
+)

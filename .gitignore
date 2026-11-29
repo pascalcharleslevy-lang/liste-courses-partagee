@@ -12,5 +12,3 @@
 *.aab
 *.jks
 *.keystore
-# Fichier Firebase propre à chaque projet : ne pas le publier.
-app/google-services.json
