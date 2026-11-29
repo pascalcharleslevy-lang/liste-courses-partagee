@@ -159,7 +159,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   <div class="top">
     <div>
       <h1>Simulateur à deux téléphones</h1>
-      <p class="lede">Vous jouez Pascal à gauche et Sophie à droite. Dans « Listes », créez ou choisissez une liste : les autres onglets s’activent et l’appli passe à « Compléter ». Invitez Sophie par WhatsApp depuis « Partager » ; elle demande à rejoindre et n’importe quel membre l’accepte. Faites ensuite les courses à deux, et coupez le réseau d’un téléphone pour voir les mouvements attendre puis se fusionner.</p>
+      <p class="lede">Vous jouez Pascal à gauche et Sophie à droite. Dans « Listes », créez ou choisissez une liste : les autres onglets s’activent et l’appli passe à « Compléter ». Invitez Sophie par WhatsApp depuis « Partager » ; en touchant le lien, elle entre directement dans la liste, sans validation. Faites ensuite les courses à deux, et coupez le réseau d’un téléphone pour voir les mouvements attendre puis se fusionner.</p>
     </div>
     <button class="btn-page" id="reset" type="button">Recommencer</button>
   </div>
@@ -320,6 +320,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       case 'rename': return 'liste renommée « ' + op.name + ' »';
       case 'member':
         if (op.state === 'pending') return op.name + ' demande à rejoindre la liste';
+        if (op.state === 'active' && op.join) return op.name + ' rejoint la liste grâce à l’invitation';
         if (op.state === 'active') return op.by + ' donne l’accès à ' + op.name;
         if (op.by === op.name) return op.name + ' quitte la liste';
         return op.by + ' retire l’accès de ' + op.name;
@@ -361,7 +362,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
           if (!src) return;
           d.lists[op.l] = clone(src); d.pending = null;
           d.current = op.l; d.ui.screen = 'fill';
-          toast(to, 'Accès accordé : « ' + src.name + ' »');
+          toast(to, 'Vous avez rejoint « ' + src.name + ' »');
           return;
         }
         if (op.t === 'member' && op.name === NAME[to] && (op.state === 'removed')) {
@@ -377,7 +378,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         } else if (op.t === 'status' && op.status !== 'todo' && d.current === op.l && d.mode === 'app') {
           toast(to, NAME[k] + ' : ' + describe(op));
         }
-        if (op.t === 'member' && op.state === 'pending' && d.mode === 'app') toast(to, op.name + ' demande à rejoindre « ' + r.name + ' »');
+        if (op.t === 'member' && op.join) {
+          if (d.mode === 'app') toast(to, op.name + ' a rejoint « ' + r.name + ' »');
+          send(to, { t: 'snapshot', l: op.l });
+        }
         if ((op.t === 'ask' || op.t === 'answer') && !d.ui.chat) d.unread += 1;
       });
       if (ops.length === 1) logEvent((NAME[k] || 'Sophie') + ' → ' + (NAME[to] || 'Sophie') + ' : ' + describe(ops[0]));
@@ -483,9 +487,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   function viewWelcome(k) {
     var m = st.wa.filter(function (x) { return x.l === st.phones[k].joinL; })[0];
     return '<div class="welcome"><div class="logo">' + ICON.cart + '</div><h2 style="margin:0;font-size:21px">' + CONTACT_OF[m.from] + ' vous invite</h2>' +
-      '<p style="margin:0;color:#586055;line-height:1.45">à la liste « ' + esc(m.listName) + ' ». Indiquez votre prénom : un participant de la liste acceptera votre demande.</p>' +
+      '<p style="margin:0;color:#586055;line-height:1.45">à la liste « ' + esc(m.listName) + ' ». Indiquez votre prénom pour rejoindre la liste.</p>' +
       '<label class="lbl" for="' + k + '-prenom">Votre prénom</label><input class="field" id="' + k + '-prenom" data-in value="Sophie" autocomplete="off" style="margin-top:-8px">' +
-      '<button class="primary" data-a="join">Demander à rejoindre</button></div>';
+      '<button class="primary" data-a="join">Rejoindre la liste</button></div>';
   }
 
   function viewApp(k) {
@@ -534,7 +538,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
     if (s === 'lists') {
       if (ph.pending) {
         var pm = st.wa.filter(function (m) { return m.l === ph.pending; })[0];
-        h += '<div class="card" style="padding:10px 12px;border-color:#E8C9AE;background:#FDF6EF;font-size:13px;line-height:1.45"><b>Demande envoyée</b> pour « ' + esc(pm ? pm.listName : '') + ' ». Un participant de la liste doit l’accepter.</div>';
+        h += '<div class="card" style="padding:10px 12px;border-color:#E8C9AE;background:#FDF6EF;font-size:13px;line-height:1.45"><b>Connexion à « ' + esc(pm ? pm.listName : '') + ' »</b>. La liste arrive dès qu’un participant est en ligne.</div>';
       }
       if (r) {
         h += '<div class="card" style="padding:10px 12px;display:flex;flex-direction:column;gap:6px"><span class="lbl">Liste choisie</span>' + (ui.renaming
@@ -580,7 +584,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       h += '<button class="secondary" data-a="tab" data-v="share">Partager la liste</button>';
     } else if (s === 'share') {
       var names = Object.keys(r.members).filter(function (m) { return r.members[m].state !== 'removed'; });
-      h += '<div class="card" style="padding:10px 12px;font-size:12.5px;color:#586055;line-height:1.45">Pas de propriétaire : chaque participant peut inviter, accepter ou retirer quelqu’un, sur cette liste uniquement.</div>';
+      h += '<div class="card" style="padding:10px 12px;font-size:12.5px;color:#586055;line-height:1.45">Pas de propriétaire : chaque participant peut inviter ou retirer quelqu’un, sur cette liste uniquement. Une personne invitée entre directement en touchant le lien.</div>';
       h += '<ul class="list">' + names.map(function (m) {
         var mm = r.members[m], self = m === NAME[k], btns = '';
         if (mm.state === 'pending') btns = '<button class="plain" data-a="refuse" data-v="' + esc(m) + '" style="color:#B42318">Refuser</button><button class="primary" data-a="accept" data-v="' + esc(m) + '" style="height:40px">Accepter</button>';
@@ -672,7 +676,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   function sendRequest(k, l) {
     var ph = st.phones[k];
     ph.pending = l; ph.mode = 'app'; ph.ui.screen = 'lists';
-    send(k, { t: 'member', l: l, name: NAME[k], state: 'pending', by: NAME[k], ts: stamp(k) });
+    send(k, { t: 'member', l: l, name: NAME[k], state: 'active', join: true, by: NAME[k], ts: stamp(k) });
+    logEvent(NAME[k] + ' touche le lien d’invitation : il contient la clé de la liste, l’accès est automatique.');
   }
 
   function onAction(k, a, el) {

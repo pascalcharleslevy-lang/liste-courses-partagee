@@ -93,8 +93,9 @@ Dans « Partager la liste », le bouton **Inviter par WhatsApp** ouvre WhatsApp 
 
 La partie après `#` contient l'identifiant de la liste et sa clé de chiffrement. Elle n'est jamais
 envoyée à la page web : le téléphone la lit et ouvre directement l'appli (Android App Links).
-Si l'appli n'est pas installée, la page propose de la télécharger. Ouvrir le lien envoie une **demande** ;
-n'importe quel membre de la liste l'accepte. Pour retirer quelqu'un, n'importe quel membre le passe
+Si l'appli n'est pas installée, la page propose de la télécharger. Ouvrir le lien fait **entrer directement**
+dans la liste, sans validation : le lien contient la clé de la liste, c'est lui qui donne l'accès.
+On n'envoie donc l'invitation qu'aux personnes voulues. Pour retirer quelqu'un, n'importe quel membre le passe
 en « retiré » ; les autres téléphones changent alors la clé de la liste pour qu'il ne puisse plus suivre.
 
 ## Écrans (onglets)
@@ -111,9 +112,8 @@ Au tout premier lancement, on saisit son prénom (affiché aux autres dans « pr
 2. **Compléter** : **ajouter des produits à la main** (nom, quantité, unité pièces / g / ml)
    **ou par scan du code-barres** (voir plus bas) ; modifier ou supprimer un produit.
 3. **Partager** : l'accès à **cette liste uniquement**. Il n'y a **pas de propriétaire** : chaque
-   participant peut **inviter par WhatsApp**, **accepter ou refuser** une demande, **retirer l'accès**
-   de quelqu'un, ou **quitter** la liste. Celui qui ouvre le lien d'invitation envoie une demande ;
-   n'importe quel membre l'accepte.
+   participant peut **inviter par WhatsApp**, **retirer l'accès** de quelqu'un, ou **quitter**
+   la liste. La personne invitée entre automatiquement en touchant le lien, sans validation.
 4. **Courses** : la liste brute des produits à prendre. Pour éviter les fausses manipulations, les deux
    boutons sont aux deux extrémités de la ligne : **reporter** tout à gauche (« pas en rayon ici »)
    et **caddie avec flèche** tout à droite (« je l'ai mis dans le caddie »). Un appui sur le nom permet
@@ -162,8 +162,8 @@ en ajouter ou en retirer une plus tard.
 ```
 liste
   id, name (renommable), createdAt, basedOn (id de la liste d'origine si réutilisée)
-  members{ deviceId: { name, joinedAt, state (PENDING | ACTIVE | REMOVED), stateBy, stateAt } }
-            (pas de propriétaire : tout membre ACTIVE peut accepter, refuser ou retirer)
+  members{ deviceId: { name, joinedAt, state (ACTIVE | REMOVED), stateBy, stateAt } }
+            (pas de propriétaire : on entre par le lien d'invitation ; tout membre ACTIVE peut retirer)
   items{ itemId: { name, brand, quantity (nombre), unit (PIECE | GRAM | MILLILITER),
                    status (TO_BUY | IN_CART | POSTPONED), statusBy, statusByName, statusAt,
                    addedBy, createdAt, barcode } }

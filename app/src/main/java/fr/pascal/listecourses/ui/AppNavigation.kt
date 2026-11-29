@@ -45,7 +45,7 @@ fun AppNavigation() {
         composable(Routes.SHARE) {
             PlaceholderScreen(
                 title = "Partager la liste",
-                description = "Sans propriétaire : inviter par WhatsApp, accepter, refuser, retirer, quitter. Cette liste uniquement.",
+                description = "Sans propriétaire : inviter par WhatsApp (entrée automatique par le lien), retirer, quitter. Cette liste uniquement.",
             )
         }
         composable(Routes.SHOP) {

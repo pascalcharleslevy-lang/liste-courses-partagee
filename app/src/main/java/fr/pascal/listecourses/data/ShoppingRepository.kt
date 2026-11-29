@@ -50,12 +50,10 @@ interface ShoppingRepository {
     /** Lien d'invitation à envoyer par WhatsApp (identifiant et clé de la liste après le #). */
     suspend fun inviteLink(listId: String): String
 
-    /** Rejoint une liste à partir d'un lien d'invitation. Renvoie l'id de la liste. */
+    /** Rejoint une liste à partir d'un lien d'invitation, sans validation par les autres. Renvoie l'id de la liste. */
     suspend fun joinWithLink(link: String): String
 
     /** Partage sans propriétaire : n'importe quel membre actif peut faire ces actions, sur cette liste uniquement. */
-    suspend fun acceptMember(listId: String, deviceId: String)
-    suspend fun refuseMember(listId: String, deviceId: String)
     suspend fun removeMember(listId: String, deviceId: String)
     suspend fun leaveList(listId: String)
 }

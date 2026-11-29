@@ -44,13 +44,14 @@ data class ListMember(
     val name: String = "",
     val joinedAt: Long = 0,
     /** Pas de propriétaire : n'importe quel membre ACTIVE peut changer l'état d'un autre. */
-    val state: MemberState = MemberState.PENDING,
+    val state: MemberState = MemberState.ACTIVE,
     /** Qui a changé l'état en dernier (deviceId), et quand. */
     val stateBy: String = "",
     val stateAt: Long = 0,
 )
 
-enum class MemberState { PENDING, ACTIVE, REMOVED }
+/** On devient ACTIVE dès qu'on ouvre le lien d'invitation (pas de validation). */
+enum class MemberState { ACTIVE, REMOVED }
 
 /** Unité de quantité d'un article : à la pièce (3 bouteilles), en grammes ou en millilitres. */
 enum class QuantityUnit(val symbol: String) {
