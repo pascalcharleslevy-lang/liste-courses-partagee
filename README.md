@@ -15,7 +15,8 @@ provisoires. La synchronisation réelle arrive à l'étape 2.
 | 1. Cadrage | Choix techniques, écrans, modèle de données, squelette | ✅ |
 | 2. Prototype | Créer une liste, ajouter, cocher, voir le cochage en direct | à venir |
 | 3. Partage | Code et lien d'invitation, s'abonner, « pris par … » | à venir |
-| 4. Tests et APK | Tests en magasin, réseau faible, APK à installer | à venir |
+| 4. Scan code-barres | Scanner un produit pour remplir nom, photo et quantité | à venir |
+| 5. Tests et APK | Tests en magasin, réseau faible, APK à installer | à venir |
 
 ## Choix techniques
 
@@ -47,6 +48,30 @@ Android 8.0 minimum (`minSdk 26`), cible Android 15 (`targetSdk 35`).
 
 Maquette interactive de l'écran Liste : <https://claude.ai/artifact/XGC1yvbaSwb4vyJzaErZbV>
 
+## Scan du code-barres (étape 4)
+
+Sur l'écran Liste, un bouton « Scanner » ouvre la caméra. Le code-barres (EAN-13, EAN-8, UPC)
+est lu sur le téléphone avec **Google ML Kit**, sans réseau. L'appli interroge ensuite
+les bases de produits **dans l'ordre ci-dessous** et s'arrête à la première qui connaît le produit.
+Le formulaire d'ajout est prérempli (nom, marque, photo, quantité et unité), et on peut
+tout corriger avant de valider.
+
+| Priorité | Base | Pourquoi à cette place |
+|---|---|---|
+| 1 | **Cache de nos listes** (collection `products` dans Firestore) | Un produit déjà scanné par l'un de nous revient instantanément, même avec un réseau faible, avec nos corrections |
+| 2 | **Open Food Facts** | La plus complète pour l'alimentaire, très fournie en France : nom, marque, photo, quantité (`750 g`, `1 L`), Nutri-Score |
+| 3 | **Open Beauty Facts** | Même fonctionnement, pour l'hygiène et les cosmétiques (gel douche, dentifrice) |
+| 4 | **Open Pet Food Facts** | Même fonctionnement, pour la nourriture des animaux |
+| 5 | **Open Products Facts** | Même fonctionnement, pour le reste (entretien, maison, piles) |
+| 6 | **UPCitemdb** (offre gratuite limitée) | Dernier recours, plutôt américaine, pour les produits absents des bases ouvertes |
+| 7 | **Saisie manuelle** | Si rien n'est trouvé : on tape le nom, et le produit est enregistré dans notre cache (priorité 1) pour la prochaine fois |
+
+Les bases 2 à 5 sont gratuites, sans clé, sous licence ouverte ODbL : il faut citer la source
+dans l'appli (« Données : Open Food Facts ») et envoyer un `User-Agent` identifiant l'appli.
+La quantité d'Open Food Facts (`product_quantity` + unité) se convertit directement
+en pièces, grammes ou millilitres. L'ordre se règle dans un seul fichier, pour pouvoir
+en ajouter ou en retirer une plus tard.
+
 ## Modèle de données (Firestore)
 
 ```
@@ -55,6 +80,7 @@ lists/{listId}                  name, ownerId, memberIds[], memberNames{uid: pr�
 lists/{listId}/items/{itemId}   name, quantity (nombre), unit (PIECE | GRAM | MILLILITER), addedBy, createdAt,
                                 checked, checkedBy, checkedByName, checkedAt
 inviteCodes/{code}              listId, createdBy
+products/{barcode}              name, brand, imageUrl, quantity, unit, source, updatedAt   (cache du scan, étape 4)
 ```
 
 Quand deux personnes cochent le même article presque en même temps, c'est la
