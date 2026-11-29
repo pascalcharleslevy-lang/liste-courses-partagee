@@ -101,8 +101,9 @@ une nouvelle clé et on réinvite les autres.
    **nouvelle liste à partir de celle-ci** (reprend les articles, tous remis « à prendre »,
    avec les mêmes participants ou non), supprimer de mon téléphone. Bouton « Nouvelle liste ».
 3. **Liste de courses** (l'écran principal, en magasin) :
-   - en haut, les articles **à prendre**, chacun avec deux boutons :
-     **caddie avec flèche** = « je l'ai mis dans le caddie », et **reporter** = « pas en rayon ici, on le prendra ailleurs » ;
+   - en haut, les articles **à prendre**. Pour éviter les fausses manipulations, les deux boutons sont
+     aux deux extrémités de la ligne : **reporter** tout à gauche (« pas en rayon ici, on le prendra ailleurs »)
+     et **caddie avec flèche** tout à droite (« je l'ai mis dans le caddie ») ; un bouton « question » à côté du nom ouvre la messagerie sur cet article ;
    - l'article quitte la partie « à prendre » chez tout le monde dès que le mouvement est reçu ;
    - une section **Dans le caddie** avec « pris par Sophie · 10:42 », et une section **Reporté** (« reporté par vous »),
      avec dans les deux la possibilité d'annuler en cas d'erreur ;
