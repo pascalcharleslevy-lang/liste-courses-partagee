@@ -1,4 +1,8 @@
-# Liste de courses partagée (Android)
+# Un caddie pour deux (Android)
+
+<img src="docs/logo/logo.svg" width="96" alt="Logo : un caddie et deux mains">
+
+Liste de courses partagée en temps réel, sans serveur.
 
 Une appli Android pour faire les courses à plusieurs dans le même magasin.
 Plusieurs personnes s'abonnent à une même liste. En magasin, chacun coche ce qu'il
@@ -188,7 +192,7 @@ La clé de la liste (partagée par l'invitation) chiffre les messages de mise en
 ## Installer le prototype (étape 2)
 
 Chaque envoi sur `main` compile l'APK sur GitHub (`.github/workflows/apk.yml`) et le publie dans la
-version « prototype » (onglet Releases). Sur le téléphone : télécharger `liste-courses.apk`, l'ouvrir,
+version « prototype » (onglet Releases). Sur le téléphone : télécharger `un-caddie-pour-deux.apk`, l'ouvrir,
 autoriser l'installation d'applis inconnues, puis accepter Bluetooth / appareils à proximité / position.
 Les versions suivantes s'installent par-dessus (même clé de test, `app/debug.keystore`).
 

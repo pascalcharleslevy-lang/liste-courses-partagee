@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import fr.pascal.listecourses.data.Repo
-import fr.pascal.listecourses.sync.NearbySync
+import fr.pascal.listecourses.sync.Sync
 import fr.pascal.listecourses.ui.App
 import fr.pascal.listecourses.ui.Incoming
 import fr.pascal.listecourses.ui.theme.ListeCoursesTheme
@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startSyncIfAllowed() {
-        if (Repo.name.value.isNotBlank() && missing().isEmpty()) NearbySync.start(this)
+        if (Repo.name.value.isNotBlank() && missing().isEmpty()) Sync.startNearby(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,8 +58,9 @@ class MainActivity : ComponentActivity() {
     private var asked = false
 
     private fun ensureSync() {
+        Sync.startInternet(this)
         val m = missing()
-        if (m.isEmpty()) NearbySync.start(this)
+        if (m.isEmpty()) Sync.startNearby(this)
         else if (!asked) { asked = true; askPermissions.launch(m.toTypedArray()) }
     }
 

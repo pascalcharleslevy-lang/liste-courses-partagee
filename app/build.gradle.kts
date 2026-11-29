@@ -12,8 +12,8 @@ android {
         applicationId = "fr.pascal.listecourses"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     signingConfigs {
@@ -59,6 +59,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     // Synchro directe entre téléphones proches (gratuit, sans serveur)
     implementation(libs.play.services.nearby)
+    // Synchro à distance : WebRTC direct + rendez-vous par relais Nostr publics (gratuit)
+    implementation(libs.webrtc)
+    implementation(libs.okhttp)
+    // Scan du code-barres (écran de scan fourni par Google Play services, sans autorisation caméra)
+    implementation(libs.code.scanner)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

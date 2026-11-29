@@ -17,7 +17,7 @@ import org.json.JSONObject
  *   c    horloge de Lamport
  *   dev  identifiant du téléphone auteur
  *   who  prénom de l'auteur
- *   t    type : name | add | edit | del | status | member | ask | answer
+ *   t    type : name | add | edit | del | status | member | ask | answer | ticket | product
  *   i    produit ou question concerné (selon le type)
  *   ...  champs propres au type
  */
@@ -63,12 +63,20 @@ data class Question(
     val answers: List<Answer>,
 )
 
+/** Ticket de caisse : le fichier lui-même circule à part (voir SyncHub, getfile/file). */
+data class Ticket(val id: String, val who: String, val at: Long, val source: String, val mime: String, val fileName: String)
+
+/** Produit déjà scanné par un participant : cache partagé, consulté avant les bases en ligne. */
+data class Product(val code: String, val name: String, val brand: String, val qty: Double, val unit: QtyUnit, val source: String)
+
 data class ListState(
     val id: String,
     val name: String,
     val items: List<Item>,
     val members: List<Member>,
     val questions: List<Question>,
+    val tickets: List<Ticket> = emptyList(),
+    val products: Map<String, Product> = emptyMap(),
 ) {
     val todo get() = items.filter { it.status == Status.TODO }
     val cart get() = items.filter { it.status == Status.CART }
@@ -107,6 +115,8 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         val deleted = HashSet<String>()
         val members = LinkedHashMap<String, Member>()
         val questions = LinkedHashMap<String, Question>()
+        val tickets = LinkedHashMap<String, Ticket>()
+        val products = HashMap<String, Product>()
         for (op in sorted()) {
             val i = op.optString("i")
             val who = op.optString("who")
@@ -135,12 +145,22 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                 "ask" -> if (i !in questions) questions[i] = Question(
                     i, who, at, op.optString("text"), op.optString("item").ifEmpty { null }, emptyList(),
                 )
+                "ticket" -> if (i !in tickets) tickets[i] = Ticket(
+                    i, who, at, op.optString("src"), op.optString("mime"), op.optString("file"),
+                )
+                "product" -> products[i] = Product(
+                    i, op.optString("name"), op.optString("brand"), op.optDouble("qty", 1.0),
+                    QtyUnit.of(op.optString("unit")), op.optString("source"),
+                )
                 "answer" -> questions[i]?.let {
                     questions[i] = it.copy(answers = it.answers + Answer(who, at, op.optString("text")))
                 }
             }
         }
-        return ListState(id, name, items.values.sortedBy { it.order }, members.values.toList(), questions.values.toList())
+        return ListState(
+            id, name, items.values.sortedBy { it.order }, members.values.toList(), questions.values.toList(),
+            tickets.values.toList(), products,
+        )
     }
 
     /**

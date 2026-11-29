@@ -89,7 +89,31 @@ import fr.pascal.listecourses.data.QtyUnit
 import fr.pascal.listecourses.data.Repo
 import fr.pascal.listecourses.data.Status
 import fr.pascal.listecourses.data.formatQty
-import fr.pascal.listecourses.sync.NearbySync
+import fr.pascal.listecourses.sync.Sync
+import fr.pascal.listecourses.sync.SyncHub
+import fr.pascal.listecourses.data.Product
+import fr.pascal.listecourses.data.ProductLookup
+import fr.pascal.listecourses.data.Ticket
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.core.content.FileProvider
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Texte d'invitation reçu par « Partager » depuis WhatsApp. */
@@ -123,8 +147,7 @@ fun App() {
     }
     val lists by Repo.lists.collectAsState()
     val conflicts by Repo.conflicts.collectAsState()
-    val peers by NearbySync.peerNames.collectAsState()
-    val syncStatus by NearbySync.status.collectAsState()
+    val peers by SyncHub.connected.collectAsState()
     val notice by Repo.notice.collectAsState()
     val incoming by Incoming.text.collectAsState()
 
@@ -149,7 +172,7 @@ fun App() {
         Incoming.text.value = null
         val id = Repo.joinFromText(t)
         if (id != null) {
-            NearbySync.sayHello()
+            Sync.listsChanged()
             open(id)
             snackbar.showSnackbar("Vous avez rejoint la liste. Son contenu arrive dès qu’un participant est à proximité.")
         } else snackbar.showSnackbar("Ce message ne contient pas d’invitation.")
@@ -168,7 +191,7 @@ fun App() {
                     Column {
                         Text(tab.title, fontWeight = FontWeight.Bold)
                         val sub = (list?.let { Repo.displayName(it) } ?: "Aucune liste choisie") + " · " +
-                            if (peers.isEmpty()) syncStatus else "connecté à " + peers.joinToString(", ")
+                            if (peers.isEmpty()) "en attente des autres" else "relié à " + peers.joinToString(", ") { it.name + " (" + it.via + ")" }
                         Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
@@ -218,7 +241,7 @@ fun App() {
                 Tab.SHOP -> ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
                 Tab.LATER -> SubList(list, list.later, Status.LATER, listConflicts, ask)
                 Tab.CART -> SubList(list, list.cart, Status.CART, listConflicts, ask)
-                else -> TicketScreen()
+                else -> TicketScreen(list)
             }
         }
     }
@@ -232,7 +255,11 @@ private fun NameScreen() {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Spacer(Modifier.height(40.dp))
-            Text("Liste de courses partagée", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(120.dp).background(Color(0xFF2E6B3A), CircleShape), contentAlignment = Alignment.Center) {
+                Image(androidx.compose.ui.res.painterResource(fr.pascal.listecourses.R.drawable.ic_launcher_foreground), "Logo", modifier = Modifier.size(120.dp))
+            }
+            Text("Un caddie pour deux", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("La liste de courses partagée en temps réel, sans serveur.")
             Text("Votre prénom sera affiché aux autres participants (« pris par … »).")
             OutlinedTextField(n, { n = it }, label = { Text("Votre prénom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
@@ -286,7 +313,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                     Button(onClick = {
                         val id = Repo.createList(newName.ifBlank { "Courses" }.trim())
                         newName = ""; panel = null
-                        NearbySync.sayHello()
+                        Sync.listsChanged()
                         onOpen(id)
                     }, modifier = Modifier.fillMaxWidth()) { Text("Créer la liste vide") }
                 }
@@ -312,7 +339,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                         Button(onClick = {
                             val id = Repo.createList(newName.ifBlank { "Courses" }.trim(), src.id, onlyLater)
                             newName = ""; panel = null
-                            NearbySync.sayHello()
+                            Sync.listsChanged()
                             onOpen(id)
                         }, modifier = Modifier.fillMaxWidth()) { Text("Créer et modifier") }
                     }
@@ -358,7 +385,34 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     var qty by rememberSaveable { mutableStateOf("") }
     var unit by rememberSaveable { mutableStateOf(QtyUnit.PIECE) }
     var editing by remember { mutableStateOf<Item?>(null) }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scanned by remember { mutableStateOf<Product?>(null) }
+    var scanMsg by remember { mutableStateOf<String?>(null) }
+    fun scan() {
+        val opts = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+            .build()
+        GmsBarcodeScanning.getClient(ctx, opts).startScan()
+            .addOnSuccessListener { b ->
+                val code = b.rawValue ?: return@addOnSuccessListener
+                scanMsg = "Recherche du code $code…"
+                scope.launch {
+                    val found = ProductLookup.lookup(code)
+                    scanMsg = null
+                    scanned = found ?: Product(code, "", "", 1.0, QtyUnit.PIECE, "")
+                }
+            }
+            .addOnFailureListener { scanMsg = "Scan impossible : ${it.message}" }
+    }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Button(
+                onClick = { scan() }, modifier = Modifier.fillMaxWidth().height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B1F1A)),
+            ) { Text("Scanner un code-barres") }
+            scanMsg?.let { Text(it, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+        }
         item {
             Card {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -376,7 +430,6 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                             name = ""; qty = ""
                         }
                     }, modifier = Modifier.fillMaxWidth()) { Text("Ajouter à la liste") }
-                    Text("Scan du code-barres : prochaine version.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -396,6 +449,43 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
         item { OutlinedButton(onClick = goShare, modifier = Modifier.fillMaxWidth()) { Text("Partager la liste") } }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
+    scanned?.let { ScanDialog(list.id, it) { scanned = null } }
+}
+
+@Composable
+private fun ScanDialog(listId: String, p: Product, onDone: () -> kotlin.Unit) {
+    var name by remember { mutableStateOf(p.name) }
+    var brand by remember { mutableStateOf(p.brand) }
+    var qty by remember { mutableStateOf(formatQty(p.qty, QtyUnit.PIECE).substringBefore(' ')) }
+    var unit by remember { mutableStateOf(p.unit) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(if (p.source.isEmpty()) "Produit inconnu" else "Produit trouvé") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "Code ${p.code} · " + if (p.source.isEmpty()) "absent des bases ouvertes : saisissez-le, il sera retenu pour la liste."
+                    else "source : ${p.source}" + if (p.source.startsWith("Open")) " (licence ODbL)" else "",
+                    fontSize = 12.sp,
+                )
+                OutlinedTextField(name, { name = it }, label = { Text("Produit") }, singleLine = true)
+                OutlinedTextField(brand, { brand = it }, label = { Text("Marque") }, singleLine = true)
+                OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                UnitPicker(unit) { unit = it }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
+                if (name.isNotBlank()) {
+                    Repo.addItem(listId, name.trim(), q, unit, brand.trim(), p.code)
+                    Repo.rememberProduct(listId, Product(p.code, name.trim(), brand.trim(), q, unit, p.source.substringBefore(" (").ifEmpty { "saisie" }))
+                }
+                onDone()
+            }) { Text("Ajouter") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
 }
 
 @Composable
@@ -482,8 +572,9 @@ private fun ShareScreen(list: ListState) {
         }
         item {
             Text(
-                "Synchro : les téléphones se parlent directement (Bluetooth / Wi-Fi) quand ils sont proches, appli ouverte. " +
-                    "La synchro à distance par Internet viendra dans une prochaine version.",
+                "Synchro sans serveur : à proximité, les téléphones se parlent directement (Bluetooth / Wi-Fi) ; " +
+                    "à distance, ils se retrouvent par Internet (WebRTC). Il faut que l’appli soit ouverte des deux côtés. " +
+                    "Certains réseaux mobiles bloquent la connexion directe à distance : la synchro se fera alors à proximité.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -576,12 +667,113 @@ private fun hour(t: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale
 // ---------------------------------------------------------------- 7 Ticket
 
 @Composable
-private fun TicketScreen() {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Le ticket de caisse se prendra ici : appareil photo, photo existante, ou import d’une image ou d’un PDF.")
-        Text("Prévu dans une prochaine version du prototype.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun TicketScreen(list: ListState) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val filesTick by Repo.ticketFiles.collectAsState()
+    var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun importUri(u: Uri, source: String) {
+        scope.launch {
+            val msg = withContext(Dispatchers.IO) { importTicket(ctx, list.id, u, source) }
+            error = msg
+        }
+    }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri
+        if (ok && u != null) importUri(u, "camera")
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) importUri(u, "gallery") }
+    val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) importUri(u, "file") }
+
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Text(
+                "Ajoutez le ticket de caisse : il est partagé avec tous les participants de la liste. Son usage (dépenses, vérification…) sera décidé plus tard.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        item {
+            Button(onClick = {
+                val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
+                val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(dir, "ticket.jpg"))
+                camUri = u
+                takePicture.launch(u)
+            }, modifier = Modifier.fillMaxWidth()) { Text("Appareil photo") }
+        }
+        item {
+            OutlinedButton(onClick = {
+                pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }, modifier = Modifier.fillMaxWidth()) { Text("Photo existante") }
+        }
+        item {
+            OutlinedButton(onClick = { openDoc.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+                Text("Importer une image ou un PDF")
+            }
+        }
+        error?.let { e -> item { Text(e, color = LaterOrange, fontSize = 12.sp) } }
+        item { Text("TICKETS · ${list.tickets.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        if (list.tickets.isEmpty()) item { Text("Aucun ticket pour cette liste.") }
+        items(list.tickets.reversed(), key = { it.id }) { t -> TicketRow(t, filesTick) }
     }
 }
+
+@Composable
+private fun TicketRow(t: Ticket, filesTick: Int) {
+    val ctx = LocalContext.current
+    val file = remember(t.id, filesTick) { Repo.ticketFile(t.id) }
+    val thumb = remember(t.id, filesTick) {
+        if (file == null || !t.mime.startsWith("image")) null else runCatching {
+            val o = BitmapFactory.Options().apply { inSampleSize = 8 }
+            BitmapFactory.decodeFile(file.path, o)?.asImageBitmap()
+        }.getOrNull()
+    }
+    val srcLabel = when (t.source) { "camera" -> "Photo prise"; "gallery" -> "Photo de la galerie"; else -> "Fichier importé" }
+    Card(Modifier.fillMaxWidth().clickable(enabled = file != null) {
+        val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file!!)
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, t.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { ctx.startActivity(i) }
+    }) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(width = 44.dp, height = 56.dp).background(Color(0xFFF4F1E8), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
+                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                else Text(if (t.mime == "application/pdf") "PDF" else "…", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.fileName.ifBlank { "Ticket de caisse" }, fontWeight = FontWeight.SemiBold)
+                val by = if (t.who == Repo.name.value) "vous" else t.who
+                Text("$srcLabel par $by à ${hour(t.at)}" + if (file == null) " · réception en cours…" else "", fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+/** Copie l'image (réduite) ou le PDF dans l'appli et l'ajoute à la liste. Renvoie un message d'erreur, ou null. */
+private fun importTicket(ctx: Context, listId: String, u: Uri, source: String): String? = runCatching {
+    val cr = ctx.contentResolver
+    val mime = cr.getType(u) ?: if (source == "file") "application/pdf" else "image/jpeg"
+    var fileName = "ticket"
+    cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) fileName = c.getString(0) ?: fileName
+    }
+    if (mime == "application/pdf") {
+        val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
+        if (bytes.size > 5_000_000) return "PDF trop gros (5 Mo maximum)."
+        Repo.addTicket(listId, source, mime, fileName, bytes)
+    } else {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+        val bmp = cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+            ?: return "Image illisible."
+        val out = ByteArrayOutputStream()
+        bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
+        Repo.addTicket(listId, source, "image/jpeg", if (source == "file") fileName else "Ticket de caisse", out.toByteArray())
+    }
+    null
+}.getOrElse { "Import impossible : ${it.message}" }
 
 // ---------------------------------------------------------------- Questions et conflits
 

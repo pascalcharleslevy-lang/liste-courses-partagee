@@ -17,6 +17,11 @@ object Repo {
 
     private lateinit var dir: File
     private lateinit var prefsFile: File
+    private lateinit var ticketDir: File
+    private var nostrPriv: String = ""
+
+    /** Change à chaque fichier de ticket reçu, pour rafraîchir l'affichage. */
+    val ticketFiles = MutableStateFlow(0)
     private val docs = LinkedHashMap<String, ListDoc>()
 
     var deviceId: String = ""
@@ -41,9 +46,11 @@ object Repo {
         if (::dir.isInitialized) return
         dir = File(ctx.filesDir, "lists").apply { mkdirs() }
         prefsFile = File(ctx.filesDir, "profile.json")
+        ticketDir = File(ctx.filesDir, "tickets").apply { mkdirs() }
         val prefs = if (prefsFile.exists()) JSONObject(prefsFile.readText()) else JSONObject()
         deviceId = prefs.optString("dev").ifEmpty { UUID.randomUUID().toString().take(12) }
         _name.value = prefs.optString("name")
+        nostrPriv = prefs.optString("nostr")
         savePrefs()
         dir.listFiles()?.filter { it.name.endsWith(".json") }?.forEach { f ->
             runCatching { ListDoc.fromJson(JSONObject(f.readText())) }.getOrNull()?.let { docs[it.id] = it }
@@ -52,7 +59,13 @@ object Repo {
     }
 
     private fun savePrefs() {
-        prefsFile.writeText(JSONObject().put("dev", deviceId).put("name", _name.value).toString())
+        prefsFile.writeText(JSONObject().put("dev", deviceId).put("name", _name.value).put("nostr", nostrPriv).toString())
+    }
+
+    /** Clé privée Nostr de ce téléphone (sert seulement à signer les messages de rendez-vous). */
+    fun nostrKey(): String {
+        if (nostrPriv.isEmpty()) { nostrPriv = fr.pascal.listecourses.sync.Nostr.newPrivateKey(); savePrefs() }
+        return nostrPriv
     }
 
     fun setName(n: String) {
@@ -123,9 +136,42 @@ object Repo {
 
     // ---------- Produits ----------
 
-    fun addItem(listId: String, name: String, qty: Double, unit: QtyUnit, brand: String = "") {
-        op(listId, "add", newId()) { put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand); put("s", "todo") }
+    fun addItem(listId: String, name: String, qty: Double, unit: QtyUnit, brand: String = "", barcode: String = "") {
+        op(listId, "add", newId()) {
+            put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand); put("s", "todo")
+            if (barcode.isNotEmpty()) put("code", barcode)
+        }
     }
+
+    /** Mémorise un produit scanné dans la liste : les autres participants n'auront plus à le chercher. */
+    fun rememberProduct(listId: String, p: Product) {
+        op(listId, "product", p.code) {
+            put("name", p.name); put("brand", p.brand); put("qty", p.qty); put("unit", p.unit.code); put("source", p.source)
+        }
+    }
+
+    /** Cache partagé : produits connus dans toutes mes listes. */
+    fun knownProduct(code: String): Product? = docs.values.asSequence().mapNotNull { it.state().products[code] }.firstOrNull()
+
+    // ---------- Tickets de caisse ----------
+
+    fun addTicket(listId: String, source: String, mime: String, fileName: String, bytes: ByteArray) {
+        val id = newId()
+        File(ticketDir, id).writeBytes(bytes)
+        op(listId, "ticket", id) { put("src", source); put("mime", mime); put("file", fileName) }
+    }
+
+    fun ticketFile(id: String): File? = File(ticketDir, id).takeIf { it.exists() }
+
+    fun ticketBytes(id: String): ByteArray? = ticketFile(id)?.readBytes()
+
+    fun saveTicketFile(id: String, bytes: ByteArray) {
+        File(ticketDir, id).writeBytes(bytes)
+        ticketFiles.value = ticketFiles.value + 1
+    }
+
+    fun missingTickets(listId: String): List<String> =
+        docs[listId]?.state()?.tickets?.filter { ticketFile(it.id) == null }?.map { it.id } ?: emptyList()
 
     fun editItem(listId: String, itemId: String, name: String, qty: Double, unit: QtyUnit, brand: String) {
         op(listId, "edit", itemId) { put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand) }
@@ -150,7 +196,7 @@ object Repo {
         val st = doc.state()
         val link = "$INVITE_BASE#" + listOf(doc.id, doc.key, Uri.encode(st.name)).joinToString(".")
         return "${_name.value} vous invite à la liste de courses « ${st.name} ».\n\n" +
-            "Pour la rejoindre : installez l'appli Liste de courses, puis appuyez longuement sur ce message, " +
+            "Pour la rejoindre : installez l'appli Un caddie pour deux, puis appuyez longuement sur ce message, " +
             "« Partager » (ou « Copier »), et choisissez l'appli (ou « Coller une invitation » dans Listes).\n\n$link"
     }
 
@@ -217,6 +263,7 @@ object Repo {
             }
             "add" -> "$who a ajouté « ${o.optString("name")} »"
             "ask" -> "Question de $who"
+            "ticket" -> "$who a ajouté un ticket de caisse"
             "answer" -> "Réponse de $who"
             "member" -> if (o.optString("state") == "active") "${o.optString("name")} a rejoint la liste" else null
             else -> null

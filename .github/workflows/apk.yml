@@ -26,17 +26,17 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk liste-courses.apk
+          cp app/build/outputs/apk/debug/app-debug.apk un-caddie-pour-deux.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: liste-courses-apk
-          path: liste-courses.apk
+          name: un-caddie-pour-deux-apk
+          path: un-caddie-pour-deux.apk
       - name: Publier la version « prototype »
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete prototype --yes --cleanup-tag || true
-          gh release create prototype liste-courses.apk \
+          gh release create prototype un-caddie-pour-deux.apk \
             --title "Prototype (${GITHUB_SHA::7})" \
-            --notes "APK de test. Sur le téléphone : télécharger liste-courses.apk, l'ouvrir, autoriser l'installation." \
+            --notes "APK de test. Sur le téléphone : télécharger un-caddie-pour-deux.apk, l'ouvrir, autoriser l'installation." \
             --prerelease --target "$GITHUB_SHA"
