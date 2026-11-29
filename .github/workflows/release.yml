@@ -6,7 +6,7 @@ name: Publier une version
 on:
   push:
     branches: [main]
-    paths: [version.txt]
+    paths: [version.txt, .github/workflows/release.yml]
   release:
     types: [published]
 
