@@ -1,8 +1,12 @@
 name: Publier une version
 
-# Publier une version « v1.2.3 » (Releases → Draft a new release) compile l'APK signé
-# et l'ajoute à cette version. L'appli installée la voit et propose la mise à jour.
+# Deux façons de publier une version (l'appli installée la voit et propose la mise à jour) :
+#  - changer le numéro dans version.txt et l'envoyer sur main : la version vX.Y.Z est créée ;
+#  - ou publier une version « vX.Y.Z » à la main dans GitHub (Releases → Draft a new release).
 on:
+  push:
+    branches: [main]
+    paths: [version.txt]
   release:
     types: [published]
 
@@ -14,12 +18,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Numéro de version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REL_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ -n "$REL_TAG" ]; then TAG="$REL_TAG"; else TAG="v$(tr -d ' \n\r' < version.txt)"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ -z "$REL_TAG" ] && gh release view "$TAG" >/dev/null 2>&1; then
+            echo "La version $TAG existe déjà : rien à faire."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-java@v4
+        if: steps.v.outputs.skip != '1'
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.v.outputs.skip != '1'
       - name: Clé de signature
+        if: steps.v.outputs.skip != '1'
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
@@ -29,8 +48,9 @@ jobs:
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
       - name: Compiler l'APK signé
+        if: steps.v.outputs.skip != '1'
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ steps.v.outputs.tag }}
           KEYSTORE_FILE: ${{ runner.temp }}/release.jks
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
@@ -40,8 +60,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease -PversionName="$V" -PversionCode="$CODE" --stacktrace
           cp app/build/outputs/apk/release/app-release.apk un-caddie-pour-deux.apk
-      - name: Ajouter l'APK à la version
+      - name: Publier l'APK
+        if: steps.v.outputs.skip != '1'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" un-caddie-pour-deux.apk --clobber
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" un-caddie-pour-deux.apk --clobber
+          else
+            gh release create "$TAG" un-caddie-pour-deux.apk --target "$GITHUB_SHA" --latest \
+              --title "Un caddie pour deux ${TAG#v}" \
+              --notes "Sur le téléphone Android : télécharger un-caddie-pour-deux.apk, l'ouvrir, autoriser l'installation. Les mises à jour s'installent par-dessus."
+          fi
