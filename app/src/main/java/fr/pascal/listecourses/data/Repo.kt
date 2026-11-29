@@ -18,6 +18,7 @@ object Repo {
     private lateinit var dir: File
     private lateinit var prefsFile: File
     private lateinit var ticketDir: File
+    private lateinit var orderFile: File
     private var nostrPriv: String = ""
 
     /** Change à chaque fichier de ticket reçu, pour rafraîchir l'affichage. */
@@ -36,6 +37,10 @@ object Repo {
     private val _conflicts = MutableStateFlow<List<Conflict>>(emptyList())
     val conflicts: StateFlow<List<Conflict>> = _conflicts
 
+    /** Ordre personnel des produits, par liste (réglage de ce téléphone, jamais synchronisé). */
+    private val _order = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    val order: StateFlow<Map<String, List<String>>> = _order
+
     /** Message court à afficher (ex. « Sophie a mis le lait au caddie »). */
     val notice = MutableStateFlow<String?>(null)
 
@@ -47,6 +52,13 @@ object Repo {
         dir = File(ctx.filesDir, "lists").apply { mkdirs() }
         prefsFile = File(ctx.filesDir, "profile.json")
         ticketDir = File(ctx.filesDir, "tickets").apply { mkdirs() }
+        orderFile = File(ctx.filesDir, "order.json")
+        runCatching {
+            val o = JSONObject(orderFile.readText())
+            _order.value = o.keys().asSequence().associateWith { k ->
+                val a = o.getJSONArray(k); List(a.length()) { a.getString(it) }
+            }
+        }
         val prefs = if (prefsFile.exists()) JSONObject(prefsFile.readText()) else JSONObject()
         deviceId = prefs.optString("dev").ifEmpty { UUID.randomUUID().toString().take(12) }
         _name.value = prefs.optString("name")
@@ -66,6 +78,30 @@ object Repo {
     fun nostrKey(): String {
         if (nostrPriv.isEmpty()) { nostrPriv = fr.pascal.listecourses.sync.Nostr.newPrivateKey(); savePrefs() }
         return nostrPriv
+    }
+
+    /** Les produits dans l'ordre choisi sur ce téléphone (les nouveaux restent à leur place par défaut, en fin). */
+    fun mine(listId: String, items: List<Item>, ord: Map<String, List<String>> = _order.value): List<Item> {
+        val pos = ord[listId]?.withIndex()?.associate { it.value to it.index } ?: return items
+        return items.withIndex().sortedBy { (i, x) -> pos[x.id] ?: (pos.size + i) }.map { it.value }
+    }
+
+    /** Fait monter (delta = -1) ou descendre (+1) un produit parmi [visible], pour ce téléphone seulement. */
+    fun move(listId: String, all: List<Item>, visible: List<Item>, itemId: String, delta: Int) {
+        val v = mine(listId, visible).map { it.id }
+        val i = v.indexOf(itemId)
+        val j = i + delta
+        if (i < 0 || j !in v.indices) return
+        val full = mine(listId, all).map { it.id }.toMutableList()
+        val a = full.indexOf(v[i]); val b = full.indexOf(v[j])
+        if (a < 0 || b < 0) return
+        full[a] = v[j]; full[b] = v[i]
+        _order.value = _order.value + (listId to full)
+        runCatching {
+            val o = JSONObject()
+            _order.value.forEach { (k, ids) -> o.put(k, org.json.JSONArray(ids)) }
+            orderFile.writeText(o.toString())
+        }
     }
 
     fun setName(n: String) {

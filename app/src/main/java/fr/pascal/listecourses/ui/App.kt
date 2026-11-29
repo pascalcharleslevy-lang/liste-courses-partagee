@@ -34,6 +34,9 @@ import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PersonAdd
@@ -398,11 +401,12 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
 
 @Composable
 private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goShare: () -> kotlin.Unit) {
+    val order by Repo.order.collectAsState()
     var editing by remember { mutableStateOf<Item?>(null) }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { AddProduct(list.id) }
         item { Text("DANS LA LISTE · ${list.items.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        items(list.items, key = { it.id }) { x ->
+        items(Repo.mine(list.id, list.items, order), key = { it.id }) { x ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clickable { editing = x }.padding(6.dp)) {
                     Text(x.name, fontWeight = FontWeight.SemiBold)
@@ -599,14 +603,38 @@ private fun ShareScreen(list: ListState) {
 @Composable
 private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
     var editing by remember { mutableStateOf<Item?>(null) }
+    var sorting by rememberSaveable { mutableStateOf(false) }
+    val order by Repo.order.collectAsState()
+    val todo = Repo.mine(list.id, list.todo, order)
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                if (sorting) Text("Mon ordre", fontWeight = FontWeight.SemiBold)
+                else Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                if (todo.size > 1) TextButton(onClick = { sorting = !sorting }) {
+                    if (sorting) Text("OK") else { Icon(Icons.Filled.SwapVert, null); Text("Ordre") }
+                }
+                if (!sorting) Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        if (list.todo.isEmpty()) item {
+        if (sorting) items(todo, key = { it.id }) { x ->
+            val i = todo.indexOf(x)
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Color(0xFFE3E6DF))) {
+                Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(detail(x), fontSize = 12.sp)
+                    }
+                    IconButton(onClick = { Repo.move(list.id, list.items, list.todo, x.id, -1) }, enabled = i > 0) {
+                        Icon(Icons.Filled.KeyboardArrowUp, "Monter ${x.name}")
+                    }
+                    IconButton(onClick = { Repo.move(list.id, list.items, list.todo, x.id, 1) }, enabled = i < todo.size - 1) {
+                        Icon(Icons.Filled.KeyboardArrowDown, "Descendre ${x.name}")
+                    }
+                }
+            }
+        }
+        if (!sorting && list.todo.isEmpty()) item {
             Card {
                 Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.Bold)
@@ -614,7 +642,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 }
             }
         }
-        items(list.todo, key = { it.id }) { x ->
+        if (!sorting) items(todo, key = { it.id }) { x ->
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Color(0xFFE3E6DF))) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Reporter tout à gauche, caddie tout à droite : jamais côte à côte.
@@ -636,7 +664,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 }
             }
         }
-        item { AddProduct(list.id) }
+        if (!sorting) item { AddProduct(list.id) }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
 }
