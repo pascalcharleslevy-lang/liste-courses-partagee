@@ -21,6 +21,16 @@ data class ShoppingList(
     val messages: List<ListMessage> = emptyList(),
     /** Cache des produits scannés, partagé entre participants (étape 4). */
     val products: Map<String, ProductInfo> = emptyMap(),
+    /** Photos du ticket de caisse (usage à définir plus tard). */
+    val receipts: List<ReceiptPhoto> = emptyList(),
+)
+
+data class ReceiptPhoto(
+    val id: String = "",
+    val takenBy: String = "",
+    val takenAt: Long = 0,
+    /** Image compressée, partagée avec la liste comme le reste. */
+    val photo: ByteArray = ByteArray(0),
 )
 
 data class ListMember(

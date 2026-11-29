@@ -17,14 +17,16 @@ interface ShoppingRepository {
     /** État de la synchro : téléphones à proximité, dernier échange. */
     fun observeSyncState(listId: String): Flow<SyncState>
 
+    /** Nouvelle liste vide. */
     suspend fun createList(name: String): String
     suspend fun renameList(listId: String, name: String)
 
     /**
-     * Crée une nouvelle liste à partir d'une ancienne : mêmes articles, tous remis « à prendre ».
+     * Crée une nouvelle liste à partir d'une ancienne, articles remis « à prendre » :
+     * tous ([onlyMissing] = false) ou seulement ceux qui avaient été reportés ([onlyMissing] = true).
      * Avec [keepMembers], les mêmes participants la reçoivent sans nouvelle invitation.
      */
-    suspend fun createFromList(sourceListId: String, name: String, keepMembers: Boolean): String
+    suspend fun createFromList(sourceListId: String, name: String, onlyMissing: Boolean, keepMembers: Boolean): String
 
     suspend fun addItem(listId: String, name: String, quantity: Double = 1.0, unit: QuantityUnit = QuantityUnit.PIECE)
     suspend fun updateItem(listId: String, itemId: String, quantity: Double? = null, unit: QuantityUnit? = null, brand: String? = null)
@@ -38,6 +40,9 @@ interface ShoppingRepository {
 
     /** Après les courses : vide « Dans le caddie » et remet les articles reportés dans « À prendre ». */
     suspend fun finishShopping(listId: String)
+
+    /** Ajoute la photo du ticket de caisse à la liste. */
+    suspend fun addReceipt(listId: String, jpeg: ByteArray)
 
     suspend fun askQuestion(listId: String, text: String, topic: MessageTopic, itemId: String? = null)
     suspend fun answer(listId: String, questionId: String, text: String)

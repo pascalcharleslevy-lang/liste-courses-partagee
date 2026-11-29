@@ -14,7 +14,7 @@ provisoires. Maquette interactive : <https://claude.ai/artifact/XGC1yvbaSwb4vyJz
 |---|---|---|
 | 1. Cadrage | Choix techniques, écrans, modèle de données, squelette, maquette | ✅ |
 | 2. Prototype | Liste partagée entre téléphones sans serveur : ajouter, mettre au caddie, reporter | à venir |
-| 3. Partage et messagerie | Invitation WhatsApp, questions à tous, renommer, réutiliser une liste | à venir |
+| 3. Partage et messagerie | Invitation WhatsApp, questions à tous, renommer, réutiliser une liste, photo du ticket | à venir |
 | 4. Scan code-barres | Scanner un produit pour remplir nom, photo et quantité | à venir |
 | 5. Tests et APK | Tests en magasin, réseau faible, APK à installer | à venir |
 
@@ -96,26 +96,37 @@ une nouvelle clé et on réinvite les autres.
 
 ## Écrans
 
-1. **Bienvenue** : au premier lancement, on saisit son prénom (affiché aux autres dans « pris par … »).
-2. **Mes listes** : les listes auxquelles je participe. Pour chacune : **renommer**,
-   **nouvelle liste à partir de celle-ci** (reprend les articles, tous remis « à prendre »,
-   avec les mêmes participants ou non), supprimer de mon téléphone. Bouton « Nouvelle liste ».
-3. **Liste de courses** (l'écran principal, en magasin) :
-   - en haut, les articles **à prendre**. Pour éviter les fausses manipulations, les deux boutons sont
-     aux deux extrémités de la ligne : **reporter** tout à gauche (« pas en rayon ici, on le prendra ailleurs »)
-     et **caddie avec flèche** tout à droite (« je l'ai mis dans le caddie ») ; un bouton « question » à côté du nom ouvre la messagerie sur cet article ;
-   - l'article quitte la partie « à prendre » chez tout le monde dès que le mouvement est reçu ;
-   - une section **Dans le caddie** avec « pris par Sophie · 10:42 », et une section **Reporté** (« reporté par vous »),
-     avec dans les deux la possibilité d'annuler en cas d'erreur ;
-   - en fin de courses, « Terminer les courses » vide le caddie et remet les articles reportés dans « À prendre » ;
-   - un champ en bas d'écran pour ajouter un article : nom, quantité, et unité au choix entre **pièces** (3 bouteilles d'eau), **grammes** ou **millilitres** (affichés en kg / L à partir de 1 000) ;
-   - un indicateur de synchro : « 2 téléphones à proximité » ou « synchronisé à 10:42 ».
-4. **Messagerie de la liste** : un fil unique, simple, partagé par tous les participants.
-   - on pose une question à tout le monde, éventuellement sur un article (« Quelle marque de lait ? ») ;
-   - questions rapides en un appui : **Quelle quantité ?**, **Quelle marque ?**, **Tu le trouves où ?** ;
-   - tout le monde peut répondre ; la réponse s'affiche sous la question ;
-   - une réponse sur la quantité ou la marque peut être appliquée à l'article en un appui.
-5. **Partager la liste** : participants, bouton « Inviter par WhatsApp ».
+L'appli a six écrans, accessibles par une barre de navigation en bas, dans l'ordre d'une séance de courses.
+La messagerie (« Questions à tous ») est accessible depuis tous les écrans par une bulle en haut à droite.
+Au tout premier lancement, on saisit son prénom (affiché aux autres dans « pris par … »).
+
+1. **Préparer la liste**
+   - partir de la **liste précédente** (tous ses produits, remis « à prendre »),
+     des **produits manquants** de la liste précédente (ceux qui avaient été reportés),
+     ou d'une **nouvelle liste vide** ;
+   - **renommer** la liste ;
+   - **ajouter des produits à la main** (nom, quantité, unité pièces / g / ml)
+     **ou par scan du code-barres** (voir plus bas) ;
+   - modifier ou supprimer un produit ;
+   - bouton « Liste prête : la partager ».
+2. **Partager la liste** : participants, bouton **Inviter par WhatsApp** (message prêt avec le lien).
+3. **On fait les courses** : les produits à prendre. Pour éviter les fausses manipulations, les deux
+   boutons sont aux deux extrémités de la ligne : **reporter** tout à gauche (« pas en rayon ici »)
+   et **caddie avec flèche** tout à droite (« je l'ai mis dans le caddie »). Un appui sur le nom permet
+   de **modifier** le produit (nom, marque, quantité, unité) ou de le **supprimer** ; un bouton permet
+   d'**ajouter** un produit. Chaque mouvement apparaît aussitôt chez les autres.
+4. **Dans le caddie** : les produits pris, avec « pris par Sophie · 10:42 », et « Ressortir » en cas d'erreur.
+5. **Produits reportés** : les produits pas trouvés, avec « Remettre » ; ils servent de base à la
+   prochaine liste (« produits manquants »).
+6. **Ticket de caisse** : prendre la photo du ticket, partagée avec la liste. Ce qu'on en fera
+   (suivi des dépenses, vérification…) sera décidé plus tard. « Terminer les courses » vide le caddie
+   et garde les reports pour la prochaine fois.
+
+### Questions à tous (messagerie)
+
+- un fil unique, simple, partagé par tous les participants ;
+- questions rapides en un appui : **Quelle quantité ?**, **Quelle marque ?**, **Tu le trouves où ?** ;
+- tout le monde peut répondre ; la réponse s'affiche sous la question.
 
 ## Scan du code-barres (étape 4)
 
@@ -154,6 +165,7 @@ liste
               kind (QUESTION | ANSWER), topic (QUANTITY | BRAND | WHERE | OTHER),
               itemId (facultatif), replyTo (id de la question, pour une réponse) } ]
   products{ barcode: { name, brand, imageUrl, quantity, unit, source } }   (cache du scan)
+  receipts[ { id, takenBy, takenAt, photo } ]                               (photos du ticket de caisse)
 ```
 
 Chaque téléphone a un identifiant et une paire de clés créés au premier lancement.
