@@ -888,12 +888,12 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
 
 // ---------------------------------------------------------------- Icônes maison
 
-/** Flèche de demi-tour : part vers la gauche en haut, tourne, revient vers la droite en bas (U couché). */
+/** Flèche de demi-tour : part vers la droite en bas, tourne, revient vers la gauche en haut (U couché). */
 private val UTurnRight: ImageVector by lazy {
     ImageVector.Builder("UTurnRight", 24.dp, 24.dp, 24f, 24f).apply {
         addPath(
             pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
-                "M19,6.5 H10 A5,5 0 0 0 10,16.5 H19 M15.5,13 L19,16.5 L15.5,20",
+                "M5,17.5 H14 A5,5 0 0 0 14,7.5 H5 M8.5,11 L5,7.5 L8.5,4",
             ).toNodes(),
             fill = null,
             stroke = androidx.compose.ui.graphics.SolidColor(Color.Black),

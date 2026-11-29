@@ -107,11 +107,8 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
             phase = Phase.BASES
             val found = ProductLookup.lookupAll(code) { base, p -> status[base] = p }
             delay(500)
-            when (found.size) {
-                0 -> phase = Phase.NONE
-                1 -> onResult(code, found[0])
-                else -> { results = found; phase = Phase.CHOICE }
-            }
+            // Toujours une confirmation, même avec une seule réponse.
+            if (found.isEmpty()) phase = Phase.NONE else { results = found; phase = Phase.CHOICE }
         }
     }
 
@@ -191,10 +188,11 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                                 Text(if (!done) "en cours" else if (p != null) "trouvé" else "rien", fontSize = 12.sp, color = Color(0xFF586055))
                             }
                         }
+                        TextButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth()) { Text("Retour à la saisie manuelle") }
                     }
                 }
                 Phase.CHOICE -> Column(Modifier.fillMaxSize()) {
-                    Header("Quel produit ?")
+                    Header(if (results.size > 1) "Quel produit ?" else "Est-ce ce produit ?")
                     Column(Modifier.padding(14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         results.forEach { p ->
                             Card(Modifier.fillMaxWidth().clickable { onResult(code, p) }, border = BorderStroke(1.5.dp, Color(0xFFE3E6DF))) {
@@ -207,7 +205,10 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                                 }
                             }
                         }
-                        TextButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth()) { Text("Aucun : saisir à la main") }
+                        Spacer(Modifier.height(4.dp))
+                        androidx.compose.material3.OutlinedButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                            Text(if (results.size > 1) "Aucun : retour à la saisie manuelle" else "Non : retour à la saisie manuelle")
+                        }
                     }
                 }
                 else -> {}
