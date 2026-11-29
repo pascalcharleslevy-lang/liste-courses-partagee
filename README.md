@@ -38,17 +38,21 @@ Android 8.0 minimum (`minSdk 26`), cible Android 15 (`targetSdk 35`).
    - en haut, les articles **à prendre** ; un appui sur la case = « je l'ai mis dans le caddie » ;
    - l'article coché quitte la partie « à prendre » chez tout le monde en moins d'une seconde ;
    - en bas, une section repliable **Dans le caddie** avec « pris par Marie, 10 h 42 », et la possibilité de décocher en cas d'erreur ;
-   - un champ en bas d'écran pour ajouter un article (nom et quantité facultative) ;
+   - un champ en bas d'écran pour ajouter un article : nom, quantité, et unité au choix entre **pièces** (3 bouteilles d'eau), **grammes** ou **millilitres** (affichés en kg / L à partir de 1 000) ;
    - glisser pour supprimer un article.
 4. **Partager la liste** : affiche le code d'invitation, bouton « Envoyer le lien », liste des abonnés.
 5. **Rejoindre une liste** : saisir un code (ou ouvrir le lien reçu) pour s'abonner.
+
+## Maquette
+
+Maquette interactive de l'écran Liste : <https://claude.ai/artifact/XGC1yvbaSwb4vyJzaErZbV>
 
 ## Modèle de données (Firestore)
 
 ```
 users/{uid}                     displayName
 lists/{listId}                  name, ownerId, memberIds[], memberNames{uid: prénom}, inviteCode, createdAt
-lists/{listId}/items/{itemId}   name, quantity, addedBy, createdAt,
+lists/{listId}/items/{itemId}   name, quantity (nombre), unit (PIECE | GRAM | MILLILITER), addedBy, createdAt,
                                 checked, checkedBy, checkedByName, checkedAt
 inviteCodes/{code}              listId, createdBy
 ```

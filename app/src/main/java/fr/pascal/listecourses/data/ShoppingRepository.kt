@@ -14,7 +14,7 @@ interface ShoppingRepository {
     fun observeItems(listId: String): Flow<List<ShoppingItem>>
 
     suspend fun createList(name: String): String
-    suspend fun addItem(listId: String, name: String, quantity: String = "")
+    suspend fun addItem(listId: String, name: String, quantity: Double = 1.0, unit: QuantityUnit = QuantityUnit.PIECE)
 
     /** Coche l'article au nom de l'utilisateur courant (« je l'ai mis dans le caddie »). */
     suspend fun checkItem(listId: String, itemId: String)

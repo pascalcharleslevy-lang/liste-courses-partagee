@@ -28,10 +28,29 @@ data class ShoppingList(
     val createdAt: Timestamp? = null,
 )
 
+/** Unité de quantité d'un article : à la pièce (3 bouteilles), en grammes ou en millilitres. */
+enum class QuantityUnit(val symbol: String) {
+    PIECE("pièces"),
+    GRAM("g"),
+    MILLILITER("ml");
+
+    /** Libellé lisible : « × 3 », « 750 g », « 1,5 kg », « 1 L ». */
+    fun format(quantity: Double): String {
+        fun n(v: Double) = if (v % 1.0 == 0.0) v.toLong().toString() else v.toString().replace('.', ',')
+        return when (this) {
+            PIECE -> "× ${n(quantity)}"
+            GRAM -> if (quantity >= 1000) "${n(quantity / 1000)} kg" else "${n(quantity)} g"
+            MILLILITER -> if (quantity >= 1000) "${n(quantity / 1000)} L" else "${n(quantity)} ml"
+        }
+    }
+}
+
 data class ShoppingItem(
     val id: String = "",
     val name: String = "",
-    val quantity: String = "",
+    /** Quantité exprimée dans [unit] (grammes et millilitres stockés tels quels, pas en kg / L). */
+    val quantity: Double = 1.0,
+    val unit: QuantityUnit = QuantityUnit.PIECE,
     val addedBy: String = "",
     val createdAt: Timestamp? = null,
     /** Coché = mis dans le caddie par quelqu'un : disparaît de la liste « à prendre » de tous. */
