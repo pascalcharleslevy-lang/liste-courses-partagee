@@ -100,9 +100,6 @@ data class ShoppingItem(
 
 enum class MessageKind { QUESTION, ANSWER }
 
-/** Sujet d'une question rapide ; une réponse QUANTITY ou BRAND peut être appliquée à l'article. */
-enum class MessageTopic { QUANTITY, BRAND, WHERE, OTHER }
-
 /** Message de la messagerie de la liste : une question est envoyée à tous, tout le monde peut répondre. */
 data class ListMessage(
     val id: String = "",
@@ -111,7 +108,6 @@ data class ListMessage(
     val at: Long = 0,
     val text: String = "",
     val kind: MessageKind = MessageKind.QUESTION,
-    val topic: MessageTopic = MessageTopic.OTHER,
     /** Article concerné, facultatif. */
     val itemId: String? = null,
     /** Pour une réponse : l'id de la question. */
@@ -126,4 +122,13 @@ data class ProductInfo(
     val unit: QuantityUnit? = null,
     /** Base d'où vient l'info (« Open Food Facts »…), affichée pour respecter la licence. */
     val source: String = "",
+)
+
+/** Un produit changé par plusieurs personnes pendant une coupure réseau (gardé localement, pas synchronisé). */
+data class ItemConflict(
+    val itemId: String,
+    /** Chaque changement concurrent : qui, quoi. */
+    val changes: List<Pair<String, String>>,
+    /** Nom de la personne dont le changement a été gardé (le plus récent). */
+    val keptFrom: String,
 )

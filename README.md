@@ -28,7 +28,9 @@ Première maquette, remplacée par le simulateur : <https://claude.ai/artifact/X
 - **Mise à jour à chaque mouvement.** Ajouter, mettre au caddie, reporter, annuler, renommer :
   chaque action part immédiatement vers les autres participants.
 - **Fonctionne hors ligne.** Sans réseau, on continue à cocher ; tout se fusionne dès que
-  deux téléphones se reparlent, sans conflit ni perte.
+  deux téléphones se reparlent, sans perte. Si plusieurs personnes ont changé **le même produit**
+  pendant la coupure, le changement le plus récent est gardé et un **triangle d'alerte ⚠** s'affiche
+  sur ce produit chez tous, avec un encadré qui explique qui a fait quoi ; « Compris » le fait disparaître.
 - **Tout est gratuit.** Aucun composant payant, aucun abonnement (voir le tableau plus bas).
 
 ## Comment les téléphones se synchronisent
@@ -135,8 +137,7 @@ Au tout premier lancement, on saisit son prénom (affiché aux autres dans « pr
   La question est liée au produit (étiquette « À propos de … ») et le **?** du produit affiche
   le nombre de questions ;
 - **question générale** : la bulle en haut de l'écran ouvre la même messagerie sans produit ;
-- questions rapides en un appui : **Quelle quantité ?**, **Quelle marque ?**, **Tu le trouves où ?**
-  (ajoutées après le début du message quand on part d'un produit) ;
+- pas de messages prévus à l'avance : on écrit sa question librement ;
 - tout le monde peut répondre ; la réponse s'affiche sous la question.
 
 ## Scan du code-barres (étape 4)
@@ -174,7 +175,7 @@ liste
                    status (TO_BUY | IN_CART | POSTPONED), statusBy, statusByName, statusAt,
                    addedBy, createdAt, barcode } }
   messages[ { id, authorId, authorName, at, text,
-              kind (QUESTION | ANSWER), topic (QUANTITY | BRAND | WHERE | OTHER),
+              kind (QUESTION | ANSWER),
               itemId (facultatif), replyTo (id de la question, pour une réponse) } ]
   products{ barcode: { name, brand, imageUrl, quantity, unit, source } }   (cache du scan)
   receipts[ { id, addedBy, addedAt, source (CAMERA | GALLERY | FILE), mimeType (image/* | application/pdf), fileName, data } ]

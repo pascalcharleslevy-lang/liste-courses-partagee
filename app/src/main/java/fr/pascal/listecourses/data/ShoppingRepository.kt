@@ -44,13 +44,20 @@ interface ShoppingRepository {
     /** Ajoute la photo du ticket de caisse à la liste. */
     suspend fun addReceipt(listId: String, source: ReceiptSource, mimeType: String, fileName: String, data: ByteArray)
 
-    suspend fun askQuestion(listId: String, text: String, topic: MessageTopic, itemId: String? = null)
+    suspend fun askQuestion(listId: String, text: String, itemId: String? = null)
     suspend fun answer(listId: String, questionId: String, text: String)
 
     /** Lien d'invitation à envoyer par WhatsApp (identifiant et clé de la liste après le #). */
     suspend fun inviteLink(listId: String): String
 
     /** Rejoint une liste à partir d'un lien d'invitation, sans validation par les autres. Renvoie l'id de la liste. */
+    /**
+     * Produits changés par plusieurs personnes pendant une coupure, détectés à la fusion
+     * (conflits Automerge). Affichés avec un triangle d'alerte jusqu'à « Compris ».
+     */
+    fun observeConflicts(listId: String): Flow<List<ItemConflict>>
+    suspend fun dismissConflicts(listId: String)
+
     suspend fun joinWithLink(link: String): String
 
     /** Partage sans propriétaire : n'importe quel membre actif peut faire ces actions, sur cette liste uniquement. */
