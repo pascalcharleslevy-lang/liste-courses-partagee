@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QuestionAnswer
@@ -122,10 +124,10 @@ object Incoming {
     val text = MutableStateFlow<String?>(null)
 }
 
-private val CartGreen = Color(0xFF2E6B3A)
+private val CartBlue = Color(0xFF2A4BC8) // bleu roi
 private val LaterOrange = Color(0xFFA4510B)
 private val LaterBg = Color(0xFFFDF1E4)
-private val AskBlue = Color(0xFF1F5FA8)
+private val AskViolet = Color(0xFF7A3EB1)
 private val WarnBg = Color(0xFFFFF4D6)
 private val WarnInk = Color(0xFF8A5A00)
 
@@ -177,8 +179,8 @@ fun App() {
         if (id != null) {
             Sync.listsChanged()
             open(id)
-            snackbar.showSnackbar("Vous avez rejoint la liste. Son contenu arrive dès qu’un participant est à proximité.")
-        } else snackbar.showSnackbar("Ce message ne contient pas d’invitation.")
+            snackbar.showSnackbar("Liste rejointe.")
+        } else snackbar.showSnackbar("Pas d’invitation dans ce message.")
     }
 
     if (chatOpen && list != null) {
@@ -201,7 +203,7 @@ fun App() {
                 actions = {
                     if (list != null) IconButton(onClick = { chatItem = null; chatOpen = true }) {
                         BadgedBox(badge = { if (list.questions.isNotEmpty()) Badge { Text("${list.questions.size}") } }) {
-                            Icon(Icons.Filled.QuestionAnswer, "Questions à tous", tint = AskBlue)
+                            Icon(Icons.Filled.QuestionAnswer, "Questions à tous", tint = AskViolet)
                         }
                     }
                 },
@@ -272,12 +274,10 @@ private fun NameScreen() {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Spacer(Modifier.height(40.dp))
-            Box(Modifier.size(120.dp).background(Color(0xFF2E6B3A), CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(120.dp).background(CartBlue, CircleShape), contentAlignment = Alignment.Center) {
                 Image(androidx.compose.ui.res.painterResource(fr.pascal.listecourses.R.drawable.ic_launcher_foreground), "Logo", modifier = Modifier.size(120.dp))
             }
             Text("Un caddie pour deux", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("La liste de courses partagée en temps réel, sans serveur.")
-            Text("Votre prénom sera affiché aux autres participants (« pris par … »).")
             OutlinedTextField(n, { n = it }, label = { Text("Votre prénom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
         }
@@ -370,16 +370,16 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 if (txt != null && txt.contains("rejoindre#")) { pasteError = false; Incoming.text.value = txt } else pasteError = true
             }, modifier = Modifier.fillMaxWidth()) { Text("Coller une invitation WhatsApp") }
             if (pasteError) Text(
-                "Aucune invitation dans le presse-papiers. Dans WhatsApp, appuyez longuement sur le message d’invitation, puis « Copier ».",
+                "Aucune invitation copiée.",
                 fontSize = 12.sp, color = LaterOrange,
             )
         }
         item { Text("MES LISTES · ${lists.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (lists.isEmpty()) item { Text("Aucune liste. Créez-en une, ou collez une invitation.") }
+        if (lists.isEmpty()) item { Text("Aucune liste.") }
         items(lists, key = { it.id }) { l ->
             val on = l.id == current?.id
             Card(
-                colors = CardDefaults.cardColors(containerColor = if (on) Color(0xFFE6F0E7) else MaterialTheme.colorScheme.surfaceVariant),
+                colors = CardDefaults.cardColors(containerColor = if (on) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surfaceVariant),
                 modifier = Modifier.fillMaxWidth().clickable { onOpen(l.id) },
             ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -398,58 +398,9 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
 
 @Composable
 private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goShare: () -> kotlin.Unit) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var qty by rememberSaveable { mutableStateOf("") }
-    var unit by rememberSaveable { mutableStateOf(QtyUnit.PIECE) }
     var editing by remember { mutableStateOf<Item?>(null) }
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var scanned by remember { mutableStateOf<Product?>(null) }
-    var scanMsg by remember { mutableStateOf<String?>(null) }
-    fun scan() {
-        val opts = GmsBarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
-            .build()
-        GmsBarcodeScanning.getClient(ctx, opts).startScan()
-            .addOnSuccessListener { b ->
-                val code = b.rawValue ?: return@addOnSuccessListener
-                scanMsg = "Recherche du code $code…"
-                scope.launch {
-                    val found = ProductLookup.lookup(code)
-                    scanMsg = null
-                    scanned = found ?: Product(code, "", "", 1.0, QtyUnit.PIECE, "")
-                }
-            }
-            .addOnFailureListener { scanMsg = "Scan impossible : ${it.message}" }
-    }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Button(
-                onClick = { scan() }, modifier = Modifier.fillMaxWidth().height(52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B1F1A)),
-            ) { Text("Scanner un code-barres") }
-            scanMsg?.let { Text(it, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
-        }
-        item {
-            Card {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Produit") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            qty, { qty = it }, label = { Text("Qté") }, singleLine = true, modifier = Modifier.width(80.dp),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        )
-                        UnitPicker(unit) { unit = it }
-                    }
-                    Button(onClick = {
-                        if (name.isNotBlank()) {
-                            Repo.addItem(list.id, name.trim(), qty.replace(',', '.').toDoubleOrNull() ?: 1.0, unit)
-                            name = ""; qty = ""
-                        }
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Ajouter à la liste") }
-                }
-            }
-        }
+        item { AddProduct(list.id) }
         item { Text("DANS LA LISTE · ${list.items.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         items(list.items, key = { it.id }) { x ->
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -459,32 +410,89 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 }
                 WarnButton(x, conflicts)
                 AskButton(x, list) { ask(x) }
-                TextButton(onClick = { editing = x }) { Text("Modifier") }
+                IconButton(onClick = { editing = x }) { Icon(Icons.Filled.Edit, "Modifier ${x.name}") }
             }
             HorizontalDivider()
         }
         item { OutlinedButton(onClick = goShare, modifier = Modifier.fillMaxWidth()) { Text("Partager la liste") } }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
-    scanned?.let { ScanDialog(list.id, it) { scanned = null } }
+}
+
+/** Ajouter un produit : à la main, ou par code-barres (toutes les bases gratuites interrogées). */
+@Composable
+private fun AddProduct(listId: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var manual by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var choices by remember { mutableStateOf<List<Product>>(emptyList()) }
+    var scanned by remember { mutableStateOf<Product?>(null) }
+    fun scan() {
+        val opts = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+            .build()
+        GmsBarcodeScanning.getClient(ctx, opts).startScan()
+            .addOnSuccessListener { b ->
+                val code = b.rawValue ?: return@addOnSuccessListener
+                msg = "Recherche…"
+                scope.launch {
+                    val found = ProductLookup.lookupAll(code)
+                    msg = null
+                    when (found.size) {
+                        0 -> scanned = Product(code, "", "", 1.0, QtyUnit.PIECE, "")
+                        1 -> scanned = found[0]
+                        else -> choices = found
+                    }
+                }
+            }
+            .addOnFailureListener { msg = "Scan impossible" }
+    }
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { manual = true }, modifier = Modifier.weight(1f).height(52.dp)) {
+                Icon(Icons.Filled.Edit, null); Spacer(Modifier.width(6.dp)); Text("À la main")
+            }
+            Button(
+                onClick = { scan() }, modifier = Modifier.weight(1f).height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B1F1A)),
+            ) { Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("Code-barres") }
+        }
+        msg?.let { Text(it, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+    }
+    if (manual) EditDialog(listId, null) { manual = false }
+    if (choices.isNotEmpty()) AlertDialog(
+        onDismissRequest = { choices = emptyList() },
+        title = { Text("Quel produit ?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                choices.forEach { p ->
+                    Card(Modifier.fillMaxWidth().clickable { scanned = p; choices = emptyList() }) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text(p.name, fontWeight = FontWeight.SemiBold)
+                            Text(listOf(p.brand, formatQty(p.qty, p.unit), p.source).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Annuler") } },
+    )
+    scanned?.let { ScanDialog(listId, it) { scanned = null } }
 }
 
 @Composable
 private fun ScanDialog(listId: String, p: Product, onDone: () -> kotlin.Unit) {
     var name by remember { mutableStateOf(p.name) }
     var brand by remember { mutableStateOf(p.brand) }
-    var qty by remember { mutableStateOf(formatQty(p.qty, QtyUnit.PIECE).substringBefore(' ')) }
+    var qty by remember { mutableStateOf(formatQty(p.qty, p.unit).substringBefore(' ')) }
     var unit by remember { mutableStateOf(p.unit) }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(if (p.source.isEmpty()) "Produit inconnu" else "Produit trouvé") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Code ${p.code} · " + if (p.source.isEmpty()) "absent des bases ouvertes : saisissez-le, il sera retenu pour la liste."
-                    else "source : ${p.source}" + if (p.source.startsWith("Open")) " (licence ODbL)" else "",
-                    fontSize = 12.sp,
-                )
+                Text("${p.code}" + if (p.source.isEmpty()) "" else " · ${p.source}", fontSize = 12.sp)
                 OutlinedTextField(name, { name = it }, label = { Text("Produit") }, singleLine = true)
                 OutlinedTextField(brand, { brand = it }, label = { Text("Marque") }, singleLine = true)
                 OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -518,7 +526,7 @@ private fun detail(x: Item) = (if (x.brand.isNotBlank()) x.brand + " · " else "
 private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
     var name by remember { mutableStateOf(item?.name ?: "") }
     var brand by remember { mutableStateOf(item?.brand ?: "") }
-    var qty by remember { mutableStateOf(item?.qty?.let { formatQty(it, QtyUnit.PIECE).substringBefore(' ') } ?: "") }
+    var qty by remember { mutableStateOf(item?.let { formatQty(it.qty, it.unit).substringBefore(' ') } ?: "") }
     var unit by remember { mutableStateOf(item?.unit ?: QtyUnit.PIECE) }
     AlertDialog(
         onDismissRequest = onDone,
@@ -555,26 +563,22 @@ private fun ShareScreen(list: ListState) {
     val ctx = LocalContext.current
     var confirm by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text(
-                "Pas de propriétaire : chaque participant peut inviter ou retirer quelqu’un, sur cette liste uniquement. " +
-                    "La personne invitée entre directement avec l’invitation.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        items(list.members.filter { it.active }, key = { it.dev }) { m ->
+        val active = list.members.filter { it.active }
+        items(active, key = { it.dev }) { m ->
             val self = m.dev == Repo.deviceId
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).background(CartGreen, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(34.dp).background(CartBlue, CircleShape), contentAlignment = Alignment.Center) {
                     Text(m.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(m.name + if (self) " (vous)" else "", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                if (confirm == m.dev) {
+                val alone = self && active.size <= 1 // un participant seul ne peut pas se désinscrire
+                if (alone) Spacer(Modifier.width(0.dp))
+                else if (confirm == m.dev) {
                     TextButton(onClick = { confirm = null }) { Text("Annuler") }
                     Button(onClick = { Repo.removeMember(list.id, m.dev, m.name); confirm = null },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text(if (self) "Quitter" else "Retirer") }
-                } else OutlinedButton(onClick = { confirm = m.dev }) { Text(if (self) "Quitter la liste" else "Retirer l’accès") }
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text(if (self) "Se désinscrire" else "Retirer") }
+                } else OutlinedButton(onClick = { confirm = m.dev }) { Text(if (self) "Se désinscrire" else "Retirer") }
             }
         }
         item {
@@ -583,17 +587,9 @@ private fun ShareScreen(list: ListState) {
                 val wa = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).setPackage("com.whatsapp")
                 val any = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Inviter avec…")
                 runCatching { ctx.startActivity(wa) }.onFailure { ctx.startActivity(any) }
-            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1E7A45))) {
+            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = CartBlue)) {
                 Text("Inviter par WhatsApp")
             }
-        }
-        item {
-            Text(
-                "Synchro sans serveur : à proximité, les téléphones se parlent directement (Bluetooth / Wi-Fi) ; " +
-                    "à distance, ils se retrouvent par Internet (WebRTC). Il faut que l’appli soit ouverte des deux côtés. " +
-                    "Certains réseaux mobiles bloquent la connexion directe à distance : la synchro se fera alors à proximité.",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -603,20 +599,17 @@ private fun ShareScreen(list: ListState) {
 @Composable
 private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
     var editing by remember { mutableStateOf<Item?>(null) }
-    var adding by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
-            Text("${list.cart.size} au caddie · ${list.later.size} reporté(s) · ${list.todo.size} à prendre", fontSize = 12.sp)
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text("nom : modifier · ? : question", fontSize = 11.sp)
-                Text("caddie →", color = CartGreen, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         if (list.todo.isEmpty()) item {
             Card {
                 Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Plus rien à prendre ici.", color = CartGreen, fontWeight = FontWeight.Bold)
+                    Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.Bold)
                     TextButton(onClick = goCart) { Text("Voir le caddie") }
                 }
             }
@@ -638,30 +631,23 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                     Spacer(Modifier.width(14.dp))
                     Surface(
                         onClick = { Repo.setStatus(list.id, x.id, Status.CART) },
-                        shape = RoundedCornerShape(12.dp), color = CartGreen, modifier = Modifier.size(52.dp),
+                        shape = RoundedCornerShape(12.dp), color = CartBlue, modifier = Modifier.size(52.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AddShoppingCart, "Mettre ${x.name} dans le caddie", tint = Color.White) } }
                 }
             }
         }
-        item { OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Ajouter un produit") } }
+        item { AddProduct(list.id) }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
-    if (adding) EditDialog(list.id, null) { adding = false }
 }
 
 // ---------------------------------------------------------------- 5 Reportés / 6 Caddie
 
 @Composable
 private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
-    val color = if (kind == Status.CART) CartGreen else LaterOrange
+    val color = if (kind == Status.CART) CartBlue else LaterOrange
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (kind == Status.LATER) item {
-            Text(
-                "Pas trouvés dans ce magasin. Pour la prochaine fois : Listes, « Repartir d’une liste », « Seulement reportés ».",
-                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Rien dans le caddie pour l’instant." else "Aucun produit reporté.") }
+        if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Caddie vide." else "Aucun produit reporté.") }
         items(rows, key = { it.id }) { x ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (kind == Status.CART) Icons.Filled.ShoppingCart else Icons.Filled.Schedule, null, tint = color)
@@ -705,12 +691,6 @@ private fun TicketScreen(list: ListState) {
 
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Text(
-                "Ajoutez le ticket de caisse : il est partagé avec tous les participants de la liste. Son usage (dépenses, vérification…) sera décidé plus tard.",
-                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        item {
             Button(onClick = {
                 val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
                 val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(dir, "ticket.jpg"))
@@ -725,12 +705,12 @@ private fun TicketScreen(list: ListState) {
         }
         item {
             OutlinedButton(onClick = { openDoc.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Importer une image ou un PDF")
+                Text("Image ou PDF")
             }
         }
         error?.let { e -> item { Text(e, color = LaterOrange, fontSize = 12.sp) } }
         item { Text("TICKETS · ${list.tickets.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        if (list.tickets.isEmpty()) item { Text("Aucun ticket pour cette liste.") }
+        if (list.tickets.isEmpty()) item { Text("Aucun ticket.") }
         items(list.tickets.reversed(), key = { it.id }) { t -> TicketRow(t, filesTick) }
     }
 }
@@ -799,10 +779,10 @@ private fun AskButton(x: Item, list: ListState, onClick: () -> kotlin.Unit) {
     val n = list.questions.count { it.itemId == x.id }
     Box(contentAlignment = Alignment.TopEnd) {
         Surface(
-            onClick = onClick, shape = CircleShape, border = BorderStroke(1.5.dp, Color(0xFFBFD3EA)),
-            color = if (n > 0) Color(0xFFEAF1FA) else MaterialTheme.colorScheme.surface, modifier = Modifier.size(36.dp),
-        ) { Box(contentAlignment = Alignment.Center) { Text("?", color = AskBlue, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) } }
-        if (n > 0) Badge(containerColor = AskBlue) { Text("$n", color = Color.White) }
+            onClick = onClick, shape = CircleShape, border = BorderStroke(1.5.dp, Color(0xFFD9C8EC)),
+            color = if (n > 0) Color(0xFFF3ECFA) else MaterialTheme.colorScheme.surface, modifier = Modifier.size(36.dp),
+        ) { Box(contentAlignment = Alignment.Center) { Text("?", color = AskViolet, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) } }
+        if (n > 0) Badge(containerColor = AskViolet) { Text("$n", color = Color.White) }
     }
 }
 
@@ -864,14 +844,14 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (list.questions.isEmpty()) item { Text("Aucune question. Tous les participants reçoivent la vôtre.") }
+                if (list.questions.isEmpty()) item { Text("Aucune question.") }
                 items(list.questions.reversed(), key = { it.id }) { q ->
                     val about = list.item(q.itemId)
-                    Card(border = if (q.itemId != null && q.itemId == itemId) BorderStroke(1.5.dp, AskBlue) else null) {
+                    Card(border = if (q.itemId != null && q.itemId == itemId) BorderStroke(1.5.dp, AskViolet) else null) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 if (about != null) "À propos de : ${about.name} · ${formatQty(about.qty, about.unit)}" else "Question générale",
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (about != null) AskBlue else Color.Gray,
+                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (about != null) AskViolet else Color.Gray,
                             )
                             Text("${if (q.who == Repo.name.value) "Vous" else q.who} · ${hour(q.at)}", fontSize = 12.sp)
                             Text(q.text, fontWeight = FontWeight.SemiBold)

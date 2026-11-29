@@ -187,6 +187,8 @@ object Repo {
     // ---------- Partage (pas de propriétaire) ----------
 
     fun removeMember(listId: String, dev: String, memberName: String) {
+        val active = docs[listId]?.state()?.members?.count { it.active } ?: 0
+        if (dev == deviceId && active <= 1) return // un participant seul ne peut pas se désinscrire
         op(listId, "member") { put("target", dev); put("name", memberName); put("state", "removed") }
         if (dev == deviceId) deleteLocal(listId)
     }

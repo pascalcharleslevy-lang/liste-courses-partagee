@@ -1,19 +1,20 @@
 package fr.pascal.listecourses.data
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Recherche d'un code-barres, dans l'ordre convenu :
- * cache partagé de la liste → Open Food Facts → Open Beauty Facts → Open Pet Food Facts
- * → Open Products Facts → UPCitemdb (offre gratuite) → saisie à la main.
+ * Recherche d'un code-barres dans le cache partagé de la liste et dans toutes les bases gratuites :
+ * Open Food Facts, Open Beauty Facts, Open Pet Food Facts, Open Products Facts, UPCitemdb (offre gratuite).
  * Les bases « Open … Facts » sont sous licence ODbL : la source est citée à l'écran.
  */
 object ProductLookup {
-    private const val UA = "UnCaddiePourDeux/0.3 (Android)"
+    private const val UA = "UnCaddiePourDeux/1.1 (Android)"
 
     private val OPEN_FACTS = listOf(
         "Open Food Facts" to "https://world.openfoodfacts.org",
@@ -22,25 +23,34 @@ object ProductLookup {
         "Open Products Facts" to "https://world.openproductsfacts.org",
     )
 
-    suspend fun lookup(code: String): Product? = withContext(Dispatchers.IO) {
-        Repo.knownProduct(code)?.let { return@withContext it.copy(source = it.source + " (déjà scanné)") }
-        for ((label, base) in OPEN_FACTS) {
-            val json = get("$base/api/v2/product/$code.json?fields=product_name,product_name_fr,brands,quantity") ?: continue
-            if (json.optInt("status") != 1) continue
-            val p = json.optJSONObject("product") ?: continue
-            val name = p.optString("product_name_fr").ifBlank { p.optString("product_name") }
-            if (name.isBlank()) continue
-            val (q, u) = parseQty(p.optString("quantity"))
-            return@withContext Product(code, name, p.optString("brands").substringBefore(','), q, u, label)
-        }
-        get("https://api.upcitemdb.com/prod/trial/lookup?upc=$code")?.optJSONArray("items")?.optJSONObject(0)?.let { it ->
-            val title = it.optString("title")
-            if (title.isNotBlank()) {
-                val (q, u) = parseQty(it.optString("size"))
-                return@withContext Product(code, title, it.optString("brand"), q, u, "UPCitemdb")
-            }
-        }
-        null
+    /**
+     * Interroge toutes les bases gratuites en même temps et renvoie toutes les réponses trouvées
+     * (sans doublon de nom). Plusieurs réponses différentes → l'appli laisse choisir.
+     */
+    suspend fun lookupAll(code: String): List<Product> = coroutineScope {
+        val cached = Repo.knownProduct(code)?.let { it.copy(source = it.source + " (déjà scanné)") }
+        val jobs = OPEN_FACTS.map { (label, base) -> async(Dispatchers.IO) { openFacts(label, base, code) } } +
+            async(Dispatchers.IO) { upcItemDb(code) }
+        val found = listOfNotNull(cached) + jobs.awaitAll().filterNotNull()
+        found.distinctBy { (it.name.trim() + "|" + it.brand.trim()).lowercase() }
+    }
+
+    private fun openFacts(label: String, base: String, code: String): Product? {
+        val json = get("$base/api/v2/product/$code.json?fields=product_name,product_name_fr,brands,quantity") ?: return null
+        if (json.optInt("status") != 1) return null
+        val p = json.optJSONObject("product") ?: return null
+        val name = p.optString("product_name_fr").ifBlank { p.optString("product_name") }.trim()
+        if (name.isBlank()) return null
+        val (q, u) = parseQty(p.optString("quantity"))
+        return Product(code, name, p.optString("brands").substringBefore(',').trim(), q, u, label)
+    }
+
+    private fun upcItemDb(code: String): Product? {
+        val it = get("https://api.upcitemdb.com/prod/trial/lookup?upc=$code")?.optJSONArray("items")?.optJSONObject(0) ?: return null
+        val title = it.optString("title").trim()
+        if (title.isBlank()) return null
+        val (q, u) = parseQty(it.optString("size"))
+        return Product(code, title, it.optString("brand").trim(), q, u, "UPCitemdb")
     }
 
     private fun get(url: String): JSONObject? = runCatching {
@@ -61,13 +71,13 @@ object ProductLookup {
             ?: return 1.0 to QtyUnit.PIECE
         val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return 1.0 to QtyUnit.PIECE
         return when (m.groupValues[2].lowercase()) {
-            "kg" -> n * 1000 to QtyUnit.GRAM
-            "g" -> n to QtyUnit.GRAM
-            "mg" -> n / 1000 to QtyUnit.GRAM
-            "l" -> n * 1000 to QtyUnit.MILLILITER
-            "dl" -> n * 100 to QtyUnit.MILLILITER
-            "cl" -> n * 10 to QtyUnit.MILLILITER
-            else -> n to QtyUnit.MILLILITER
+            "kg" -> n to QtyUnit.KG
+            "g" -> n / 1000 to QtyUnit.KG
+            "mg" -> n / 1_000_000 to QtyUnit.KG
+            "l" -> n to QtyUnit.L
+            "dl" -> n / 10 to QtyUnit.L
+            "cl" -> n / 100 to QtyUnit.L
+            else -> n / 1000 to QtyUnit.L
         }
     }
 }

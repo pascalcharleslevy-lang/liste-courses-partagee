@@ -23,10 +23,17 @@ import org.json.JSONObject
  */
 
 enum class QtyUnit(val code: String, val label: String) {
-    PIECE("piece", "pièces"), GRAM("g", "g"), MILLILITER("ml", "ml");
+    PIECE("piece", "Pièces"), KG("kg", "Kg"), L("l", "L");
 
     companion object {
-        fun of(code: String?) = entries.firstOrNull { it.code == code } ?: PIECE
+        fun of(code: String?) = entries.firstOrNull { it.code == code } ?: when (code) { "g" -> KG; "ml" -> L; else -> PIECE }
+
+        /** Quantité et unité lues dans une op ; les anciennes ops en g / ml sont converties en kg / L. */
+        fun read(op: JSONObject, q: Double, u: QtyUnit): Pair<Double, QtyUnit> {
+            val code = op.optString("unit", u.code)
+            val n = op.optDouble("qty", q)
+            return if (code == "g" || code == "ml") n / 1000 to of(code) else n to of(code)
+        }
     }
 }
 
@@ -123,15 +130,17 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
             val at = op.optLong("at")
             when (op.optString("t")) {
                 "name" -> name = op.optString("name", name)
-                "add" -> if (i !in items && i !in deleted) items[i] = Item(
-                    id = i, name = op.optString("name"), brand = op.optString("brand"),
-                    qty = op.optDouble("qty", 1.0), unit = QtyUnit.of(op.optString("unit")),
-                    status = Status.of(op.optString("s")), statusBy = who, statusAt = at, order = op.optLong("c"),
-                )
+                "add" -> if (i !in items && i !in deleted) {
+                    val (q, u) = QtyUnit.read(op, 1.0, QtyUnit.PIECE)
+                    items[i] = Item(
+                        id = i, name = op.optString("name"), brand = op.optString("brand"), qty = q, unit = u,
+                        status = Status.of(op.optString("s")), statusBy = who, statusAt = at, order = op.optLong("c"),
+                    )
+                }
                 "edit" -> items[i]?.let {
+                    val (q, u) = if (op.has("unit")) QtyUnit.read(op, it.qty, it.unit) else op.optDouble("qty", it.qty) to it.unit
                     items[i] = it.copy(
-                        name = op.optString("name", it.name), brand = op.optString("brand", it.brand),
-                        qty = op.optDouble("qty", it.qty), unit = QtyUnit.of(op.optString("unit", it.unit.code)),
+                        name = op.optString("name", it.name), brand = op.optString("brand", it.brand), qty = q, unit = u,
                     )
                 }
                 "del" -> { items.remove(i); deleted.add(i) }
@@ -148,10 +157,10 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                 "ticket" -> if (i !in tickets) tickets[i] = Ticket(
                     i, who, at, op.optString("src"), op.optString("mime"), op.optString("file"),
                 )
-                "product" -> products[i] = Product(
-                    i, op.optString("name"), op.optString("brand"), op.optDouble("qty", 1.0),
-                    QtyUnit.of(op.optString("unit")), op.optString("source"),
-                )
+                "product" -> {
+                    val (q, u) = QtyUnit.read(op, 1.0, QtyUnit.PIECE)
+                    products[i] = Product(i, op.optString("name"), op.optString("brand"), q, u, op.optString("source"))
+                }
                 "answer" -> questions[i]?.let {
                     questions[i] = it.copy(answers = it.answers + Answer(who, at, op.optString("text")))
                 }
@@ -224,10 +233,10 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
 }
 
 fun formatQty(q: Double, unit: QtyUnit): String {
-    fun n(x: Double) = if (x == Math.floor(x)) x.toLong().toString() else "%.2f".format(x).trimEnd('0').trimEnd(',', '.')
+    fun n(x: Double) = if (x == Math.floor(x)) x.toLong().toString() else "%.3f".format(x).trimEnd('0').trimEnd(',', '.')
     return when (unit) {
         QtyUnit.PIECE -> "${n(q)} ${if (q > 1) "pièces" else "pièce"}"
-        QtyUnit.GRAM -> if (q >= 1000) "${n(q / 1000)} kg" else "${n(q)} g"
-        QtyUnit.MILLILITER -> if (q >= 1000) "${n(q / 1000)} L" else "${n(q)} ml"
+        QtyUnit.KG -> "${n(q)} kg"
+        QtyUnit.L -> "${n(q)} L"
     }
 }
