@@ -59,9 +59,8 @@ jobs:
           CODE=$(( ${A:-0} * 10000 + ${B:-0} * 100 + ${C:-0} ))
           chmod +x gradlew
           ./gradlew assembleRelease -PversionName="$V" -PversionCode="$CODE" --stacktrace
-          # Nom avec la version (pas de doublon dans Téléchargements) ; l'ancien nom reste pour les appli 1.3.1 et avant.
+          # Nom avec la version : pas de doublon dans Téléchargements.
           cp app/build/outputs/apk/release/app-release.apk "un-caddie-pour-deux-$V.apk"
-          cp app/build/outputs/apk/release/app-release.apk un-caddie-pour-deux.apk
       - name: Publier l'APK
         if: steps.v.outputs.skip != '1'
         env:
@@ -69,9 +68,9 @@ jobs:
           TAG: ${{ steps.v.outputs.tag }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "un-caddie-pour-deux-${TAG#v}.apk" un-caddie-pour-deux.apk --clobber
+            gh release upload "$TAG" "un-caddie-pour-deux-${TAG#v}.apk" --clobber
           else
-            gh release create "$TAG" "un-caddie-pour-deux-${TAG#v}.apk" un-caddie-pour-deux.apk --target "$GITHUB_SHA" --latest \
+            gh release create "$TAG" "un-caddie-pour-deux-${TAG#v}.apk" --target "$GITHUB_SHA" --latest \
               --title "Un caddie pour deux ${TAG#v}" \
               --notes "Sur le téléphone Android : télécharger un-caddie-pour-deux-${TAG#v}.apk, l'ouvrir, autoriser l'installation. Les mises à jour s'installent par-dessus."
           fi

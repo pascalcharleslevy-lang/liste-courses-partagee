@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.zIndex
@@ -76,6 +77,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -173,7 +175,17 @@ fun App() {
         if (currentId != null && list == null) { currentId = null; tabKey = Tab.LISTS.key }
     }
     val update by UpdateCheck.newVersion.collectAsState()
-    LaunchedEffect(Unit) { UpdateCheck.check() }
+    // Nouvelle version : vérifiée au lancement, à chaque retour dans l'appli et toutes les 30 minutes.
+    LaunchedEffect(Unit) { while (true) { UpdateCheck.check(); kotlinx.coroutines.delay(30 * 60_000L) } }
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val updScope = rememberCoroutineScope()
+    DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) updScope.launch { UpdateCheck.check() }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(it); Repo.notice.value = null }
     }
@@ -302,7 +314,8 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     var renameText by rememberSaveable { mutableStateOf("") }
     var pasteError by remember { mutableStateOf(false) }
 
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (current != null) item {
             Card {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -397,9 +410,15 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             }
         }
     }
+    Text(
+        "Version ${fr.pascal.listecourses.BuildConfig.VERSION_NAME}", fontSize = 11.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    )
+    }
 }
 
-// ---------------------------------------------------------------- 2 Compléter
+// ---------------------------------------------------------------- 2 Ajout
 
 @Composable
 private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
@@ -638,7 +657,10 @@ private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: 
                 }
                 WarnButton(x, conflicts)
                 AskButton(x, list) { ask(x) }
-                TextButton(onClick = { Repo.setStatus(list.id, x.id, Status.TODO) }) { Text(if (kind == Status.CART) "Ressortir" else "Remettre") }
+                IconButton(onClick = { Repo.setStatus(list.id, x.id, Status.TODO) }) {
+                    if (kind == Status.CART) CartOutIcon("Ressortir ${x.name} du caddie")
+                    else Icon(UTurnRight, "Remettre ${x.name} à prendre", tint = LaterOrange)
+                }
             }
             HorizontalDivider()
         }
@@ -861,5 +883,32 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
                 }) { Text("Envoyer") }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- Icônes maison
+
+/** Flèche de demi-tour : part vers la gauche en haut, tourne, revient vers la droite en bas (U couché). */
+private val UTurnRight: ImageVector by lazy {
+    ImageVector.Builder("UTurnRight", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString(
+                "M19,6.5 H10 A5,5 0 0 0 10,16.5 H19 M15.5,13 L19,16.5 L15.5,20",
+            ).toNodes(),
+            fill = null,
+            stroke = androidx.compose.ui.graphics.SolidColor(Color.Black),
+            strokeLineWidth = 2.2f,
+            strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
+            strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+    }.build()
+}
+
+/** Caddie avec une flèche qui sort (« ressortir du caddie »). */
+@Composable
+private fun CartOutIcon(desc: String) {
+    Box(Modifier.size(28.dp)) {
+        Icon(Icons.Filled.ShoppingCart, desc, tint = CartBlue, modifier = Modifier.size(22.dp).align(Alignment.BottomStart))
+        Icon(Icons.Filled.NorthEast, null, tint = LaterOrange, modifier = Modifier.size(14.dp).align(Alignment.TopEnd))
     }
 }

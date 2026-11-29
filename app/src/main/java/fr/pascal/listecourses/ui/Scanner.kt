@@ -78,7 +78,7 @@ import java.util.concurrent.Executors
 private val ScanBlue = Color(0xFF2A4BC8)
 private val FoundGreen = Color(0xFF5BE08A)
 
-private enum class Phase { CAMERA, FOUND, BASES, CHOICE }
+private enum class Phase { CAMERA, FOUND, BASES, CHOICE, NONE }
 
 /**
  * Scan dans l'appli : 1) l'appareil photo s'ouvre ici, 2) le téléphone reconnaît le code (ZXing, sans Internet),
@@ -108,7 +108,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
             val found = ProductLookup.lookupAll(code) { base, p -> status[base] = p }
             delay(500)
             when (found.size) {
-                0 -> onResult(code, null)
+                0 -> phase = Phase.NONE
                 1 -> onResult(code, found[0])
                 else -> { results = found; phase = Phase.CHOICE }
             }
@@ -116,8 +116,13 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
     }
 
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(), color = if (phase <= Phase.FOUND) Color.Black else MaterialTheme.colorScheme.background) {
-            when (phase) {
+        // Fondu entre les écrans (la caméra garde le même écran pendant « code reconnu »).
+        androidx.compose.animation.Crossfade(
+            targetState = if (phase <= Phase.FOUND) Phase.CAMERA else phase,
+            animationSpec = androidx.compose.animation.core.tween(350), label = "scan",
+        ) { screen ->
+        Surface(Modifier.fillMaxSize(), color = if (screen == Phase.CAMERA) Color.Black else MaterialTheme.colorScheme.background) {
+            when (screen) {
                 Phase.CAMERA, Phase.FOUND -> Box(Modifier.fillMaxSize()) {
                     if (granted) CameraView(active = phase == Phase.CAMERA) { c -> if (phase == Phase.CAMERA) { code = c; phase = Phase.FOUND } }
                     // Cadre de visée
@@ -156,6 +161,18 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         colors = IconButtonDefaults.iconButtonColors(containerColor = Color(0x66000000)),
                     ) { Icon(Icons.Filled.FlashlightOn, "Lampe", tint = Color.White) }
                 }
+                Phase.NONE -> Column(Modifier.fillMaxSize()) {
+                    Header("Code $code")
+                    Column(
+                        Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text("Aucune base ne connaît ce produit.", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Saisissez-le : il sera retenu pour les prochains scans.", fontSize = 13.sp, color = Color(0xFF586055))
+                        Button(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Saisir à la main") }
+                        TextButton(onClick = { status.clear(); code = ""; phase = Phase.CAMERA }) { Text("Scanner un autre code") }
+                    }
+                }
                 Phase.BASES -> Column(Modifier.fillMaxSize()) {
                     Header("Recherche du code $code")
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,7 +210,9 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         TextButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth()) { Text("Aucun : saisir à la main") }
                     }
                 }
+                else -> {}
             }
+        }
         }
     }
 }
