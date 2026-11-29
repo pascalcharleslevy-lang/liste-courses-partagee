@@ -196,10 +196,16 @@ version « prototype » (onglet Releases). Sur le téléphone : télécharger `u
 autoriser l'installation d'applis inconnues, puis accepter Bluetooth / appareils à proximité / position.
 Les versions suivantes s'installent par-dessus (même clé de test, `app/debug.keystore`).
 
-Ce que fait le prototype : les 7 onglets, la synchro **entre téléphones proches** (Bluetooth / Wi-Fi,
-appli ouverte), l'invitation WhatsApp (appui long sur le message, « Partager », choisir l'appli, ou
-« Coller une invitation »), les questions, le triangle d'alerte. Pas encore : synchro à distance par
-Internet (WebRTC), scan du code-barres, ticket de caisse. Le moteur de fusion est un journal
+Ce que fait la version 0.3 : les 7 onglets ; la synchro **à proximité** (Bluetooth / Wi-Fi direct,
+Nearby Connections) et **par Internet** (WebRTC direct, rendez-vous par relais Nostr publics, messages
+chiffrés avec la clé de la liste) ; l'invitation WhatsApp (appui long sur le message, « Partager »,
+choisir l'appli, ou « Coller une invitation ») ; le **scan du code-barres** (écran de scan Google Play
+services, puis cache de la liste → Open Food Facts → Open Beauty Facts → Open Pet Food Facts →
+Open Products Facts → UPCitemdb → saisie) ; l'onglet **Ticket** (appareil photo, galerie, image ou PDF,
+fichier envoyé aux autres participants) ; les questions avec le bouton « ? » ; le triangle d'alerte.
+
+Limites connues : l'appli doit être ouverte des deux côtés ; sans serveur relais TURN (payant),
+certains réseaux mobiles bloquent la connexion directe à distance ; le moteur de fusion est un journal
 d'opérations maison (même principe qu'Automerge, plus simple à faire tourner sur Android).
 
 ## Organisation du code
@@ -209,7 +215,11 @@ app/src/main/java/fr/pascal/listecourses/
   MainActivity.kt              point d'entrée, permissions, invitation reçue (Partager depuis WhatsApp)
   data/ListDoc.kt              journal d'opérations d'une liste, fusion, détection des conflits
   data/Repo.kt                 listes du téléphone (fichiers locaux), actions
-  sync/NearbySync.kt           synchro directe entre téléphones proches (Nearby Connections)
+  data/ProductLookup.kt        recherche d'un code-barres dans les bases ouvertes
+  sync/SyncHub.kt              protocole commun (journaux, mouvements, fichiers des tickets)
+  sync/NearbySync.kt           canal à proximité (Nearby Connections)
+  sync/RemoteSync.kt           canal par Internet (WebRTC + relais Nostr)
+  sync/Nostr.kt                signature Schnorr et chiffrement des messages de rendez-vous
   ui/App.kt                    les 7 onglets, messagerie, triangle d'alerte
   ui/theme/                    couleurs et thème
 ```
