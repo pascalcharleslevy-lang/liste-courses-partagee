@@ -27,11 +27,18 @@ data class ShoppingList(
 
 data class ReceiptPhoto(
     val id: String = "",
-    val takenBy: String = "",
-    val takenAt: Long = 0,
-    /** Image compressée, partagée avec la liste comme le reste. */
-    val photo: ByteArray = ByteArray(0),
+    val addedBy: String = "",
+    val addedAt: Long = 0,
+    /** D'où vient le ticket : appareil photo, galerie, ou fichier importé (image ou PDF). */
+    val source: ReceiptSource = ReceiptSource.CAMERA,
+    /** "image/jpeg", "image/png" ou "application/pdf". */
+    val mimeType: String = "image/jpeg",
+    val fileName: String = "",
+    /** Contenu compressé, partagé avec la liste comme le reste. */
+    val data: ByteArray = ByteArray(0),
 )
+
+enum class ReceiptSource { CAMERA, GALLERY, FILE }
 
 data class ListMember(
     val name: String = "",

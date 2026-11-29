@@ -107,8 +107,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .empty { margin: 0; padding: 18px; text-align: center; color: var(--a-muted); font-size: 13.5px; }
 .progress { height: 6px; border-radius: 3px; background: #E3E6DF; overflow: hidden; display: flex; }
-.nav { background: var(--a-surface); border-top: 1px solid var(--a-line); padding: 4px 3px 14px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; flex-shrink: 0; }
-.nav button { min-height: 50px; border: 0; border-radius: 10px; background: transparent; color: var(--a-muted); font: inherit; font-size: 10px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; padding: 4px 0; }
+.nav { background: var(--a-surface); border-top: 1px solid var(--a-line); padding: 4px 3px 14px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; flex-shrink: 0; }
+.nav button { min-height: 50px; border: 0; border-radius: 10px; background: transparent; color: var(--a-muted); font: inherit; font-size: 8.6px; letter-spacing: -0.1px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; padding: 4px 0; }
 .nav button[aria-current="page"] { background: #E6F0E7; color: var(--a-green-ink); }
 .nav .ic { position: relative; display: flex; }
 .nav .nb { position: absolute; top: -6px; right: -11px; min-width: 16px; height: 16px; border-radius: 8px; background: #3C4339; color: #FFFFFF; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 3px; }
@@ -219,16 +219,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
       share: I('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5M19 8v6M16 11h6"/>'),
       shop: I('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 5-5"/>'),
       later: I('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/><path d="M12 8v4l3 2"/>'),
-      cart: I('<path d="M2 3h3l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>')
-    }
+      cart: I('<path d="M2 3h3l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>'),
+      ticket: I('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>')
+    },
+    image: I('<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'),
+    file: I('<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/>')
   };
   var TABS = [
-    ['lists', 'Listes', 'Étape 1 sur 6', 'Choisir ou créer une liste'],
-    ['fill', 'Compléter', 'Étape 2 sur 6', 'Compléter la liste'],
-    ['share', 'Partager', 'Étape 3 sur 6', 'Partager la liste'],
-    ['shop', 'Courses', 'Étape 4 sur 6', 'On fait les courses'],
-    ['later', 'Reportés', 'Étape 5 sur 6', 'Produits reportés'],
-    ['cart', 'Caddie', 'Étape 6 sur 6', 'Dans le caddie']
+    ['lists', 'Listes', 'Étape 1 sur 7', 'Choisir ou créer une liste'],
+    ['fill', 'Compléter', 'Étape 2 sur 7', 'Compléter la liste'],
+    ['share', 'Partager', 'Étape 3 sur 7', 'Partager la liste'],
+    ['shop', 'Courses', 'Étape 4 sur 7', 'On fait les courses'],
+    ['later', 'Reportés', 'Étape 5 sur 7', 'Produits reportés'],
+    ['cart', 'Caddie', 'Étape 6 sur 7', 'Dans le caddie'],
+    ['ticket', 'Ticket', 'Étape 7 sur 7', 'Ticket de caisse']
   ];
   var PREV = [
     ['Bouteilles d’eau', 6, 'piece'], ['Lait demi-écrémé', 1000, 'ml'], ['Tomates', 750, 'g'],
@@ -321,7 +325,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         return op.by + ' retire l’accès de ' + op.name;
       case 'ask': return 'question : « ' + op.th.text + ' »';
       case 'answer': return 'réponse : « ' + op.a.text + ' »';
-      case 'photo': return 'photo du ticket de caisse';
+      case 'photo': return 'ticket de caisse ajouté' + (op.p.kind === 'pdf' ? ' (PDF)' : '');
       case 'snapshot': return 'copie complète de la liste';
     }
     return op.t;
@@ -597,6 +601,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
           '<button class="b-cart" data-a="cart" data-id="' + x.id + '" aria-label="Mettre ' + esc(x.name) + ' dans le caddie">' + ICON.cart + '</button></li>';
       }).join('') + '</ul>';
       h += '<button class="plain" data-a="new" style="height:44px;justify-content:center;border-style:dashed;color:#2E6B3A;font-size:14px">' + ICON.plus + 'Ajouter un produit</button>';
+    } else if (s === 'ticket') {
+      var SRC = { camera: ['Appareil photo', ICON.camera, 'Photo prise'], gallery: ['Photo existante', ICON.image, 'Photo de la galerie'], file: ['Importer une image ou un PDF', ICON.file, 'Fichier importé'] };
+      h += '<p style="margin:0 2px;font-size:12.5px;color:#586055;line-height:1.45">Ajoutez le ticket de caisse. Il est partagé avec tous les participants de la liste. Son usage (dépenses, vérification…) sera décidé plus tard.</p>';
+      h += '<div style="display:flex;flex-direction:column;gap:8px">' + ['camera', 'gallery', 'file'].map(function (src) {
+        return '<button class="' + (src === 'camera' ? 'primary' : 'plain') + '" data-a="photo" data-v="' + src + '" style="height:46px;justify-content:center;display:flex;align-items:center;gap:8px">' + SRC[src][1] + SRC[src][0] + '</button>';
+      }).join('') + '</div>';
+      h += '<span class="h2">Tickets · ' + r.photos.length + '</span>';
+      h += r.photos.length ? r.photos.map(function (p) {
+        var src = SRC[p.src || 'camera'], pdf = p.kind === 'pdf';
+        return '<div class="card row" style="padding:8px 12px"><span aria-hidden="true" style="width:30px;height:38px;flex-shrink:0;background:' + (pdf ? '#FBEAEA' : '#F4F1E8') + ';border:1px solid ' + (pdf ? '#E5B3B3' : '#D3CEC0') + ';border-radius:3px;font-size:9px;font-weight:700;color:#B42318;display:flex;align-items:center;justify-content:center">' + (pdf ? 'PDF' : '') + '</span><span style="font-size:12.5px"><b>' + esc(p.name || 'Ticket de caisse') + '</b><br><span style="color:#586055">' + src[2] + ' par ' + (p.by === NAME[k] ? 'vous' : esc(p.by)) + ' à ' + p.at + '</span></span></div>';
+      }).join('') : '<p class="empty card">Aucun ticket pour cette liste.</p>';
     } else if (s === 'later' || s === 'cart') {
       var list = s === 'cart' ? cart : later;
       if (s === 'later') h += '<p style="margin:0 2px;font-size:12.5px;color:#586055;line-height:1.45">Pas trouvés dans ce magasin. Pour la prochaine fois : Listes, « Repartir d’une liste », « Seulement les produits reportés ».</p>';
@@ -605,10 +620,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         var chip = s === 'cart' ? '<span class="chip" style="background:' + c + '">' + ICON.cartS + '</span>' : '<span class="chip" style="background:#FDF6EF;border:1px solid #E8C9AE;color:#A4510B">' + ICON.later + '</span>';
         return '<li style="padding-left:10px">' + chip + '<span class="nm" style="cursor:default"><span class="n">' + esc(x.name) + ' · ' + detail(x) + '</span><span class="by" style="color:' + c + '">' + (s === 'cart' ? 'Pris par ' : 'Reporté par ') + byLine(k, x) + '</span></span><button class="b-ghost" data-a="todo" data-id="' + x.id + '">' + ICON.undo + (s === 'cart' ? 'Ressortir' : 'Remettre') + '</button></li>';
       }).join('') + '</ul>' : '<p class="empty card">' + (s === 'cart' ? 'Rien dans le caddie pour l’instant.' : 'Aucun produit reporté.') + '</p>';
-      if (s === 'cart') {
-        h += '<button class="secondary" data-a="photo" style="display:flex;align-items:center;justify-content:center;gap:8px">' + ICON.camera + 'Photographier le ticket de caisse</button>';
-        h += r.photos.map(function (p) { return '<div class="card row" style="padding:8px 12px"><span aria-hidden="true" style="width:26px;height:36px;background:#F4F1E8;border:1px solid #D3CEC0;border-radius:3px"></span><span style="font-size:12.5px"><b>Ticket de caisse</b><br><span style="color:#586055">Pris par ' + (p.by === NAME[k] ? 'vous' : esc(p.by)) + ' à ' + p.at + ' · usage à définir</span></span></div>'; }).join('');
-      }
     }
     return h;
   }
@@ -697,7 +708,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
         ui.edit = null; break;
       case 'del': act(k, { t: 'del', id: ui.edit.id }); ui.edit = null; break;
       case 'cart': case 'later': case 'todo': act(k, { t: 'status', id: id, status: a, by: me, at: now(), ts: stamp(k) }); break;
-      case 'photo': act(k, { t: 'photo', p: { id: nid('p'), by: me, at: now() } }); toast(k, 'Photo du ticket enregistrée et partagée'); return;
+      case 'photo':
+        var pk = v === 'file' ? (r.photos.filter(function (q) { return q.src === 'file'; }).length % 2 ? 'image' : 'pdf') : 'image';
+        var pn = v === 'file' ? (pk === 'pdf' ? 'ticket-' + today().replace(/\s/g, '-') + '.pdf' : 'ticket.jpg') : 'Ticket de caisse';
+        act(k, { t: 'photo', p: { id: nid('p'), by: me, at: now(), src: v || 'camera', kind: pk, name: pn } });
+        toast(k, v === 'file' ? 'Fichier importé et partagé' : 'Ticket ajouté et partagé'); return;
       /* Partage : pas de propriétaire */
       case 'accept':
         act(k, { t: 'member', name: v, state: 'active', by: me, ts: stamp(k) });

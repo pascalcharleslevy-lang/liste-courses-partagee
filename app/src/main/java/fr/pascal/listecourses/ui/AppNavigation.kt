@@ -7,9 +7,9 @@ import androidx.navigation.compose.rememberNavController
 import fr.pascal.listecourses.ui.screens.PlaceholderScreen
 
 /**
- * Les six onglets (voir README, section « Écrans »). Tant qu'aucune liste n'est choisie,
+ * Les sept onglets (voir README, section « Écrans »). Tant qu'aucune liste n'est choisie,
  * seul LISTS est actif ; dès qu'une liste est créée ou choisie, tous s'activent et on va sur FILL.
- * Le ticket de caisse se prend dans CART. Contenu réel à partir de l'étape 2.
+ * Contenu réel à partir de l'étape 2.
  */
 object Routes {
     const val LISTS = "listes"
@@ -18,6 +18,7 @@ object Routes {
     const val SHOP = "courses"
     const val POSTPONED = "reportes"
     const val CART = "caddie"
+    const val TICKET = "ticket"
 
     /** Onglets accessibles sans liste choisie. */
     val withoutList = setOf(LISTS)
@@ -57,7 +58,13 @@ fun AppNavigation() {
             PlaceholderScreen(title = "Produits reportés", description = "Pas trouvés ici, base de la prochaine liste.")
         }
         composable(Routes.CART) {
-            PlaceholderScreen(title = "Dans le caddie", description = "Produits pris, par qui et quand. Photo du ticket de caisse.")
+            PlaceholderScreen(title = "Dans le caddie", description = "Produits pris, par qui et quand.")
+        }
+        composable(Routes.TICKET) {
+            PlaceholderScreen(
+                title = "Ticket de caisse",
+                description = "Appareil photo, photo existante, ou import d'une image ou d'un PDF. Partagé avec la liste.",
+            )
         }
     }
 }

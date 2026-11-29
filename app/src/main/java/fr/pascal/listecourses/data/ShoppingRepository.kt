@@ -42,7 +42,7 @@ interface ShoppingRepository {
     suspend fun finishShopping(listId: String)
 
     /** Ajoute la photo du ticket de caisse à la liste. */
-    suspend fun addReceipt(listId: String, jpeg: ByteArray)
+    suspend fun addReceipt(listId: String, source: ReceiptSource, mimeType: String, fileName: String, data: ByteArray)
 
     suspend fun askQuestion(listId: String, text: String, topic: MessageTopic, itemId: String? = null)
     suspend fun answer(listId: String, questionId: String, text: String)

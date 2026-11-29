@@ -8,7 +8,7 @@ On peut donc se séparer dans les rayons sans prendre deux fois la même chose.
 ## Statut
 
 **Étape 1 (cadrage) en cours de validation.** Le projet compile en squelette avec des écrans
-provisoires. **Référence actuelle des écrans : le simulateur à deux téléphones** (six onglets, partage sans
+provisoires. **Référence actuelle des écrans : le simulateur à deux téléphones** (sept onglets, partage sans
 propriétaire, invitation WhatsApp, synchro, réseau coupé) : <https://claude.ai/artifact/H2an4N6DS4d8Ftiv2PguPs> (source dans [`docs/simulateur`](docs/simulateur)).
 Première maquette, remplacée par le simulateur : <https://claude.ai/artifact/XGC1yvbaSwb4vyJzaErZbV> ([`docs/maquette`](docs/maquette)).
 
@@ -99,7 +99,7 @@ en « retiré » ; les autres téléphones changent alors la clé de la liste po
 
 ## Écrans (onglets)
 
-L'appli a six onglets en bas. Tant qu'aucune liste n'est créée ou choisie, seul l'onglet « Listes »
+L'appli a sept onglets en bas. Tant qu'aucune liste n'est créée ou choisie, seul l'onglet « Listes »
 est actif ; les autres sont grisés. Dès qu'une liste est créée ou choisie, tous les onglets
 s'activent et l'appli passe à « Compléter ». Tous les onglets travaillent sur la liste choisie.
 La messagerie (« Questions à tous ») est accessible depuis tous les onglets par une bulle en haut à droite.
@@ -122,8 +122,10 @@ Au tout premier lancement, on saisit son prénom (affiché aux autres dans « pr
 5. **Reportés** : la sous-liste des produits pas trouvés, avec « Remettre » ; ils servent de base à la
    prochaine liste.
 6. **Caddie** : la sous-liste des produits pris, avec « pris par Sophie · 10:42 » et « Ressortir » en cas
-   d'erreur. On y prend aussi la **photo du ticket de caisse** (usage à décider plus tard).
-   « Terminer les courses » vide le caddie et garde les reports pour la prochaine fois.
+   d'erreur. « Terminer les courses » vide le caddie et garde les reports pour la prochaine fois.
+7. **Ticket** : le ticket de caisse de la liste, partagé avec tous. Trois façons de l'ajouter :
+   **appareil photo**, **photo existante** (galerie), ou **import d'une image ou d'un PDF**
+   (sélecteur de fichiers Android). Usage à décider plus tard (dépenses, vérification…).
 
 ### Questions à tous (messagerie)
 
@@ -169,7 +171,8 @@ liste
               kind (QUESTION | ANSWER), topic (QUANTITY | BRAND | WHERE | OTHER),
               itemId (facultatif), replyTo (id de la question, pour une réponse) } ]
   products{ barcode: { name, brand, imageUrl, quantity, unit, source } }   (cache du scan)
-  receipts[ { id, takenBy, takenAt, photo } ]                               (photos du ticket de caisse)
+  receipts[ { id, addedBy, addedAt, source (CAMERA | GALLERY | FILE), mimeType (image/* | application/pdf), fileName, data } ]
+                                                                            (tickets de caisse)
 ```
 
 Chaque téléphone a un identifiant et une paire de clés créés au premier lancement.
@@ -182,7 +185,7 @@ app/src/main/java/fr/pascal/listecourses/
   MainActivity.kt              point d'entrée
   data/Models.kt               classes du modèle de données
   data/ShoppingRepository.kt   contrat d'accès aux données (implémentation Automerge + synchro à l'étape 2)
-  ui/AppNavigation.kt          navigation entre les 6 onglets
+  ui/AppNavigation.kt          navigation entre les 7 onglets
   ui/screens/                  écrans (provisoires pour l'instant)
   ui/theme/                    couleurs et thème
 ```
