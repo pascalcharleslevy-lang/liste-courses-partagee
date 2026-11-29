@@ -185,15 +185,28 @@ liste
 Chaque téléphone a un identifiant et une paire de clés créés au premier lancement.
 La clé de la liste (partagée par l'invitation) chiffre les messages de mise en relation et authentifie les participants.
 
+## Installer le prototype (étape 2)
+
+Chaque envoi sur `main` compile l'APK sur GitHub (`.github/workflows/apk.yml`) et le publie dans la
+version « prototype » (onglet Releases). Sur le téléphone : télécharger `liste-courses.apk`, l'ouvrir,
+autoriser l'installation d'applis inconnues, puis accepter Bluetooth / appareils à proximité / position.
+Les versions suivantes s'installent par-dessus (même clé de test, `app/debug.keystore`).
+
+Ce que fait le prototype : les 7 onglets, la synchro **entre téléphones proches** (Bluetooth / Wi-Fi,
+appli ouverte), l'invitation WhatsApp (appui long sur le message, « Partager », choisir l'appli, ou
+« Coller une invitation »), les questions, le triangle d'alerte. Pas encore : synchro à distance par
+Internet (WebRTC), scan du code-barres, ticket de caisse. Le moteur de fusion est un journal
+d'opérations maison (même principe qu'Automerge, plus simple à faire tourner sur Android).
+
 ## Organisation du code
 
 ```
 app/src/main/java/fr/pascal/listecourses/
-  MainActivity.kt              point d'entrée
-  data/Models.kt               classes du modèle de données
-  data/ShoppingRepository.kt   contrat d'accès aux données (implémentation Automerge + synchro à l'étape 2)
-  ui/AppNavigation.kt          navigation entre les 7 onglets
-  ui/screens/                  écrans (provisoires pour l'instant)
+  MainActivity.kt              point d'entrée, permissions, invitation reçue (Partager depuis WhatsApp)
+  data/ListDoc.kt              journal d'opérations d'une liste, fusion, détection des conflits
+  data/Repo.kt                 listes du téléphone (fichiers locaux), actions
+  sync/NearbySync.kt           synchro directe entre téléphones proches (Nearby Connections)
+  ui/App.kt                    les 7 onglets, messagerie, triangle d'alerte
   ui/theme/                    couleurs et thème
 ```
 
