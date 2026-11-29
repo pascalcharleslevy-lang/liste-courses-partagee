@@ -13,8 +13,9 @@ import java.net.URL
  * et propose de télécharger le nouvel APK, qui s'installe par-dessus (même clé de signature).
  */
 object UpdateCheck {
-    const val APK_NAME = "un-caddie-pour-deux.apk"
-    val downloadUrl = "https://github.com/${BuildConfig.REPO}/releases/latest/download/$APK_NAME"
+    /** Page de la dernière version (repli si l'APK n'est pas trouvé dans la réponse). */
+    var downloadUrl = "https://github.com/${BuildConfig.REPO}/releases/latest"
+        private set
 
     /** Numéro de la version plus récente disponible, ou null. */
     val newVersion = MutableStateFlow<String?>(null)
@@ -29,7 +30,13 @@ object UpdateCheck {
             c.readTimeout = 8000
             try {
                 if (c.responseCode == 200) {
-                    val tag = JSONObject(c.inputStream.bufferedReader().readText()).optString("tag_name").removePrefix("v")
+                    val j = JSONObject(c.inputStream.bufferedReader().readText())
+                    val tag = j.optString("tag_name").removePrefix("v")
+                    // L'APK porte le numéro de version : un-caddie-pour-deux-X.Y.Z.apk
+                    val assets = j.optJSONArray("assets")
+                    val urls = (0 until (assets?.length() ?: 0)).mapNotNull { assets!!.optJSONObject(it)?.optString("browser_download_url") }
+                        .filter { it.endsWith(".apk") }
+                    (urls.firstOrNull { it.contains("-$tag.apk") } ?: urls.firstOrNull())?.let { downloadUrl = it }
                     if (newer(tag, BuildConfig.VERSION_NAME)) newVersion.value = tag
                 }
             } finally {

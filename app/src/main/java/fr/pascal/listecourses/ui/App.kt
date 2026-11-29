@@ -138,7 +138,7 @@ private val WarnInk = Color(0xFF8A5A00)
 
 private enum class Tab(val key: String, val label: String, val title: String, val icon: ImageVector) {
     LISTS("lists", "Listes", "Choisir ou créer une liste", Icons.Filled.Folder),
-    FILL("fill", "Compléter", "Compléter la liste", Icons.Filled.AddCircle),
+    FILL("fill", "Ajout", "Ajout de produits", Icons.Filled.AddCircle),
     SHARE("share", "Partager", "Partager la liste", Icons.Filled.PersonAdd),
     SHOP("shop", "Courses", "On fait les courses", Icons.Filled.CheckCircle),
     LATER("later", "Reportés", "Produits reportés", Icons.Filled.Schedule),
@@ -260,7 +260,7 @@ fun App() {
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
             if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
             else when (tab) {
-                Tab.FILL -> FillScreen(list, listConflicts, ask) { tabKey = Tab.SHARE.key }
+                Tab.FILL -> FillScreen(list, listConflicts, ask)
                 Tab.SHARE -> ShareScreen(list)
                 Tab.SHOP -> ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
                 Tab.LATER -> SubList(list, list.later, Status.LATER, listConflicts, ask)
@@ -402,7 +402,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
 // ---------------------------------------------------------------- 2 Compléter
 
 @Composable
-private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goShare: () -> kotlin.Unit) {
+private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
     val order by Repo.order.collectAsState()
     var editing by remember { mutableStateOf<Item?>(null) }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -420,7 +420,6 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
             }
             HorizontalDivider()
         }
-        item { OutlinedButton(onClick = goShare, modifier = Modifier.fillMaxWidth()) { Text("Partager la liste") } }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
 }

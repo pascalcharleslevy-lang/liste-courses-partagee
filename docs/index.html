@@ -29,13 +29,13 @@
   <div class="logo"><img src="logo/logo.svg" alt="Logo : un caddie et deux mains"></div>
   <h1>Un caddie pour deux</h1>
   <p class="lede">La liste de courses partagée en temps réel, sans serveur. Chacun coche ce qu’il met dans le caddie ou reporte ce qu’il ne trouve pas, et tout le monde le voit aussitôt.</p>
-  <a class="btn" id="dl" href="https://github.com/pascalcharleslevy-lang/liste-courses-partagee/releases/latest/download/un-caddie-pour-deux.apk">Télécharger l’appli Android</a>
+  <a class="btn" id="dl" href="https://github.com/pascalcharleslevy-lang/liste-courses-partagee/releases/latest">Télécharger l’appli Android</a>
   <p class="small">Version : <span id="ver">dernière publiée</span> · gratuite · Android 8 ou plus récent</p>
   <div class="card">
     <b>Installer</b>
     <ol>
       <li>Touchez « Télécharger l’appli Android » depuis le téléphone.</li>
-      <li>Ouvrez le fichier <code>un-caddie-pour-deux.apk</code> téléchargé.</li>
+      <li>Ouvrez le fichier <code>un-caddie-pour-deux-…apk</code> téléchargé (le numéro est celui de la version).</li>
       <li>Si Android le demande, autorisez l’installation d’applis depuis votre navigateur, puis « Installer ».</li>
       <li>Ouvrez l’appli, tapez votre prénom et acceptez les autorisations (appareils à proximité, Bluetooth).</li>
     </ol>
@@ -50,7 +50,13 @@
 <script>
   fetch('https://api.github.com/repos/pascalcharleslevy-lang/liste-courses-partagee/releases/latest')
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (j) { if (j && j.tag_name) document.getElementById('ver').textContent = j.tag_name.replace(/^v/, ''); })
+    .then(function (j) {
+      if (!j || !j.tag_name) return;
+      document.getElementById('ver').textContent = j.tag_name.replace(/^v/, '');
+      var apk = (j.assets || []).filter(function (a) { return /\.apk$/.test(a.name); });
+      var best = apk.filter(function (a) { return a.name.indexOf('-' + j.tag_name.replace(/^v/, '') + '.apk') > 0; })[0] || apk[0];
+      if (best) document.getElementById('dl').href = best.browser_download_url;
+    })
     .catch(function () {});
 </script>
 </body>

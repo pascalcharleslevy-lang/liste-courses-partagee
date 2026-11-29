@@ -212,7 +212,7 @@ d'opérations maison (même principe qu'Automerge, plus simple à faire tourner 
 
 - **Page de téléchargement** : <https://pascalcharleslevy-lang.github.io/liste-courses-partagee/>
   (GitHub Pages, dossier `docs/`, dépôt public).
-- **APK** : toujours au même lien, <https://github.com/pascalcharleslevy-lang/liste-courses-partagee/releases/latest/download/un-caddie-pour-deux.apk>.
+- **APK** : la dernière version est sur <https://github.com/pascalcharleslevy-lang/liste-courses-partagee/releases/latest>, fichier `un-caddie-pour-deux-X.Y.Z.apk` (numéro de version dans le nom).
 - **Mises à jour** : l'appli interroge la dernière version publiée et affiche « Nouvelle version disponible ».
 - **Invitation WhatsApp** : le lien ouvre `docs/rejoindre/`, qui ouvre l'appli (bouton « Ouvrir la liste dans l'appli »)
   ou propose de la télécharger. La clé de la liste reste dans la partie `#…` du lien : elle n'est jamais envoyée à GitHub.

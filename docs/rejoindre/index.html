@@ -27,11 +27,19 @@
   <h1 id="title">Vous êtes invité à une liste de courses</h1>
   <p class="muted">Avec l’appli <b>Un caddie pour deux</b>, vous voyez en direct ce que les autres mettent dans le caddie.</p>
   <a class="btn" id="open" href="#">Ouvrir la liste dans l’appli</a>
-  <a class="btn alt" href="https://github.com/pascalcharleslevy-lang/liste-courses-partagee/releases/latest/download/un-caddie-pour-deux.apk">Je n’ai pas l’appli : la télécharger</a>
+  <a class="btn alt" id="dl" href="https://github.com/pascalcharleslevy-lang/liste-courses-partagee/releases/latest">Je n’ai pas l’appli : la télécharger</a>
   <div class="card">Après avoir installé l’appli, revenez sur le message WhatsApp et touchez de nouveau le lien d’invitation, puis « Ouvrir la liste dans l’appli ».</div>
   <p class="muted" id="bad" hidden>Ce lien d’invitation est incomplet. Demandez à la personne de vous le renvoyer.</p>
 </main>
 <script>
+  fetch('https://api.github.com/repos/pascalcharleslevy-lang/liste-courses-partagee/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      var apk = ((j && j.assets) || []).filter(function (a) { return /\.apk$/.test(a.name); });
+      var v = j && j.tag_name ? j.tag_name.replace(/^v/, '') : '';
+      var best = apk.filter(function (a) { return a.name.indexOf('-' + v + '.apk') > 0; })[0] || apk[0];
+      if (best) document.getElementById('dl').href = best.browser_download_url;
+    }).catch(function () {});
   (function () {
     var inv = location.hash.replace(/^#/, '');
     var ok = /^[A-Za-z0-9-]+\.[A-Za-z0-9]+/.test(inv);
