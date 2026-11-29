@@ -94,6 +94,7 @@ import fr.pascal.listecourses.sync.SyncHub
 import fr.pascal.listecourses.data.Product
 import fr.pascal.listecourses.data.ProductLookup
 import fr.pascal.listecourses.data.Ticket
+import fr.pascal.listecourses.data.UpdateCheck
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -164,6 +165,8 @@ fun App() {
     LaunchedEffect(list == null, currentId) {
         if (currentId != null && list == null) { currentId = null; tabKey = Tab.LISTS.key }
     }
+    val update by UpdateCheck.newVersion.collectAsState()
+    LaunchedEffect(Unit) { UpdateCheck.check() }
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(it); Repo.notice.value = null }
     }
@@ -229,6 +232,20 @@ fun App() {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+            update?.let { v ->
+                val ctx = LocalContext.current
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF1FA)),
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Nouvelle version $v disponible", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Button(onClick = {
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.downloadUrl))) }
+                        }) { Text("Télécharger") }
+                    }
+                }
+            }
             val listConflicts = conflicts.filter { it.listId == list?.id }
             if (list != null && tab in setOf(Tab.FILL, Tab.SHOP, Tab.LATER, Tab.CART) && listConflicts.isNotEmpty()) {
                 ConflictBox(listConflicts) { Repo.dismissConflicts(list.id) }

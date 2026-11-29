@@ -36,7 +36,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- Lien d'invitation (ouverture directe quand la page GitHub Pages sera en place) -->
+            <!-- Page d'invitation (GitHub Pages) : bouton « Ouvrir dans l'appli » -> uncaddie://rejoindre (+ extra « i ») -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="uncaddie" android:host="rejoindre" />
+            </intent-filter>
+            <!-- Lien d'invitation direct (si Android propose l'appli pour ce lien) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

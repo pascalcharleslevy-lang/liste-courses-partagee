@@ -12,8 +12,10 @@ android {
         applicationId = "fr.pascal.listecourses"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        // Les versions publiées passent -PversionName=1.2.3 -PversionCode=10203 (voir .github/workflows/release.yml)
+        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 3
+        versionName = (project.findProperty("versionName") as String?) ?: "0.3.0"
+        buildConfigField("String", "REPO", "\"pascalcharleslevy-lang/liste-courses-partagee\"")
     }
 
     signingConfigs {
@@ -24,10 +26,22 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // Clé des versions publiées : jamais dans le dépôt, fournie par les secrets GitHub
+        // KEYSTORE_B64 et KEYSTORE_PASSWORD (voir README, « Publier une version »).
+        create("release") {
+            storeFile = file(System.getenv("KEYSTORE_FILE") ?: "release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "uncaddie"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
     }
 
     buildTypes {
+        debug {
+            versionNameSuffix = "-dev"
+        }
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -41,6 +55,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

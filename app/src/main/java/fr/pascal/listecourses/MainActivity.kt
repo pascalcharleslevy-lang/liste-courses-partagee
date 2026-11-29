@@ -77,7 +77,8 @@ class MainActivity : ComponentActivity() {
     /** Invitation reçue : « Partager » depuis WhatsApp (texte) ou lien ouvert. */
     private fun handle(intent: Intent?) {
         intent ?: return
-        val text = when (intent.action) {
+        val extra = intent.getStringExtra("i")
+        val text = if (extra != null) "rejoindre#$extra" else when (intent.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_VIEW -> intent.dataString
             else -> null
