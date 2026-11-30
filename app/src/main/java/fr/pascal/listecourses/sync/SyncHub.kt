@@ -30,7 +30,7 @@ object SyncHub {
     private val pendingOps = HashMap<String, MutableList<JSONObject>>()
     private val pendingFiles = HashMap<String, Array<String?>>()
 
-    data class PeerInfo(val name: String, val via: String)
+    data class PeerInfo(val name: String, val via: String, val dev: String = "")
 
     private val _connected = MutableStateFlow<List<PeerInfo>>(emptyList())
     val connected: StateFlow<List<PeerInfo>> = _connected
@@ -59,7 +59,7 @@ object SyncHub {
     }
 
     private fun refresh() {
-        _connected.value = peers.values.distinctBy { it.dev + it.via }.map { PeerInfo(it.name, it.via) }
+        _connected.value = peers.values.distinctBy { it.dev + it.via }.map { PeerInfo(it.name, it.via, it.dev) }
     }
 
     private fun hello(reply: Boolean) = JSONObject().put("t", "hello").put("reply", reply).put("lists", JSONArray(Repo.listIds()))

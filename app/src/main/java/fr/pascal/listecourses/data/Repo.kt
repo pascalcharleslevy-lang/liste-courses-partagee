@@ -20,6 +20,8 @@ object Repo {
     private lateinit var prefsFile: File
     private lateinit var ticketDir: File
     private lateinit var orderFile: File
+    private lateinit var layoutFile: File
+    private lateinit var seenFile: File
     private var nostrPriv: String = ""
 
     /** Change à chaque fichier de ticket reçu, pour rafraîchir l'affichage. */
@@ -53,6 +55,19 @@ object Repo {
         dir = File(ctx.filesDir, "lists").apply { mkdirs() }
         prefsFile = File(ctx.filesDir, "profile.json")
         ticketDir = File(ctx.filesDir, "tickets").apply { mkdirs() }
+        layoutFile = File(ctx.filesDir, "categories.json")
+        seenFile = File(ctx.filesDir, "seen.json")
+        runCatching {
+            val o = JSONObject(layoutFile.readText())
+            val a = o.getJSONArray("cats")
+            _cats.value = List(a.length()) { a.getString(it) }
+            val pc = o.getJSONObject("prod")
+            _prodCat.value = pc.keys().asSequence().associateWith { pc.getString(it) }
+        }
+        runCatching {
+            val o = JSONObject(seenFile.readText())
+            _seen.value = o.keys().asSequence().associateWith { k -> val a = o.getJSONArray(k); List(a.length()) { a.getString(it) }.toSet() }
+        }
         orderFile = File(ctx.filesDir, "order.json")
         runCatching {
             val o = JSONObject(orderFile.readText())
@@ -69,6 +84,8 @@ object Repo {
             runCatching { ListDoc.fromJson(JSONObject(f.readText())) }.getOrNull()?.let { docs[it.id] = it }
         }
         publish()
+        // première version avec les drapeaux : les messages déjà présents sont considérés comme lus
+        if (!seenFile.exists()) _lists.value.forEach { markSeen(it) }
     }
 
     private fun savePrefs() {
@@ -104,6 +121,114 @@ object Repo {
             orderFile.writeText(o.toString())
         }
         return true
+    }
+
+    // ---------- Catégories (réglage de ce téléphone, gardé lors des mises à jour) ----------
+
+    private val _cats = MutableStateFlow(Categories.DEFAULTS)
+    val categories: StateFlow<List<String>> = _cats
+    private val _prodCat = MutableStateFlow<Map<String, String>>(emptyMap())
+    val productCategories: StateFlow<Map<String, String>> = _prodCat
+
+    fun categoryOf(x: Item, pc: Map<String, String> = _prodCat.value, cats: List<String> = _cats.value): String {
+        val c = pc[Categories.normalize(x.name)] ?: x.ray.ifEmpty { null } ?: Categories.guess(x.name) ?: Categories.OTHER
+        return if (c in cats) c else Categories.OTHER
+    }
+
+    /** Range un produit dans une catégorie ; retenu pour ce nom de produit, dans toutes les listes. */
+    fun setCategory(productName: String, cat: String) {
+        addCategory(cat)
+        _prodCat.value = _prodCat.value + (Categories.normalize(productName) to cat.trim())
+        saveLayout()
+    }
+
+    fun addCategory(cat: String) {
+        val c = cat.trim()
+        if (c.isEmpty() || _cats.value.any { it.equals(c, ignoreCase = true) }) return
+        val l = _cats.value.toMutableList()
+        val i = l.indexOf(Categories.OTHER).let { if (it < 0) l.size else it }
+        l.add(i, c)
+        _cats.value = l
+        saveLayout()
+    }
+
+    /** Fait monter (-1) ou descendre (+1) une catégorie parmi celles affichées. */
+    fun moveCategory(cat: String, visible: List<String>, delta: Int): Boolean {
+        val i = visible.indexOf(cat)
+        val j = i + delta
+        if (i < 0 || j !in visible.indices) return false
+        val l = _cats.value.toMutableList()
+        val a = l.indexOf(visible[i]); val b = l.indexOf(visible[j])
+        if (a < 0 || b < 0) return false
+        l[a] = visible[j]; l[b] = visible[i]
+        _cats.value = l
+        saveLayout()
+        return true
+    }
+
+    fun catIndex(cat: String, cats: List<String> = _cats.value): Int =
+        cats.indexOf(cat).takeIf { it >= 0 } ?: cats.indexOf(Categories.OTHER).takeIf { it >= 0 } ?: cats.size
+
+    /** Ordre d'affichage : les catégories dans l'ordre choisi, puis l'ordre personnel à l'intérieur. */
+    fun arrange(
+        listId: String, items: List<Item>, cats: List<String> = _cats.value,
+        pc: Map<String, String> = _prodCat.value, ord: Map<String, List<String>> = _order.value,
+    ): List<Item> {
+        val pos = mine(listId, items, ord).withIndex().associate { it.value.id to it.index }
+        return items.sortedWith(compareBy({ catIndex(categoryOf(it, pc, cats), cats) }, { pos[it.id] ?: 0 }))
+    }
+
+    private fun saveLayout() = runCatching {
+        val pc = JSONObject()
+        _prodCat.value.forEach { (k, v) -> pc.put(k, v) }
+        layoutFile.writeText(JSONObject().put("cats", org.json.JSONArray(_cats.value)).put("prod", pc).toString())
+    }
+
+    // ---------- Nouveaux produits reçus (surlignés 5 minutes, ou jusqu'au prochain arrivage) ----------
+
+    private val _arrivals = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val arrivals: StateFlow<Map<String, Long>> = _arrivals
+
+    private fun noteArrivals(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val t = System.currentTimeMillis()
+        _arrivals.value = _arrivals.value + ids.associateWith { t }
+    }
+
+    fun highlighted(arr: Map<String, Long>, now: Long): Set<String> {
+        val last = arr.values.maxOrNull() ?: return emptySet()
+        if (now - last > 5 * 60_000) return emptySet()
+        return arr.filter { last - it.value < 15_000 }.keys
+    }
+
+    // ---------- Messages lus (drapeaux) ----------
+
+    private val _seen = MutableStateFlow<Map<String, Set<String>>>(emptyMap())
+    val seen: StateFlow<Map<String, Set<String>>> = _seen
+
+    /** Chaque question et chaque réponse : (clé, produit concerné, écrite par moi). */
+    private fun messageKeys(st: ListState): List<Triple<String, String?, Boolean>> = st.questions.flatMap { q ->
+        listOf(Triple(q.id, q.itemId, q.who == _name.value)) +
+            q.answers.map { a -> Triple(answerKey(q.id, a), q.itemId, a.who == _name.value) }
+    }
+
+    fun answerKey(qid: String, a: Answer) = "$qid/${a.who}/${a.at}"
+
+    /** Messages pas encore vus : (clé, produit concerné ou null). */
+    fun unread(st: ListState, seen: Map<String, Set<String>> = _seen.value): List<Pair<String, String?>> {
+        val s = seen[st.id] ?: emptySet()
+        return messageKeys(st).filter { !it.third && it.first !in s }.map { it.first to it.second }
+    }
+
+    fun markSeen(st: ListState) {
+        val keys = messageKeys(st).map { it.first }.toSet()
+        if (_seen.value[st.id] == keys) return
+        _seen.value = _seen.value + (st.id to keys)
+        runCatching {
+            val o = JSONObject()
+            _seen.value.forEach { (k, v) -> o.put(k, org.json.JSONArray(v.toList())) }
+            seenFile.writeText(o.toString())
+        }
     }
 
     fun setName(n: String) {
@@ -174,10 +299,11 @@ object Repo {
 
     // ---------- Produits ----------
 
-    fun addItem(listId: String, name: String, qty: Double, unit: QtyUnit, brand: String = "", barcode: String = "") {
+    fun addItem(listId: String, name: String, qty: Double, unit: QtyUnit, brand: String = "", barcode: String = "", ray: String = "") {
         op(listId, "add", newId()) {
             put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand); put("s", "todo")
             if (barcode.isNotEmpty()) put("code", barcode)
+            if (ray.isNotEmpty()) put("ray", ray)
         }
     }
 
@@ -277,8 +403,10 @@ object Repo {
     /** Journal complet reçu d'un autre téléphone (à la connexion). */
     fun receiveFull(listId: String, ops: List<JSONObject>) {
         val doc = docs[listId] ?: return
+        val before = doc.state().items.map { it.id }.toSet()
         val (changed, conflicts) = synchronized(this) { doc.mergeFull(ops, deviceId) }
         if (!changed) return
+        noteArrivals(doc.state().items.filter { it.id !in before && it.addedDev != deviceId }.map { it.id })
         save(doc)
         if (conflicts.isNotEmpty()) {
             _conflicts.value = _conflicts.value.filter { c -> conflicts.none { it.itemId == c.itemId } } + conflicts
@@ -291,6 +419,7 @@ object Repo {
         val doc = docs[listId] ?: return
         val added = synchronized(this) { doc.add(o) }
         if (!added) return
+        if (o.optString("t") == "add" && o.optString("dev") != deviceId) noteArrivals(listOf(o.optString("i")))
         save(doc)
         publish()
         val st = doc.state()

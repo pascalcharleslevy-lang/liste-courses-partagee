@@ -35,6 +35,12 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.runtime.rememberUpdatedState
@@ -227,14 +233,15 @@ fun App() {
                 title = {
                     Column {
                         Text(tab.title, fontWeight = FontWeight.Bold)
-                        val sub = (list?.let { Repo.displayName(it) } ?: "Aucune liste choisie") + " · " +
-                            if (peers.isEmpty()) "en attente des autres" else "relié à " + peers.joinToString(", ") { it.name + " (" + it.via + ")" }
+                        val sub = list?.let { Repo.displayName(it) } ?: "Aucune liste choisie"
                         Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 },
                 actions = {
                     if (list != null) IconButton(onClick = { chatItem = null; chatOpen = true }) {
-                        BadgedBox(badge = { if (list.questions.isNotEmpty()) Badge { Text("${list.questions.size}") } }) {
+                        val seenNow by Repo.seen.collectAsState()
+                        val unreadN = Repo.unread(list, seenNow).size
+                        BadgedBox(badge = { if (unreadN > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$unreadN", color = Color.White) } }) {
                             Icon(Icons.Filled.QuestionAnswer, "Questions à tous", tint = AskViolet)
                         }
                     }
@@ -438,24 +445,160 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
 @Composable
 private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
     val order by Repo.order.collectAsState()
+    val cats by Repo.categories.collectAsState()
+    val pc by Repo.productCategories.collectAsState()
+    val arr by Repo.arrivals.collectAsState()
+    val hl = Repo.highlighted(arr, rememberNow())
     var editing by remember { mutableStateOf<Item?>(null) }
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var picking by remember { mutableStateOf<Item?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    val cur by rememberUpdatedState(list)
+    val drag = rememberDragState()
+    val gap = with(LocalDensity.current) { 6.dp.toPx() }
+    val groups = Repo.arrange(list.id, list.items, cats, pc, order).groupBy { Repo.categoryOf(it, pc, cats) }
+    // catégories affichées : celles qui ont des produits, plus celles créées par l'utilisateur
+    val shown = cats.filter { it in groups || it !in fr.pascal.listecourses.data.Categories.DEFAULTS }
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { AddProduct(list.id) }
-        item { Text("DANS LA LISTE · ${list.items.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        items(Repo.mine(list.id, list.items, order), key = { it.id }) { x ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { editing = x }.padding(6.dp)) {
-                    Text(x.name, fontWeight = FontWeight.SemiBold)
-                    Text(detail(x), fontSize = 12.sp)
+        shown.forEach { cat ->
+            val rows = groups[cat].orEmpty()
+            item(key = "cat:$cat") {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(cat.uppercase() + " · " + rows.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+                    val i = shown.indexOf(cat)
+                    IconButton(onClick = { Repo.moveCategory(cat, shown, -1) }, enabled = i > 0, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.KeyboardArrowUp, "Monter la catégorie $cat")
+                    }
+                    IconButton(onClick = { Repo.moveCategory(cat, shown, 1) }, enabled = i < shown.size - 1, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Filled.KeyboardArrowDown, "Descendre la catégorie $cat")
+                    }
                 }
-                WarnButton(x, conflicts)
-                AskButton(x, list) { ask(x) }
-                IconButton(onClick = { editing = x }) { Icon(Icons.Filled.Edit, "Modifier ${x.name}") }
             }
-            HorizontalDivider()
+            if (rows.isEmpty()) item(key = "empty:$cat") { Text("Vide : touchez la catégorie d’un produit pour l’y ranger.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(rows, key = { it.id }) { x ->
+                val isNew = x.id in hl
+                Row(
+                    Modifier.fillMaxWidth().dragRow(drag, x.id)
+                        .background(if (isNew) NewBg else MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DragHandle(drag, x.id, x.name, gap) { d ->
+                        val l = cur
+                        Repo.move(l.id, l.items, l.items.filter { Repo.categoryOf(it) == cat }, x.id, d)
+                    }
+                    Column(Modifier.weight(1f).clickable { editing = x }.padding(vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(x.name, fontWeight = FontWeight.SemiBold)
+                            if (isNew) NewTag(x.addedBy)
+                        }
+                        Text(detail(x), fontSize = 12.sp)
+                    }
+                    CategoryChip(cat) { picking = x }
+                    WarnButton(x, conflicts)
+                    AskButton(x, list) { ask(x) }
+                }
+            }
         }
+        item { OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ Nouvelle catégorie") } }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
+    picking?.let { x ->
+        CategoryDialog("Catégorie de « ${x.name} »", Repo.categoryOf(x), cats, onPick = { c -> Repo.setCategory(x.name, c); picking = null }) { picking = null }
+    }
+    if (creating) CategoryDialog("Nouvelle catégorie", null, cats, onlyNew = true, onPick = { c -> Repo.addCategory(c); creating = false }) { creating = false }
+}
+
+private val NewBg = Color(0xFFFFF3C4)
+
+@Composable
+private fun NewTag(by: String) {
+    Text(
+        "Nouveau" + if (by.isNotBlank() && by != Repo.name.value) " · $by" else "",
+        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A6A00),
+        modifier = Modifier.padding(start = 6.dp).background(Color(0xFFFFE58A), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
+    )
+}
+
+@Composable
+private fun CategoryChip(cat: String, onClick: () -> kotlin.Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, Color(0xFFC9CFD9)), modifier = Modifier.padding(end = 6.dp)) {
+        Text(cat, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 96.dp).padding(horizontal = 6.dp, vertical = 3.dp))
+    }
+}
+
+/** Choisir une catégorie, ou en créer une (choix proposés ou saisie libre). */
+@Composable
+private fun CategoryDialog(
+    title: String, current: String?, cats: List<String>, onlyNew: Boolean = false,
+    onPick: (String) -> kotlin.Unit, onDismiss: () -> kotlin.Unit,
+) {
+    var free by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!onlyNew) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    cats.forEach { c -> FilterChip(selected = c == current, onClick = { onPick(c) }, label = { Text(c) }) }
+                }
+                Text("Nouvelle catégorie", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    fr.pascal.listecourses.data.Categories.SUGGESTIONS.filter { s -> cats.none { it.equals(s, true) } }.forEach { s ->
+                        AssistChip(onClick = { onPick(s) }, label = { Text(s) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(free, { free = it }, placeholder = { Text("Autre nom") }, singleLine = true, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { if (free.isNotBlank()) onPick(free.trim()) }) { Text("Créer") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+    )
+}
+
+/** Heure courante, rafraîchie toutes les 10 secondes (fin du surlignage des nouveaux produits). */
+@Composable
+private fun rememberNow(): Long {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); now = System.currentTimeMillis() } }
+    return now
+}
+
+/** Glisser une ligne par sa poignée ≡ (ordre propre à ce téléphone). */
+private class DragState {
+    var id by mutableStateOf<String?>(null)
+    var y by mutableStateOf(0f)
+    val heights = mutableMapOf<String, Int>()
+}
+
+@Composable
+private fun rememberDragState() = remember { DragState() }
+
+private fun Modifier.dragRow(d: DragState, id: String): Modifier = this
+    .onSizeChanged { d.heights[id] = it.height }
+    .zIndex(if (d.id == id) 1f else 0f)
+    .graphicsLayer { translationY = if (d.id == id) d.y else 0f; shadowElevation = if (d.id == id) 12f else 0f }
+
+@Composable
+private fun DragHandle(d: DragState, id: String, name: String, gap: Float, move: (Int) -> Boolean) {
+    val mv by rememberUpdatedState(move)
+    Box(
+        Modifier.size(width = 32.dp, height = 48.dp).pointerInput(id) {
+            detectDragGestures(
+                onDragStart = { d.id = id; d.y = 0f },
+                onDragEnd = { d.id = null; d.y = 0f },
+                onDragCancel = { d.id = null; d.y = 0f },
+            ) { change, amount ->
+                change.consume()
+                d.y += amount.y
+                val step = (d.heights[id] ?: 150) + gap
+                if (d.y > step / 2 && mv(1)) d.y -= step
+                else if (d.y < -step / 2 && mv(-1)) d.y += step
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.DragHandle, "Déplacer $name", tint = Color(0xFF8A9286)) }
 }
 
 /** Un seul bouton : il ouvre la saisie, avec le scan du code-barres en dessous. */
@@ -487,11 +630,13 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
     var unit by remember { mutableStateOf(item?.unit ?: QtyUnit.PIECE) }
     var code by remember { mutableStateOf("") }
     var source by remember { mutableStateOf("") }
+    var ray by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     fun fill(p: Product) {
         name = p.name; brand = p.brand; unit = p.unit
         qty = formatQty(p.qty, p.unit).substringBefore(' ')
         source = p.source.substringBefore(" (")
+        ray = p.ray
         msg = null
     }
     var scanning by remember { mutableStateOf(false) }
@@ -527,7 +672,7 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
                 val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
                 if (name.isNotBlank()) {
                     if (item == null) {
-                        Repo.addItem(listId, name.trim(), q, unit, brand.trim(), code)
+                        Repo.addItem(listId, name.trim(), q, unit, brand.trim(), code, ray)
                         if (code.isNotEmpty()) Repo.rememberProduct(listId, Product(code, name.trim(), brand.trim(), q, unit, source.ifEmpty { "saisie" }))
                     } else Repo.editItem(listId, item.id, name.trim(), q, unit, brand.trim())
                 }
@@ -543,6 +688,7 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
 @Composable
 private fun ShareScreen(list: ListState) {
     val ctx = LocalContext.current
+    val peers by SyncHub.connected.collectAsState()
     var confirm by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val active = list.members.filter { it.active }
@@ -554,6 +700,7 @@ private fun ShareScreen(list: ListState) {
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(m.name + if (self) " (vous)" else "", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                if (!self) { ConnBubble(peers.filter { it.dev == m.dev }.map { it.via }); Spacer(Modifier.width(8.dp)) }
                 val alone = self && active.size <= 1 // un participant seul ne peut pas se désinscrire
                 if (alone) Spacer(Modifier.width(0.dp))
                 else if (confirm == m.dev) {
@@ -582,11 +729,14 @@ private fun ShareScreen(list: ListState) {
 private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
     var editing by remember { mutableStateOf<Item?>(null) }
     val order by Repo.order.collectAsState()
-    val todo = Repo.mine(list.id, list.todo, order)
+    val cats by Repo.categories.collectAsState()
+    val pc by Repo.productCategories.collectAsState()
+    val arr by Repo.arrivals.collectAsState()
+    val hl = Repo.highlighted(arr, rememberNow())
+    // même ordre que l'onglet Ajout (catégories puis ordre personnel), sans les noms de catégories
+    val todo = Repo.arrange(list.id, list.todo, cats, pc, order)
     val cur by rememberUpdatedState(list)
-    var dragId by remember { mutableStateOf<String?>(null) }
-    var dragY by remember { mutableStateOf(0f) }
-    val heights = remember { mutableMapOf<String, Int>() }
+    val drag = rememberDragState()
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
@@ -604,13 +754,11 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
             }
         }
         items(todo, key = { it.id }) { x ->
-            val dragging = dragId == x.id
+            val isNew = x.id in hl
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = BorderStroke(1.dp, Color(0xFFE3E6DF)),
-                modifier = Modifier
-                    .onSizeChanged { heights[x.id] = it.height }
-                    .zIndex(if (dragging) 1f else 0f)
-                    .graphicsLayer { translationY = if (dragging) dragY else 0f; shadowElevation = if (dragging) 12f else 0f },
+                colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
+                modifier = Modifier.dragRow(drag, x.id),
             ) {
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // Reporter tout à gauche, caddie tout à droite : jamais côte à côte.
@@ -618,26 +766,18 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                         onClick = { Repo.setStatus(list.id, x.id, Status.LATER) },
                         shape = RoundedCornerShape(12.dp), color = LaterBg, modifier = Modifier.size(52.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, "Reporter ${x.name}", tint = LaterOrange) } }
-                    // Poignée ≡ : glisser pour changer l'ordre (réglage personnel, non synchronisé).
-                    Box(
-                        Modifier.padding(start = 6.dp).size(width = 32.dp, height = 52.dp).pointerInput(x.id) {
-                            detectDragGestures(
-                                onDragStart = { dragId = x.id; dragY = 0f },
-                                onDragEnd = { dragId = null; dragY = 0f },
-                                onDragCancel = { dragId = null; dragY = 0f },
-                            ) { change, amount ->
-                                change.consume()
-                                dragY += amount.y
-                                val step = (heights[x.id] ?: 150) + gap
-                                val l = cur
-                                if (dragY > step / 2 && Repo.move(l.id, l.items, l.todo, x.id, 1)) dragY -= step
-                                else if (dragY < -step / 2 && Repo.move(l.id, l.items, l.todo, x.id, -1)) dragY += step
-                            }
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.DragHandle, "Déplacer ${x.name}", tint = Color(0xFF8A9286)) }
+                    Box(Modifier.padding(start = 4.dp)) {
+                        DragHandle(drag, x.id, x.name, gap) { d ->
+                            val l = cur
+                            val cat = Repo.categoryOf(x)
+                            Repo.move(l.id, l.items, l.todo.filter { Repo.categoryOf(it) == cat }, x.id, d)
+                        }
+                    }
                     Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            if (isNew) NewTag(x.addedBy)
+                        }
                         Text(detail(x), fontSize = 12.sp)
                     }
                     WarnButton(x, conflicts)
@@ -793,13 +933,15 @@ private fun importTicket(ctx: Context, listId: String, u: Uri, source: String): 
 
 @Composable
 private fun AskButton(x: Item, list: ListState, onClick: () -> kotlin.Unit) {
-    val n = list.questions.count { it.itemId == x.id }
+    val seenNow by Repo.seen.collectAsState()
+    val any = list.questions.any { it.itemId == x.id }
+    val n = Repo.unread(list, seenNow).count { it.second == x.id } // seulement les nouveaux messages
     Box(contentAlignment = Alignment.TopEnd) {
         Surface(
             onClick = onClick, shape = CircleShape, border = BorderStroke(1.5.dp, Color(0xFFD9C8EC)),
-            color = if (n > 0) Color(0xFFF3ECFA) else MaterialTheme.colorScheme.surface, modifier = Modifier.size(36.dp),
+            color = if (any) Color(0xFFF3ECFA) else MaterialTheme.colorScheme.surface, modifier = Modifier.size(36.dp),
         ) { Box(contentAlignment = Alignment.Center) { Text("?", color = AskViolet, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) } }
-        if (n > 0) Badge(containerColor = AskViolet) { Text("$n", color = Color.White) }
+        if (n > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$n", color = Color.White) }
     }
 }
 
@@ -848,6 +990,9 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
     var text by remember(itemId) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(prefix, androidx.compose.ui.text.TextRange(prefix.length))) }
     var replyTo by remember { mutableStateOf<String?>(null) }
     var reply by remember { mutableStateOf("") }
+    // Ouvrir la messagerie = tout est lu ; on encadre ce qui était nouveau à l'ouverture.
+    val wasUnread = remember { Repo.unread(list).map { it.first }.toSet() }
+    LaunchedEffect(list) { Repo.markSeen(list) }
     Scaffold(topBar = {
         TopAppBar(
             navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Fermer") } },
@@ -864,7 +1009,11 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
                 if (list.questions.isEmpty()) item { Text("Aucune question.") }
                 items(list.questions.reversed(), key = { it.id }) { q ->
                     val about = list.item(q.itemId)
-                    Card(border = if (q.itemId != null && q.itemId == itemId) BorderStroke(1.5.dp, AskViolet) else null) {
+                    val fresh = q.id in wasUnread || q.answers.any { Repo.answerKey(q.id, it) in wasUnread }
+                    Card(
+                        border = if (fresh || (q.itemId != null && q.itemId == itemId)) BorderStroke(1.5.dp, AskViolet) else null,
+                        colors = if (fresh) CardDefaults.cardColors(containerColor = Color(0xFFF3ECFA)) else CardDefaults.cardColors(),
+                    ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 if (about != null) "À propos de : ${about.name} · ${formatQty(about.qty, about.unit)}" else "Question générale",
@@ -925,5 +1074,18 @@ private fun CartOutIcon(desc: String) {
     Box(Modifier.size(28.dp)) {
         Icon(Icons.Filled.ShoppingCart, desc, tint = CartBlue, modifier = Modifier.size(22.dp).align(Alignment.BottomStart))
         Icon(Icons.Filled.NorthEast, null, tint = LaterOrange, modifier = Modifier.size(14.dp).align(Alignment.TopEnd))
+    }
+}
+
+/** Bulle d'état de connexion (onglet Partager) : même taille, seuls le texte et la couleur changent. */
+@Composable
+private fun ConnBubble(vias: List<String>) {
+    val (txt, bg, fg) = when {
+        "à proximité" in vias -> Triple("Proximité", Color(0xFFE8730C), Color.White)
+        "par Internet" in vias -> Triple("Internet", Color(0xFF1F9A4A), Color.White)
+        else -> Triple("Hors ligne", Color(0xFFEEF0EC), Color(0xFF6B7368))
+    }
+    Box(Modifier.width(88.dp).height(26.dp).background(bg, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+        Text(txt, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }

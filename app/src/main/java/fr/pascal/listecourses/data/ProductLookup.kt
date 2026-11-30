@@ -41,13 +41,14 @@ object ProductLookup {
     }
 
     private fun openFacts(label: String, base: String, code: String): Product? {
-        val json = get("$base/api/v2/product/$code.json?fields=product_name,product_name_fr,brands,quantity") ?: return null
+        val json = get("$base/api/v2/product/$code.json?fields=product_name,product_name_fr,brands,quantity,categories_tags") ?: return null
         if (json.optInt("status") != 1) return null
         val p = json.optJSONObject("product") ?: return null
         val name = p.optString("product_name_fr").ifBlank { p.optString("product_name") }.trim()
         if (name.isBlank()) return null
         val (q, u) = parseQty(p.optString("quantity"))
-        return Product(code, name, p.optString("brands").substringBefore(',').trim(), q, u, label)
+        val tags = p.optJSONArray("categories_tags")?.let { a -> List(a.length()) { a.optString(it) } } ?: emptyList()
+        return Product(code, name, p.optString("brands").substringBefore(',').trim(), q, u, label, Categories.fromOpenFacts(tags, label) ?: "")
     }
 
     private fun upcItemDb(code: String): Product? {

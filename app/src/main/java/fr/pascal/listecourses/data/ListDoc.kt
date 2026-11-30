@@ -55,6 +55,10 @@ data class Item(
     val statusBy: String,
     val statusAt: Long,
     val order: Long,
+    /** Qui l'a ajouté (prénom, téléphone) et catégorie proposée par une base (scan), ou vide. */
+    val addedBy: String = "",
+    val addedDev: String = "",
+    val ray: String = "",
 )
 
 data class Member(val dev: String, val name: String, val active: Boolean)
@@ -74,7 +78,7 @@ data class Question(
 data class Ticket(val id: String, val who: String, val at: Long, val source: String, val mime: String, val fileName: String)
 
 /** Produit déjà scanné par un participant : cache partagé, consulté avant les bases en ligne. */
-data class Product(val code: String, val name: String, val brand: String, val qty: Double, val unit: QtyUnit, val source: String)
+data class Product(val code: String, val name: String, val brand: String, val qty: Double, val unit: QtyUnit, val source: String, val ray: String = "")
 
 data class ListState(
     val id: String,
@@ -135,6 +139,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                     items[i] = Item(
                         id = i, name = op.optString("name"), brand = op.optString("brand"), qty = q, unit = u,
                         status = Status.of(op.optString("s")), statusBy = who, statusAt = at, order = op.optLong("c"),
+                        addedBy = who, addedDev = op.optString("dev"), ray = op.optString("ray"),
                     )
                 }
                 "edit" -> items[i]?.let {
