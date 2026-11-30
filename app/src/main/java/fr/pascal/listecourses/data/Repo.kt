@@ -86,6 +86,11 @@ object Repo {
         publish()
         // première version avec les drapeaux : les messages déjà présents sont considérés comme lus
         if (!seenFile.exists()) _lists.value.forEach { markSeen(it) }
+        // après une mise à jour, on annonce sa nouvelle version aux autres participants
+        val ver = fr.pascal.listecourses.BuildConfig.VERSION_NAME
+        _lists.value.forEach { st ->
+            if (st.members.any { it.dev == deviceId && it.active && it.ver != ver }) op(st.id, "ver")
+        }
     }
 
     private fun savePrefs() {
@@ -263,6 +268,7 @@ object Repo {
             .put("who", _name.value)
             .put("at", System.currentTimeMillis())
             .put("t", type)
+            .put("ver", fr.pascal.listecourses.BuildConfig.VERSION_NAME)
         if (item != null) o.put("i", item)
         o.fill()
         doc.add(o)

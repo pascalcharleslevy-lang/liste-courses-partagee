@@ -715,7 +715,10 @@ private fun ShareScreen(list: ListState) {
                     Text(m.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(m.name + if (self) " (vous)" else "", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                    Text(m.name + if (self) " (vous)" else "", fontWeight = FontWeight.SemiBold)
+                    if (!self && m.ver.isNotEmpty()) Text("  v${m.ver}", fontSize = 11.sp, color = Color.Gray)
+                }
                 if (!self) { ConnBubble(peers.filter { it.dev == m.dev }.map { it.via }); Spacer(Modifier.width(8.dp)) }
                 val alone = self && active.size <= 1 // un participant seul ne peut pas se désinscrire
                 if (alone) Spacer(Modifier.width(0.dp))

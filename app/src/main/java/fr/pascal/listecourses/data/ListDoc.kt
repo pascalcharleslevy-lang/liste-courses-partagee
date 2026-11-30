@@ -61,7 +61,7 @@ data class Item(
     val ray: String = "",
 )
 
-data class Member(val dev: String, val name: String, val active: Boolean)
+data class Member(val dev: String, val name: String, val active: Boolean, val ver: String = "")
 
 data class Answer(val who: String, val at: Long, val text: String)
 
@@ -128,7 +128,9 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         val questions = LinkedHashMap<String, Question>()
         val tickets = LinkedHashMap<String, Ticket>()
         val products = HashMap<String, Product>()
+        val vers = HashMap<String, String>()
         for (op in sorted()) {
+            op.optString("ver").takeIf { it.isNotEmpty() }?.let { vers[op.optString("dev")] = it }
             val i = op.optString("i")
             val who = op.optString("who")
             val at = op.optLong("at")
@@ -172,7 +174,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
             }
         }
         return ListState(
-            id, name, items.values.sortedBy { it.order }, members.values.toList(), questions.values.toList(),
+            id, name, items.values.sortedBy { it.order }, members.values.map { it.copy(ver = vers[it.dev].orEmpty()) }, questions.values.toList(),
             tickets.values.toList(), products,
         )
     }
