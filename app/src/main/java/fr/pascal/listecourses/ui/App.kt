@@ -2,6 +2,7 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
@@ -197,9 +198,10 @@ fun App() {
     LaunchedEffect(Unit) { while (true) { UpdateCheck.check(); kotlinx.coroutines.delay(30 * 60_000L) } }
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
     val updScope = rememberCoroutineScope()
+    val appCtx = LocalContext.current
     DisposableEffect(lifecycle) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) updScope.launch { UpdateCheck.check() }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { updScope.launch { UpdateCheck.check() }; UpdateCheck.resume(appCtx, updScope) }
         }
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
@@ -301,12 +303,12 @@ fun App() {
                     colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF1FA)),
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth(),
                 ) {
+                    val prog by UpdateCheck.progress.collectAsState()
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Nouvelle version $v disponible", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        Button(onClick = {
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(UpdateCheck.downloadUrl))) }
-                        }) { Text("Télécharger") }
+                        if (prog == null) Button(onClick = { UpdateCheck.install(ctx, updScope) }) { Text("Mettre à jour") }
                     }
+                    prog?.let { p -> LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) }
                 }
             }
             val listConflicts = conflicts.filter { it.listId == list?.id }
