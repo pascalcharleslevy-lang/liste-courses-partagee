@@ -63,6 +63,8 @@ object Repo {
             _cats.value = List(a.length()) { a.getString(it) }
             val pc = o.getJSONObject("prod")
             _prodCat.value = pc.keys().asSequence().associateWith { pc.getString(it) }
+            val cl = o.optJSONArray("closed")
+            if (cl != null) _closed.value = List(cl.length()) { cl.getString(it) }.toSet()
         }
         runCatching {
             val o = JSONObject(seenFile.readText())
@@ -134,6 +136,14 @@ object Repo {
     val categories: StateFlow<List<String>> = _cats
     private val _prodCat = MutableStateFlow<Map<String, String>>(emptyMap())
     val productCategories: StateFlow<Map<String, String>> = _prodCat
+    private val _closed = MutableStateFlow<Set<String>>(emptySet())
+    /** Catégories repliées dans l'onglet Ajout (réglage de ce téléphone). */
+    val closedCategories: StateFlow<Set<String>> = _closed
+
+    fun toggleCategory(cat: String) {
+        _closed.value = if (cat in _closed.value) _closed.value - cat else _closed.value + cat
+        saveLayout()
+    }
 
     fun categoryOf(x: Item, pc: Map<String, String> = _prodCat.value, cats: List<String> = _cats.value): String {
         val c = pc[Categories.normalize(x.name)] ?: x.ray.ifEmpty { null } ?: Categories.guess(x.name) ?: Categories.OTHER
@@ -186,7 +196,8 @@ object Repo {
     private fun saveLayout() = runCatching {
         val pc = JSONObject()
         _prodCat.value.forEach { (k, v) -> pc.put(k, v) }
-        layoutFile.writeText(JSONObject().put("cats", org.json.JSONArray(_cats.value)).put("prod", pc).toString())
+        layoutFile.writeText(JSONObject().put("cats", org.json.JSONArray(_cats.value)).put("prod", pc)
+            .put("closed", org.json.JSONArray(_closed.value.toList())).toString())
     }
 
     // ---------- Nouveaux produits reçus (surlignés 5 minutes, ou jusqu'au prochain arrivage) ----------

@@ -2,6 +2,8 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.runtime.key
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -463,6 +465,7 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     // catégories affichées : celles qui ont des produits, plus celles créées par l'utilisateur
     val shown = cats.filter { it in groups || it !in fr.pascal.listecourses.data.Categories.DEFAULTS }
     val catDrag = rememberDragState()
+    val closed by Repo.closedCategories.collectAsState()
     val curShown by rememberUpdatedState(shown)
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
@@ -492,8 +495,22 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                             val sh = curShown; val j = sh.indexOf(cat) + d
                             (sh.getOrNull(j)?.let { catDrag.heights[it] } ?: 150) + gap
                         }) { d -> Repo.moveCategory(cat, curShown, d) }
-                        Text(cat.uppercase() + " · " + rows.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+                        val shut = cat in closed
+                        val newInside = shut && rows.any { it.id in hl }
+                        Row(
+                            Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                .background(if (newInside) NewBg else Color.Transparent)
+                                .clickable { Repo.toggleCategory(cat) }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(cat.uppercase() + " · " + rows.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+                            Icon(
+                                if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
+                                if (shut) "Déplier $cat" else "Replier $cat", tint = CartBlue,
+                            )
+                        }
                     }
+                    if (cat in closed) return@Column
                     if (rows.isEmpty()) Text("Vide : touchez la catégorie d’un produit pour l’y ranger.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     rows.forEach { x -> key(x.id) {
                         val isNew = x.id in hl
