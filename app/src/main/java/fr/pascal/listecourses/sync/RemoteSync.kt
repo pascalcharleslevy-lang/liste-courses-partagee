@@ -31,8 +31,9 @@ import java.util.concurrent.TimeUnit
  * Canal « par Internet », sans serveur à nous :
  *  - rendez-vous : des relais Nostr publics et gratuits transmettent de courts messages chiffrés
  *    avec la clé de la liste (présence, offre et réponse WebRTC) ; ils ne voient rien du contenu ;
- *  - connexion : WebRTC direct de téléphone à téléphone (serveur STUN public pour trouver son adresse).
- * Limite connue : sans serveur relais TURN (payant), certains réseaux mobiles bloquent la connexion directe.
+ *  - connexion : WebRTC direct de téléphone à téléphone (serveur STUN public pour trouver son adresse) ;
+ *  - secours : si la connexion directe échoue (réseaux mobiles qui la bloquent), les messages de synchro
+ *    passent eux-mêmes par les relais Nostr, chiffrés avec la clé de la liste (sans les photos de tickets).
  */
 object RemoteSync {
     private const val TAG = "RemoteSync"
@@ -56,6 +57,20 @@ object RemoteSync {
 
     private val conns = HashMap<String, Conn>()
 
+    /** Secours par les relais : un participant joignable seulement par là. */
+    private class Relayed(val dev: String, val name: String, var listId: String, var last: Long) {
+        var outSeq = 0
+        var inSeq = 0
+        var gapSince = 0L
+        val ready = HashMap<Int, String>()
+        val parts = HashMap<String, Array<String?>>()
+    }
+
+    private val relayed = HashMap<String, Relayed>()
+    private val lastList = HashMap<String, String>() // dev -> une liste commune (pour chiffrer)
+    private val outbox = kotlinx.coroutines.channels.Channel<Pair<String, JSONObject>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    private const val PIECE = 16_000
+
     fun start(ctx: Context) {
         if (started) return
         started = true
@@ -64,6 +79,8 @@ object RemoteSync {
         priv = Repo.nostrKey()
         pub = Nostr.publicKey(priv)
         RELAYS.forEach { connectRelay(it) }
+        // envois espacés pour ne pas être limité par les relais
+        scope.launch { for ((l, p) in outbox) { runCatching { publish(l, p) }; delay(150) } }
         scope.launch {
             while (isActive) {
                 runCatching { tick() }.onFailure { Log.w(TAG, "tick", it) }
@@ -158,11 +175,85 @@ object RemoteSync {
         val from = m.optString("dev")
         if (from == Repo.deviceId) return
         if (doc.state().members.any { it.dev == from && !it.active }) return
+        synchronized(relayed) {
+            lastList[from] = listId
+            relayed[from]?.last = System.currentTimeMillis()
+        }
         when (m.optString("k")) {
+            "m" -> if (m.optString("to") == Repo.deviceId) onRelayed(listId, from, m)
             "p" -> onPresence(listId, from, m.optString("name"))
             "o" -> if (m.optString("to") == Repo.deviceId) onOffer(listId, from, m.optString("name"), m.optString("sdp"))
             "a" -> if (m.optString("to") == Repo.deviceId) onAnswer(from, m.optString("sdp"))
         }
+    }
+
+    // ---------------------------------------------------------------- secours par les relais
+
+    private fun startRelayed(dev: String, name: String) {
+        val r = synchronized(relayed) {
+            if (relayed.containsKey(dev)) return
+            val l = lastList[dev] ?: return
+            Relayed(dev, name, l, System.currentTimeMillis()).also { relayed[dev] = it }
+        }
+        Log.d(TAG, "secours par relais avec $dev")
+        SyncHub.onConnected("nostr:$dev", dev, name, "par Internet") { text -> sendRelayed(r, text) }
+    }
+
+    private fun sendRelayed(r: Relayed, text: String) {
+        val t = runCatching { JSONObject(text).optString("t") }.getOrDefault("")
+        if (t == "file" || t == "getfile") return // photos trop lourdes pour les relais
+        val seq = synchronized(relayed) { r.outSeq++ }
+        val n = java.util.UUID.randomUUID().toString().take(8)
+        val pieces = text.chunked(PIECE).ifEmpty { listOf("") }
+        pieces.forEachIndexed { i, d ->
+            outbox.trySend(r.listId to JSONObject().put("k", "m").put("dev", Repo.deviceId).put("name", Repo.name.value)
+                .put("to", r.dev).put("s", seq).put("n", n).put("i", i).put("c", pieces.size).put("d", d))
+        }
+    }
+
+    private fun onRelayed(listId: String, from: String, m: JSONObject) {
+        if (synchronized(relayed) { !relayed.containsKey(from) }) {
+            lastList[from] = listId
+            startRelayed(from, m.optString("name"))
+        }
+        val deliver = mutableListOf<String>()
+        synchronized(relayed) {
+            val r = relayed[from] ?: return
+            val c = m.optInt("c"); val i = m.optInt("i"); val n = m.optString("n")
+            if (c !in 1..200 || i !in 0 until c) return
+            val buf = r.parts.getOrPut(n) { arrayOfNulls(c) }
+            buf[i] = m.optString("d")
+            if (buf.any { it == null }) return
+            r.parts.remove(n)
+            val seq = m.optInt("s")
+            if (seq == 0 && r.inSeq > 0) { r.inSeq = 0; r.ready.clear() } // l'autre a redémarré
+            if (seq < r.inSeq) return
+            r.ready[seq] = buf.joinToString("")
+            // remettre les messages dans l'ordre d'envoi
+            while (r.ready.containsKey(r.inSeq)) { deliver.add(r.ready.remove(r.inSeq)!!); r.inSeq++ }
+            r.gapSince = if (r.ready.isEmpty()) 0L else (r.gapSince.takeIf { it > 0 } ?: System.currentTimeMillis())
+        }
+        deliver.forEach { SyncHub.onMessage("nostr:$from", it) }
+    }
+
+    /** Messages perdus en route : on n'attend pas plus de 10 s ; relais muet depuis 75 s : on se considère déconnecté. */
+    private fun checkRelayed() {
+        val now = System.currentTimeMillis()
+        val deliver = mutableListOf<Pair<String, String>>()
+        val gone = mutableListOf<String>()
+        synchronized(relayed) {
+            for (r in relayed.values) {
+                if (now - r.last > 75_000) { gone.add(r.dev); continue }
+                if (r.gapSince > 0 && now - r.gapSince > 10_000 && r.ready.isNotEmpty()) {
+                    r.inSeq = r.ready.keys.min()
+                    while (r.ready.containsKey(r.inSeq)) { deliver.add(r.dev to r.ready.remove(r.inSeq)!!); r.inSeq++ }
+                    r.gapSince = if (r.ready.isEmpty()) 0L else now
+                }
+            }
+            gone.forEach { relayed.remove(it) }
+        }
+        deliver.forEach { (d, t) -> SyncHub.onMessage("nostr:$d", t) }
+        gone.forEach { SyncHub.onDisconnected("nostr:$it") }
     }
 
     // ---------------------------------------------------------------- présence
@@ -179,6 +270,7 @@ object RemoteSync {
         synchronized(conns) {
             conns.values.filter { !it.open && now - it.started > 30_000 }.forEach { closeConn(it.dev) }
         }
+        checkRelayed()
         subscribeAll()
         announce()
     }
@@ -295,6 +387,7 @@ object RemoteSync {
     private fun closeConn(dev: String) {
         val c = synchronized(conns) { conns.remove(dev) } ?: return
         if (c.open) SyncHub.onDisconnected("rtc:$dev")
+        else if (!SyncHub.isConnected(dev)) startRelayed(dev, c.name) // connexion directe impossible : secours
         scope.launch { runCatching { c.dc?.close(); c.pc.close() } }
     }
 
