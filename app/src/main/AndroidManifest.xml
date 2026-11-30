@@ -45,8 +45,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="uncaddie" android:host="rejoindre" />
             </intent-filter>
-            <!-- Lien d'invitation direct (si Android propose l'appli pour ce lien) -->
-            <intent-filter>
+            <!-- Lien d'invitation direct : vérifié par https://pascalcharleslevy-lang.github.io/.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

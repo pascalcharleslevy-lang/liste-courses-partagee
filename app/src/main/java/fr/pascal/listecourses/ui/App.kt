@@ -129,6 +129,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /** Texte d'invitation reçu par « Partager » depuis WhatsApp. */
 object Incoming {
     val text = MutableStateFlow<String?>(null)
+    /** Invitation trouvée dans le presse-papiers, proposée à l'ouverture de l'appli. */
+    val offer = MutableStateFlow<String?>(null)
 }
 
 private val CartBlue = Color(0xFF2A4BC8) // bleu roi
@@ -198,6 +200,19 @@ fun App() {
             open(id)
             snackbar.showSnackbar("Liste rejointe.")
         } else snackbar.showSnackbar("Pas d’invitation dans ce message.")
+    }
+
+    val offer by Incoming.offer.collectAsState()
+    offer?.let { t ->
+        val nm = Regex("rejoindre#[A-Za-z0-9-]+\\.[A-Za-z0-9]+\\.?(\\S*)").find(t)?.groupValues?.get(1)
+            ?.let { runCatching { Uri.decode(it) }.getOrNull() }?.takeIf { it.isNotBlank() }
+        AlertDialog(
+            onDismissRequest = { Incoming.offer.value = null },
+            title = { Text("Invitation copiée") },
+            text = { Text(if (nm != null) "Rejoindre la liste « $nm » ?" else "Rejoindre cette liste ?") },
+            confirmButton = { Button(onClick = { Incoming.offer.value = null; Incoming.text.value = t }) { Text("Rejoindre") } },
+            dismissButton = { TextButton(onClick = { Incoming.offer.value = null }) { Text("Non") } },
+        )
     }
 
     if (chatOpen && list != null) {

@@ -18,6 +18,7 @@
   .muted { color: var(--muted); }
   .btn { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 18px; border-radius: 14px; background: var(--green); color: #fff; font-weight: 700; font-size: 17px; text-decoration: none; text-align: center; }
   .btn.alt { background: var(--card); color: var(--green); border: 1.5px solid var(--green); }
+  button.btn { width: 100%; font-family: inherit; cursor: pointer; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; font-size: 14px; }
 </style>
 </head>
@@ -27,8 +28,10 @@
   <h1 id="title">Vous êtes invité à une liste de courses</h1>
   <p class="muted">Avec l’appli <b>Un caddie pour deux</b>, vous voyez en direct ce que les autres mettent dans le caddie.</p>
   <a class="btn" id="open" href="#">Ouvrir la liste dans l’appli</a>
+  <button class="btn alt" id="copy" type="button">L’appli ne s’ouvre pas ? Copier l’invitation</button>
+  <p class="muted" id="copied" hidden>Invitation copiée. Ouvrez l’appli Un caddie pour deux : elle vous proposera de rejoindre la liste.</p>
   <a class="btn alt" id="dl" href="https://github.com/pascalcharleslevy-lang/liste-courses-partagee/releases/latest">Je n’ai pas l’appli : la télécharger</a>
-  <div class="card">Après avoir installé l’appli, revenez sur le message WhatsApp et touchez de nouveau le lien d’invitation, puis « Ouvrir la liste dans l’appli ».</div>
+  <div class="card">Après avoir installé l’appli, revenez sur le message WhatsApp et touchez de nouveau le lien d’invitation.</div>
   <p class="muted" id="bad" hidden>Ce lien d’invitation est incomplet. Demandez à la personne de vous le renvoyer.</p>
 </main>
 <script>
@@ -49,6 +52,12 @@
     try { name = decodeURIComponent(parts.slice(2).join('.')); } catch (e) {}
     if (name) document.getElementById('title').textContent = 'Vous êtes invité à la liste « ' + name + ' »';
     var fallback = location.origin + location.pathname.replace(/rejoindre\/?$/, '');
+    document.getElementById('copy').onclick = function () {
+      var t = 'Invitation Un caddie pour deux : ' + location.origin + location.pathname.replace(/\/$/, '') + '#' + inv;
+      function done() { document.getElementById('copied').hidden = false; }
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { prompt('Copiez ce texte :', t); });
+      else prompt('Copiez ce texte :', t);
+    };
     document.getElementById('open').href =
       'intent://rejoindre#Intent;scheme=uncaddie;package=fr.pascal.listecourses;S.i=' + encodeURIComponent(inv) +
       ';S.browser_fallback_url=' + encodeURIComponent(fallback) + ';end';

@@ -64,6 +64,22 @@ class MainActivity : ComponentActivity() {
         else if (!asked) { asked = true; askPermissions.launch(m.toTypedArray()) }
     }
 
+    private var lastClip: String? = null
+
+    /** Secours : une invitation copiée (page web « Copier l'invitation ») est proposée à l'ouverture. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) return
+        val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val desc = cm.primaryClipDescription ?: return
+        if (!desc.hasMimeType("text/*")) return
+        val t = runCatching { cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull() ?: return
+        if (t == lastClip) return
+        lastClip = t
+        val id = Regex("rejoindre#([A-Za-z0-9-]+)\\.[A-Za-z0-9]+").find(t)?.groupValues?.get(1) ?: return
+        if (Repo.lists.value.none { it.id == id } && Incoming.text.value == null) Incoming.offer.value = t
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handle(intent)
