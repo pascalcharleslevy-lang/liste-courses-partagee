@@ -2,6 +2,8 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.material.icons.filled.UnfoldLess
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -470,19 +472,7 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     val closed by Repo.closedCategories.collectAsState()
     val curShown by rememberUpdatedState(shown)
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item {
-            val n = list.items.size; val m = groups.size
-            val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
-            Text(
-                buildAnnotatedString {
-                    withStyle(num) { append("$n") }
-                    append(if (n > 1) " produits dans " else " produit dans ")
-                    withStyle(num) { append("$m") }
-                    append(if (m > 1) " catégories" else " catégorie")
-                },
-                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            )
-        }
+        item { CountBar(list.items.size, groups.size, shown, shown) }
         item { AddProduct(list.id) }
         shown.forEach { cat ->
             val rows = groups[cat].orEmpty()
@@ -811,6 +801,34 @@ private fun ConnJournal(list: ListState) {
     }
 }
 
+/** « N produits dans M catégories », et un bouton pour tout replier / tout déplier. */
+@Composable
+private fun CountBar(n: Int, m: Int, keys: List<String>, shown: List<String>) {
+    val closed by Repo.closedCategories.collectAsState()
+    val allShut = keys.isNotEmpty() && keys.all { it in closed }
+    val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
+    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            buildAnnotatedString {
+                withStyle(num) { append("$n") }
+                append(if (n > 1) " produits dans " else " produit dans ")
+                withStyle(num) { append("$m") }
+                append(if (m > 1) " catégories" else " catégorie")
+            },
+            fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+        )
+        if (shown.isNotEmpty()) Surface(
+            onClick = { Repo.setClosed(keys, !allShut) },
+            shape = RoundedCornerShape(10.dp), color = Color(0xFFE4E9FA), border = BorderStroke(1.5.dp, CartBlue),
+            modifier = Modifier.size(44.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(if (allShut) Icons.Filled.UnfoldMore else Icons.Filled.UnfoldLess, if (allShut) "Tout déplier" else "Tout replier", tint = CartBlue)
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- 4 Courses
 
 /**
@@ -843,6 +861,7 @@ private fun CatList(
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
     LaunchedEffect(ret) { if (ret != null) { kotlinx.coroutines.delay(8_500); if (Repo.returned.value == ret) Repo.returned.value = null } }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item { CountBar(rows.size, shown.size, shown.map { "$tab|$it" }, shown) }
         header()
         shown.forEach { cat ->
             val xs = groups[cat].orEmpty()
@@ -909,7 +928,6 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 }
             }
         },
-        footer = { item { AddProduct(list.id) } },
     ) { x, handle, isNew ->
         Card(
             colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),

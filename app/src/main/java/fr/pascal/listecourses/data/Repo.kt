@@ -151,6 +151,12 @@ object Repo {
     /** Catégories repliées dans l'onglet Ajout (réglage de ce téléphone). */
     val closedCategories: StateFlow<Set<String>> = _closed
 
+    /** Replie (close = true) ou déplie toutes les catégories données (clés de [closedCategories]). */
+    fun setClosed(keys: Collection<String>, close: Boolean) {
+        _closed.value = if (close) _closed.value + keys else _closed.value - keys.toSet()
+        saveLayout()
+    }
+
     fun toggleCategory(cat: String) {
         _closed.value = if (cat in _closed.value) _closed.value - cat else _closed.value + cat
         saveLayout()
