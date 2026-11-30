@@ -99,6 +99,11 @@ object Repo {
         publish()
         // première version avec les drapeaux : les messages déjà présents sont considérés comme lus
         if (!seenFile.exists()) _lists.value.forEach { markSeen(it) }
+        alertsFile = File(ctx.filesDir, "alertes.json")
+        runCatching { val a = org.json.JSONArray(alertsFile.readText()); _okAlerts.value = List(a.length()) { a.getString(it) }.toSet() }
+        layoutsFile = File(ctx.filesDir, "organisations.json")
+        runCatching { val a = org.json.JSONArray(layoutsFile.readText()); handledLayouts.addAll(List(a.length()) { a.getString(it) }) }
+        docs.keys.toList().forEach { checkLayouts(it) }
         // après une mise à jour, on annonce sa nouvelle version aux autres participants
         val ver = fr.pascal.listecourses.BuildConfig.VERSION_NAME
         _lists.value.forEach { st ->
@@ -292,6 +297,87 @@ object Repo {
 
     /** Produit remis à prendre depuis le Caddie ou les Reportés (surligné quelques secondes à sa place). */
     val returned = MutableStateFlow<Pair<String, Long>?>(null)
+
+    // ---------- Alertes discrètes (doublons, conflits) ----------
+
+    private lateinit var alertsFile: File
+    private val _okAlerts = MutableStateFlow<Set<String>>(emptySet())
+    /** Produits dont l'alerte « en double » a été écartée (« Garder »), sur ce téléphone. */
+    val okAlerts: StateFlow<Set<String>> = _okAlerts
+
+    fun keepAlert(ids: Collection<String>) {
+        ids.forEach { dismissConflict(it) }
+        _okAlerts.value = _okAlerts.value + ids
+        runCatching { alertsFile.writeText(org.json.JSONArray(_okAlerts.value.toList()).toString()) }
+    }
+
+    /** Autres produits de la liste portant le même nom (doublons), hors ceux déjà acceptés. */
+    fun duplicates(x: Item, st: ListState, ok: Set<String> = _okAlerts.value): List<Item> {
+        if (x.id in ok) return emptyList()
+        val n = Categories.normalize(x.name)
+        return st.items.filter { it.id != x.id && it.id !in ok && Categories.normalize(it.name) == n }
+    }
+
+    // ---------- Diffuser son organisation (catégories, ordre) : chacun accepte ou refuse ----------
+
+    private lateinit var layoutsFile: File
+    private val handledLayouts = HashSet<String>()
+    /** Organisation reçue d'un autre participant, en attente de réponse : (liste, op). */
+    val pendingLayout = MutableStateFlow<Pair<String, JSONObject>?>(null)
+
+    fun broadcastLayout(listId: String) {
+        val st = docs[listId]?.state() ?: return
+        val prod = JSONObject()
+        st.items.forEach { prod.put(Categories.normalize(it.name), categoryOf(it)) }
+        val o = op(listId, "layout") {
+            put("cats", org.json.JSONArray(_cats.value))
+            put("prod", prod)
+            put("order", org.json.JSONArray(arrange(listId, st.items).map { it.id }))
+        } ?: return
+        handledLayouts.add(o.getString("id")); saveHandled()
+        notice.value = "Organisation envoyée"
+    }
+
+    @Synchronized
+    fun checkLayouts(listId: String) {
+        if (!::layoutsFile.isInitialized || pendingLayout.value != null) return
+        val doc = docs[listId] ?: return
+        val l = doc.ops.filter { it.optString("t") == "layout" && it.optString("dev") != deviceId && it.optString("id") !in handledLayouts }
+            .maxByOrNull { it.optLong("c") } ?: return
+        pendingLayout.value = listId to l
+    }
+
+    fun answerLayout(accept: Boolean) {
+        val (listId, o) = pendingLayout.value ?: return
+        docs[listId]?.ops?.filter { it.optString("t") == "layout" }?.forEach { handledLayouts.add(it.optString("id")) }
+        saveHandled()
+        if (accept) {
+            val ca = o.optJSONArray("cats") ?: org.json.JSONArray()
+            val got = List(ca.length()) { ca.getString(it) }
+            val merged = got.toMutableList()
+            for (c in _cats.value) if (c !in merged) {
+                val i = merged.indexOf(Categories.OTHER)
+                if (i < 0) merged.add(c) else merged.add(i, c)
+            }
+            _cats.value = merged
+            val pr = o.optJSONObject("prod") ?: JSONObject()
+            _prodCat.value = _prodCat.value + pr.keys().asSequence().associateWith { pr.getString(it) }
+            saveLayout()
+            val oa = o.optJSONArray("order") ?: org.json.JSONArray()
+            _order.value = _order.value + (listId to List(oa.length()) { oa.getString(it) })
+            runCatching {
+                val oo = JSONObject()
+                _order.value.forEach { (k, ids) -> oo.put(k, org.json.JSONArray(ids)) }
+                orderFile.writeText(oo.toString())
+            }
+            _shop.value = _shop.value.copy(cats = null, order = _shop.value.order - listId)
+            saveShop()
+        }
+        pendingLayout.value = null
+        docs.keys.toList().forEach { checkLayouts(it) }
+    }
+
+    private fun saveHandled() = runCatching { layoutsFile.writeText(org.json.JSONArray(handledLayouts.toList()).toString()) }
 
     private fun saveLayout() = runCatching {
         val pc = JSONObject()
@@ -533,6 +619,8 @@ object Repo {
             _conflicts.value = _conflicts.value.filter { c -> conflicts.none { it.itemId == c.itemId } } + conflicts
         }
         publish()
+        conflicts.filter { it.restore }.forEach { c -> op(listId, "restore", c.itemId) { put("s", Status.CART.code) } }
+        checkLayouts(listId)
     }
 
     /** Une op reçue en direct. */
@@ -541,6 +629,7 @@ object Repo {
         val added = synchronized(this) { doc.add(o) }
         if (!added) return
         if (o.optString("t") == "add" && o.optString("dev") != deviceId) noteArrivals(listOf(o.optString("i")))
+        if (o.optString("t") == "layout") checkLayouts(listId)
         save(doc)
         publish()
         val st = doc.state()

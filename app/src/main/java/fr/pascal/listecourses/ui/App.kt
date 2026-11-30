@@ -2,6 +2,7 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.foundation.lazy.LazyListScope
@@ -204,6 +205,17 @@ fun App() {
         onDispose { lifecycle.removeObserver(obs) }
     }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); fr.pascal.listecourses.data.ConnLog.tick() } }
+    val pendingLayout by Repo.pendingLayout.collectAsState()
+    pendingLayout?.let { (lid, o) ->
+        val lname = lists.firstOrNull { it.id == lid }?.name ?: "la liste"
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("${o.optString("who")} diffuse son organisation de « $lname »") },
+            text = { Text("Catégories, leur ordre et ordre des produits. Accepter remplace votre organisation pour cette liste.") },
+            dismissButton = { TextButton(onClick = { Repo.answerLayout(false) }) { Text("Refuser") } },
+            confirmButton = { Button(onClick = { Repo.answerLayout(true) }) { Text("Accepter") } },
+        )
+    }
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(it); Repo.notice.value = null }
     }
@@ -298,9 +310,6 @@ fun App() {
                 }
             }
             val listConflicts = conflicts.filter { it.listId == list?.id }
-            if (list != null && tab in setOf(Tab.FILL, Tab.SHOP, Tab.LATER, Tab.CART) && listConflicts.isNotEmpty()) {
-                ConflictBox(listConflicts) { Repo.dismissConflicts(list.id) }
-            }
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
             if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
             else when (tab) {
@@ -523,7 +532,7 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                                 Text(detail(x), fontSize = 12.sp)
                             }
                             CategoryChip(cat) { picking = x }
-                            WarnButton(x, conflicts)
+                            WarnButton(x, conflicts, list)
                             AskButton(x, list) { ask(x) }
                         }
                     } }
@@ -756,6 +765,20 @@ private fun ShareScreen(list: ListState) {
                 Text("Inviter par WhatsApp")
             }
         }
+        val others = active.filter { it.dev != Repo.deviceId }
+        if (others.isNotEmpty()) item {
+            var ask by remember { mutableStateOf(false) }
+            OutlinedButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.5.dp, CartBlue)) {
+                Text("Diffuser mon organisation", color = CartBlue, fontWeight = FontWeight.Bold)
+            }
+            if (ask) AlertDialog(
+                onDismissRequest = { ask = false },
+                title = { Text("Diffuser votre organisation à ${others.joinToString(", ") { it.name }} ?") },
+                text = { Text("Catégories et leur ordre, catégorie de chaque produit, ordre des produits. Chacun pourra accepter ou refuser.") },
+                dismissButton = { TextButton(onClick = { ask = false }) { Text("Annuler") } },
+                confirmButton = { Button(onClick = { Repo.broadcastLayout(list.id); ask = false }) { Text("Diffuser") } },
+            )
+        }
         item { ConnJournal(list) }
     }
 }
@@ -947,7 +970,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                     }
                     Text(detail(x), fontSize = 12.sp)
                 }
-                WarnButton(x, conflicts)
+                WarnButton(x, conflicts, list)
                 AskButton(x, list) { ask(x) }
                 Spacer(Modifier.width(14.dp))
                 Surface(
@@ -980,7 +1003,7 @@ private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: 
                     val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
                     Text((if (kind == Status.CART) "Pris par " else "Reporté par ") + by + " · " + hour(x.statusAt), fontSize = 12.sp, color = color)
                 }
-                WarnButton(x, conflicts)
+                WarnButton(x, conflicts, list)
                 AskButton(x, list) { ask(x) }
                 IconButton(onClick = { Repo.setStatus(list.id, x.id, Status.TODO) }) {
                     if (kind == Status.CART) CartOutIcon("Ressortir ${x.name} du caddie")
@@ -1114,40 +1137,34 @@ private fun AskButton(x: Item, list: ListState, onClick: () -> kotlin.Unit) {
     }
 }
 
+/** Petit ⚠ sur la ligne d'un produit en double ou touché par deux personnes pendant une coupure : Garder ou Retirer. */
 @Composable
-private fun WarnButton(x: Item, conflicts: List<Conflict>) {
-    val c = conflicts.firstOrNull { it.itemId == x.id } ?: return
+private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState) {
+    val ok by Repo.okAlerts.collectAsState()
+    val c = conflicts.firstOrNull { it.itemId == x.id }
+    val dups = Repo.duplicates(x, list, ok)
+    if (c == null && dups.isEmpty()) return
+    val msg = c?.text ?: "En double : ${(listOf(x) + dups).map { it.addedBy.ifBlank { "?" } }.distinct().joinToString(" et ")} l’ont ajouté."
     var show by remember { mutableStateOf(false) }
-    Surface(onClick = { show = true }, shape = RoundedCornerShape(8.dp), color = WarnBg, modifier = Modifier.padding(end = 6.dp).size(32.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Warning, "Conflit", tint = Color(0xFFB45309), modifier = Modifier.size(18.dp)) }
-    }
-    if (show) AlertDialog(
-        onDismissRequest = { show = false },
-        icon = { Icon(Icons.Filled.Warning, null, tint = Color(0xFFB45309)) },
-        title = { Text(c.itemName) },
-        text = { Text(c.text) },
-        confirmButton = { Button(onClick = { Repo.dismissConflict(c.itemId); show = false }) { Text("Compris") } },
-    )
-}
-
-@Composable
-private fun ConflictBox(conflicts: List<Conflict>, onOk: () -> kotlin.Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E6)),
-        border = BorderStroke(1.dp, Color(0xFFF1C76B)),
-        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Warning, null, tint = Color(0xFFB45309), modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    (if (conflicts.size > 1) "${conflicts.size} produits modifiés" else "1 produit modifié") + " par plusieurs personnes",
-                    color = WarnInk, fontWeight = FontWeight.Bold,
-                )
+    Box {
+        Surface(onClick = { show = true }, shape = CircleShape, color = WarnBg, modifier = Modifier.padding(end = 4.dp).size(30.dp)) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Warning, "Alerte sur ${x.name}", tint = Color(0xFFC2410C), modifier = Modifier.size(16.dp)) }
+        }
+        DropdownMenu(expanded = show, onDismissRequest = { show = false }) {
+            Column(Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(msg, fontSize = 13.sp)
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { Repo.keepAlert(listOf(x.id) + dups.map { it.id }); show = false }) { Text("Garder") }
+                    Button(
+                        onClick = {
+                            Repo.deleteItem(list.id, x.id); Repo.dismissConflict(x.id)
+                            if (dups.size == 1) Repo.keepAlert(dups.map { it.id }) // il n'en reste qu'un : plus de doublon
+                            show = false
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                    ) { Text("Retirer") }
+                }
             }
-            conflicts.forEach { Text("${it.itemName} : ${it.text}", fontSize = 13.sp) }
-            TextButton(onClick = onOk, modifier = Modifier.align(Alignment.End)) { Text("Compris") }
         }
     }
 }

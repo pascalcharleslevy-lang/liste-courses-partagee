@@ -96,7 +96,7 @@ data class ListState(
 }
 
 /** Un produit changé par plusieurs personnes pendant une coupure. */
-data class Conflict(val listId: String, val itemId: String, val itemName: String, val text: String)
+data class Conflict(val listId: String, val itemId: String, val itemName: String, val text: String, val restore: Boolean = false)
 
 class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> = mutableListOf()) {
 
@@ -128,6 +128,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         val questions = LinkedHashMap<String, Question>()
         val tickets = LinkedHashMap<String, Ticket>()
         val products = HashMap<String, Product>()
+        val removed = HashMap<String, Item>()
         val vers = HashMap<String, String>()
         for (op in sorted()) {
             op.optString("ver").takeIf { it.isNotEmpty() }?.let { vers[op.optString("dev")] = it }
@@ -150,7 +151,14 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                         name = op.optString("name", it.name), brand = op.optString("brand", it.brand), qty = q, unit = u,
                     )
                 }
-                "del" -> { items.remove(i); deleted.add(i) }
+                "del" -> { items.remove(i)?.let { removed[i] = it }; deleted.add(i) }
+                // supprimé par l'un pendant que l'autre le mettait au caddie : le produit revient
+                "restore" -> removed[i]?.let {
+                    if (i !in items) {
+                        items[i] = it.copy(status = Status.of(op.optString("s", it.status.code)), statusBy = who, statusAt = at)
+                        deleted.remove(i)
+                    }
+                }
                 "status" -> items[i]?.let {
                     items[i] = it.copy(status = Status.of(op.optString("s")), statusBy = who, statusAt = at)
                 }
@@ -199,11 +207,16 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
             val mine = mineUnknown.filter { it.optString("i") == itemId }
             val a = mine.maxBy { it.optLong("c") }
             val b = theirs.maxBy { it.optLong("c") }
-            val win = if (compareOps(a, b) >= 0) a else b
-            val nm = st.item(itemId)?.name ?: "produit supprimé"
-            val text = "${a.optString("who")} ${verb(a)}, ${b.optString("who")} ${verb(b)} pendant la coupure. " +
-                "Gardé : le changement de ${win.optString("who")} (le plus récent). Vérifiez."
-            conflicts.add(Conflict(id, itemId, nm, text))
+            val ta = a.optString("t"); val tb = b.optString("t")
+            // même geste des deux côtés (ex. tous les deux au caddie) : pas un conflit
+            if (ta == tb && (ta == "del" || (ta == "status" && a.optString("s") == b.optString("s")))) continue
+            val delVsCart = (ta == "del" && tb == "status" && b.optString("s") == "cart") ||
+                (tb == "del" && ta == "status" && a.optString("s") == "cart")
+            if (!delVsCart && (ta == "del" || tb == "del")) continue // resté supprimé : rien à montrer
+            val nm = st.item(itemId)?.name
+                ?: ops.firstOrNull { it.optString("t") == "add" && it.optString("i") == itemId }?.optString("name") ?: "Produit"
+            val text = "${a.optString("who")} ${verb(a)}, ${b.optString("who")} ${verb(b)} pendant la coupure."
+            conflicts.add(Conflict(id, itemId, nm, text, restore = delVsCart))
         }
         return true to conflicts
     }
