@@ -27,7 +27,7 @@ object SyncHub {
     }
 
     private val peers = LinkedHashMap<String, Peer>()
-    private val pendingOps = HashMap<String, MutableList<JSONObject>>()
+    private val pendingOps = HashMap<String, HashMap<Int, Pair<Int, JSONArray>>>()
     private val pendingFiles = HashMap<String, Array<String?>>()
 
     data class PeerInfo(val name: String, val via: String, val dev: String = "")
@@ -91,11 +91,16 @@ object SyncHub {
             }
             "ops" -> {
                 if (removedFrom(listId, p.dev)) return
-                val buf = pendingOps.getOrPut(key + listId) { mutableListOf() }
-                val arr = msg.optJSONArray("ops") ?: JSONArray()
-                for (i in 0 until arr.length()) buf.add(arr.getJSONObject(i))
-                if (msg.optInt("part") >= msg.optInt("of") - 1) {
+                // on n'applique le journal qu'une fois TOUS les morceaux reçus (dans n'importe quel ordre)
+                val of = msg.optInt("of"); val part = msg.optInt("part")
+                if (of !in 1..10_000 || part !in 0 until of) return
+                val parts = pendingOps.getOrPut(key + listId) { HashMap() }
+                if (parts.isNotEmpty() && parts.values.first().first != of) parts.clear()
+                parts[part] = of to (msg.optJSONArray("ops") ?: JSONArray())
+                if (parts.size == of) {
                     pendingOps.remove(key + listId)
+                    val buf = mutableListOf<JSONObject>()
+                    for (i in 0 until of) { val arr = parts[i]!!.second; for (j in 0 until arr.length()) buf.add(arr.getJSONObject(j)) }
                     Repo.receiveFull(listId, buf)
                     p.common.add(listId)
                     askMissingFiles(p, listId)
