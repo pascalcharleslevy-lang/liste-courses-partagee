@@ -298,6 +298,34 @@ object Repo {
     /** Produit remis à prendre depuis le Caddie ou les Reportés (surligné quelques secondes à sa place). */
     val returned = MutableStateFlow<Pair<String, Long>?>(null)
 
+    // ---------- Produits déjà utilisés (propositions pendant la saisie) ----------
+
+    /** Produits déjà utilisés dans toutes les listes de ce téléphone dont le nom ou la marque contient [query]. */
+    fun suggestions(query: String, max: Int = 5): List<Product> {
+        val q = Categories.normalize(query)
+        if (q.length < 2) return emptyList()
+        val seen = HashSet<String>()
+        val all = _lists.value.flatMap { st ->
+            st.items.map { it to it.statusAt } + st.products.values.map { p ->
+                Item(p.code, p.name, p.brand, p.qty, p.unit, Status.TODO, "", 0L, 0L) to 0L
+            }
+        }.sortedByDescending { it.second }.map { it.first }
+        val out = mutableListOf<Pair<Int, Product>>()
+        for (x in all) {
+            val n = Categories.normalize(x.name); val b = Categories.normalize(x.brand)
+            if (!seen.add("$n|$b")) continue
+            val rank = when {
+                n.startsWith(q) -> 0
+                n.split(' ').any { it.startsWith(q) } -> 1
+                b.startsWith(q) -> 2
+                q in n || q in b -> 3
+                else -> continue
+            }
+            out.add(rank to Product("", x.name, x.brand, x.qty, x.unit, "", x.ray))
+        }
+        return out.sortedBy { it.first }.take(max).map { it.second }
+    }
+
     // ---------- Alertes discrètes (doublons, conflits) ----------
 
     private lateinit var alertsFile: File

@@ -2,6 +2,7 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.UnfoldLess
@@ -676,6 +677,7 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
     var source by remember { mutableStateOf("") }
     var ray by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
     fun fill(p: Product) {
         name = p.name; brand = p.brand; unit = p.unit
         qty = formatQty(p.qty, p.unit).substringBefore(' ')
@@ -696,8 +698,30 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
         title = { Text(if (item == null) "Ajouter un produit" else "Modifier le produit") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Produit") }, singleLine = true)
-                OutlinedTextField(brand, { brand = it }, label = { Text("Marque") }, singleLine = true)
+                OutlinedTextField(name, { name = it; query = it }, label = { Text("Produit") }, singleLine = true)
+                OutlinedTextField(brand, { brand = it; query = it }, label = { Text("Marque") }, singleLine = true)
+                // produits déjà utilisés : un appui remplit tout (modifiable ensuite)
+                if (item == null) {
+                    val sugg = remember(query) { Repo.suggestions(query) }
+                        .filterNot { it.name.equals(name.trim(), true) && it.brand.equals(brand.trim(), true) }
+                    sugg.forEach { p ->
+                        Surface(
+                            onClick = { fill(p); source = ""; query = "" },
+                            shape = RoundedCornerShape(10.dp), color = Color(0xFFE4E9FA), modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.History, null, tint = CartBlue, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    p.name + (if (p.brand.isNotBlank()) " · ${p.brand}" else ""),
+                                    fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(formatQty(p.qty, p.unit), fontSize = 12.sp, color = Color.Gray)
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                 UnitPicker(unit) { unit = it }
                 if (item == null) {
