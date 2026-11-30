@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
 
     private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         startSyncIfAllowed()
+        askBatteryOnce()
     }
 
     private fun neededPermissions(): Array<String> = when {
@@ -59,9 +60,23 @@ class MainActivity : ComponentActivity() {
 
     private fun ensureSync() {
         Sync.startInternet(this)
+        fr.pascal.listecourses.sync.SyncService.start(this)
         val m = missing()
-        if (m.isEmpty()) Sync.startNearby(this)
+        if (m.isEmpty()) { Sync.startNearby(this); askBatteryOnce() }
         else if (!asked) { asked = true; askPermissions.launch(m.toTypedArray()) }
+    }
+
+    /** Une seule fois : autoriser l'appli à ignorer l'optimisation de la batterie, pour rester connectée en veille. */
+    private fun askBatteryOnce() {
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        val prefs = getSharedPreferences("reglages", MODE_PRIVATE)
+        if (prefs.getBoolean("batterie_demandee", false)) return
+        prefs.edit().putBoolean("batterie_demandee", true).apply()
+        runCatching {
+            @Suppress("BatteryLife")
+            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName")))
+        }
     }
 
     private var lastClip: String? = null
