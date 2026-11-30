@@ -2,6 +2,7 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.runtime.key
@@ -200,6 +201,7 @@ fun App() {
         lifecycle.addObserver(obs)
         onDispose { lifecycle.removeObserver(obs) }
     }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); fr.pascal.listecourses.data.ConnLog.tick() } }
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(it); Repo.notice.value = null }
     }
@@ -521,7 +523,7 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                         ) {
                             DragHandle(drag, x.id, x.name, gap) { d ->
                                 val l = cur
-                                Repo.move(l.id, l.items, l.items.filter { Repo.categoryOf(it) == cat }, x.id, d)
+                                Repo.move(l.id, l.items, l.items.filter { Repo.categoryOf(it) == cat }, x.id, d).also { if (it) Repo.clearShopOrder(l.id, cat) }
                             }
                             Column(Modifier.weight(1f).clickable { editing = x }.padding(vertical = 6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -764,77 +766,178 @@ private fun ShareScreen(list: ListState) {
                 Text("Inviter par WhatsApp")
             }
         }
+        item { ConnJournal(list) }
+    }
+}
+
+/** Journal des connexions avec les participants de cette liste (tenu par ce téléphone), replié par défaut. */
+@Composable
+private fun ConnJournal(list: ListState) {
+    val log by fr.pascal.listecourses.data.ConnLog.entries.collectAsState()
+    var open by rememberSaveable { mutableStateOf(false) }
+    val names = list.members.associate { it.dev to it.name }
+    val rows = log.filter { it.dev in names && it.dev != Repo.deviceId }.sortedByDescending { it.start }
+    val fmt = java.text.SimpleDateFormat("dd/MM 'à' HH'h'mm", java.util.Locale.FRANCE)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 10.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("JOURNAL DES CONNEXIONS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray, modifier = Modifier.weight(1f))
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
+                if (open) "Replier le journal" else "Déplier le journal", tint = Color.Gray,
+            )
+        }
+        if (open) {
+            if (rows.isEmpty()) Text("Aucune connexion notée pour l’instant.", fontSize = 13.sp, color = Color.Gray, modifier = Modifier.padding(4.dp))
+            rows.forEach { e ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(names[e.dev] ?: e.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(
+                            if (e.open) "connecté depuis le ${fmt.format(java.util.Date(e.start))}"
+                            else "du ${fmt.format(java.util.Date(e.start))} au ${fmt.format(java.util.Date(e.end))}",
+                            fontSize = 13.sp,
+                        )
+                    }
+                    val near = e.via == "à proximité"
+                    Text(if (near) "Proximité" else "Internet", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        color = if (near) Color(0xFFE8730C) else Color(0xFF1F9A4A))
+                }
+                HorizontalDivider()
+            }
+        }
     }
 }
 
 // ---------------------------------------------------------------- 4 Courses
 
+/**
+ * Liste rangée par catégorie pour Courses / Reportés / Caddie : ordre d'Ajout par défaut,
+ * déplacements (poignée ≡) propres à ces onglets, catégories repliables séparément dans chaque onglet.
+ */
 @Composable
-private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
-    var editing by remember { mutableStateOf<Item?>(null) }
+private fun CatList(
+    list: ListState, tab: String, rows: List<Item>,
+    header: LazyListScope.() -> kotlin.Unit = {}, footer: LazyListScope.() -> kotlin.Unit = {},
+    row: @Composable (x: Item, handle: @Composable () -> kotlin.Unit, isNew: Boolean) -> kotlin.Unit,
+) {
     val order by Repo.order.collectAsState()
     val cats by Repo.categories.collectAsState()
     val pc by Repo.productCategories.collectAsState()
+    val shop by Repo.shopLayout.collectAsState()
+    val closed by Repo.closedCategories.collectAsState()
     val arr by Repo.arrivals.collectAsState()
-    val hl = Repo.highlighted(arr, rememberNow())
-    // même ordre que l'onglet Ajout (catégories puis ordre personnel), sans les noms de catégories
-    val todo = Repo.arrange(list.id, list.todo, cats, pc, order)
+    val ret by Repo.returned.collectAsState()
+    val now = rememberNow()
+    val hl = Repo.highlighted(arr, now)
+    val back = ret?.takeIf { System.currentTimeMillis() - it.second < 8_000 }?.first
+    val groups = Repo.arrangeShop(list.id, rows, cats, pc, order, shop).groupBy { Repo.categoryOf(it, pc, cats) }
+    val shown = groups.keys.toList()
+    val curShown by rememberUpdatedState(shown)
     val cur by rememberUpdatedState(list)
+    val curRows by rememberUpdatedState(rows)
     val drag = rememberDragState()
+    val catDrag = rememberDragState()
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
+    LaunchedEffect(ret) { if (ret != null) { kotlinx.coroutines.delay(8_500); if (Repo.returned.value == ret) Repo.returned.value = null } }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        if (list.todo.isEmpty()) item {
-            Card {
-                Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = goCart) { Text("Voir le caddie") }
+        header()
+        shown.forEach { cat ->
+            val xs = groups[cat].orEmpty()
+            item(key = "cat:$cat") {
+                Column(
+                    Modifier.fillMaxWidth().dragRow(catDrag, cat).background(MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val shut = "$tab|$cat" in closed
+                    val newInside = shut && xs.any { it.id in hl || it.id == back }
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DragHandle(catDrag, cat, "la catégorie $cat", gap, step = { d ->
+                            val sh = curShown; val j = sh.indexOf(cat) + d
+                            (sh.getOrNull(j)?.let { catDrag.heights[it] } ?: 150) + gap
+                        }) { d -> Repo.moveShopCategory(cat, curShown, d) }
+                        Row(
+                            Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                .background(if (newInside) NewBg else Color.Transparent)
+                                .clickable { Repo.toggleCategory("$tab|$cat") }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(cat.uppercase() + " · " + xs.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+                            Icon(
+                                if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
+                                if (shut) "Déplier $cat" else "Replier $cat", tint = CartBlue,
+                            )
+                        }
+                    }
+                    if (!shut) xs.forEach { x -> key(x.id) {
+                        Box(Modifier.fillMaxWidth().dragRow(drag, x.id)) {
+                            row(x, {
+                                DragHandle(drag, x.id, x.name, gap) { d ->
+                                    val l = cur
+                                    Repo.moveShop(l.id, l.items, curRows.filter { Repo.categoryOf(it) == cat }, x.id, d)
+                                }
+                            }, x.id in hl || x.id == back)
+                        }
+                    } }
                 }
             }
         }
-        items(todo, key = { it.id }) { x ->
-            val isNew = x.id in hl
-            Card(
-                colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
-                modifier = Modifier.dragRow(drag, x.id),
-            ) {
-                Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // Reporter tout à gauche, caddie tout à droite : jamais côte à côte.
-                    Surface(
-                        onClick = { Repo.setStatus(list.id, x.id, Status.LATER) },
-                        shape = RoundedCornerShape(12.dp), color = LaterBg, modifier = Modifier.size(52.dp),
-                    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, "Reporter ${x.name}", tint = LaterOrange) } }
-                    Box(Modifier.padding(start = 4.dp)) {
-                        DragHandle(drag, x.id, x.name, gap) { d ->
-                            val l = cur
-                            val cat = Repo.categoryOf(x)
-                            Repo.move(l.id, l.items, l.todo.filter { Repo.categoryOf(it) == cat }, x.id, d)
-                        }
-                    }
-                    Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            if (isNew) NewTag(x.addedBy)
-                        }
-                        Text(detail(x), fontSize = 12.sp)
-                    }
-                    WarnButton(x, conflicts)
-                    AskButton(x, list) { ask(x) }
-                    Spacer(Modifier.width(14.dp))
-                    Surface(
-                        onClick = { Repo.setStatus(list.id, x.id, Status.CART) },
-                        shape = RoundedCornerShape(12.dp), color = CartBlue, modifier = Modifier.size(52.dp),
-                    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AddShoppingCart, "Mettre ${x.name} dans le caddie", tint = Color.White) } }
+        footer()
+    }
+}
+
+@Composable
+private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
+    var editing by remember { mutableStateOf<Item?>(null) }
+    CatList(
+        list, "shop", list.todo,
+        header = {
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+            if (list.todo.isEmpty()) item {
+                Card {
+                    Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = goCart) { Text("Voir le caddie") }
+                    }
+                }
+            }
+        },
+        footer = { item { AddProduct(list.id) } },
+    ) { x, handle, isNew ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
+        ) {
+            Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Reporter tout à gauche, caddie tout à droite : jamais côte à côte.
+                Surface(
+                    onClick = { Repo.setStatus(list.id, x.id, Status.LATER) },
+                    shape = RoundedCornerShape(12.dp), color = LaterBg, modifier = Modifier.size(52.dp),
+                ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, "Reporter ${x.name}", tint = LaterOrange) } }
+                Box(Modifier.padding(start = 4.dp)) { handle() }
+                Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        if (isNew && x.id != Repo.returned.value?.first) NewTag(x.addedBy)
+                    }
+                    Text(detail(x), fontSize = 12.sp)
+                }
+                WarnButton(x, conflicts)
+                AskButton(x, list) { ask(x) }
+                Spacer(Modifier.width(14.dp))
+                Surface(
+                    onClick = { Repo.setStatus(list.id, x.id, Status.CART) },
+                    shape = RoundedCornerShape(12.dp), color = CartBlue, modifier = Modifier.size(52.dp),
+                ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AddShoppingCart, "Mettre ${x.name} dans le caddie", tint = Color.White) } }
+            }
         }
-        item { AddProduct(list.id) }
     }
     editing?.let { EditDialog(list.id, it) { editing = null } }
 }
@@ -844,12 +947,17 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
 @Composable
 private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
     val color = if (kind == Status.CART) CartBlue else LaterOrange
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Caddie vide." else "Aucun produit reporté.") }
-        items(rows, key = { it.id }) { x ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (kind == Status.CART) Icons.Filled.ShoppingCart else Icons.Filled.Schedule, null, tint = color)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+    CatList(
+        list, if (kind == Status.CART) "cart" else "later", rows,
+        header = { if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Caddie vide." else "Aucun produit reporté.") } },
+    ) { x, handle, _ ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, Color(0xFFE3E6DF)),
+        ) {
+            Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                handle()
+                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                     Text("${x.name} · ${detail(x)}", fontWeight = FontWeight.SemiBold)
                     val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
                     Text((if (kind == Status.CART) "Pris par " else "Reporté par ") + by + " · " + hour(x.statusAt), fontSize = 12.sp, color = color)
@@ -861,7 +969,6 @@ private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: 
                     else Icon(UTurnRight, "Remettre ${x.name} à prendre", tint = LaterOrange)
                 }
             }
-            HorizontalDivider()
         }
     }
 }

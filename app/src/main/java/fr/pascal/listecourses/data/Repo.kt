@@ -56,6 +56,17 @@ object Repo {
         prefsFile = File(ctx.filesDir, "profile.json")
         ticketDir = File(ctx.filesDir, "tickets").apply { mkdirs() }
         layoutFile = File(ctx.filesDir, "categories.json")
+        shopFile = File(ctx.filesDir, "shop-order.json")
+        ConnLog.init(File(ctx.filesDir, "connlog.json"))
+        runCatching {
+            val o = JSONObject(shopFile.readText())
+            val c = o.optJSONArray("cats")?.let { a -> List(a.length()) { a.getString(it) } }
+            val od = o.optJSONObject("order") ?: JSONObject()
+            _shop.value = ShopLayout(c, od.keys().asSequence().associateWith { l ->
+                val m = od.getJSONObject(l)
+                m.keys().asSequence().associateWith { k -> val a = m.getJSONArray(k); List(a.length()) { a.getString(it) } }
+            })
+        }
         seenFile = File(ctx.filesDir, "seen.json")
         runCatching {
             val o = JSONObject(layoutFile.readText())
@@ -178,6 +189,7 @@ object Repo {
         l[a] = visible[j]; l[b] = visible[i]
         _cats.value = l
         saveLayout()
+        if (_shop.value.cats != null) { _shop.value = _shop.value.copy(cats = null); saveShop() }
         return true
     }
 
@@ -192,6 +204,88 @@ object Repo {
         val pos = mine(listId, items, ord).withIndex().associate { it.value.id to it.index }
         return items.sortedWith(compareBy({ catIndex(categoryOf(it, pc, cats), cats) }, { pos[it.id] ?: 0 }))
     }
+
+    // ---------- Ordre de Courses / Reportés / Caddie : suit Ajout, sauf les déplacements faits dans ces onglets ----------
+
+    data class ShopLayout(val cats: List<String>? = null, val order: Map<String, Map<String, List<String>>> = emptyMap())
+    private lateinit var shopFile: File
+    private val _shop = MutableStateFlow(ShopLayout())
+    val shopLayout: StateFlow<ShopLayout> = _shop
+
+    fun shopCats(cats: List<String> = _cats.value, sl: ShopLayout = _shop.value): List<String> {
+        val s = sl.cats ?: return cats
+        val k = s.filter { it in cats }.toMutableList()
+        for (c in cats) if (c !in k) {
+            val i = k.indexOf(Categories.OTHER)
+            if (i < 0) k.add(c) else k.add(i, c)
+        }
+        return k
+    }
+
+    fun arrangeShop(
+        listId: String, items: List<Item>, cats: List<String> = _cats.value, pc: Map<String, String> = _prodCat.value,
+        ord: Map<String, List<String>> = _order.value, sl: ShopLayout = _shop.value,
+    ): List<Item> {
+        val sc = shopCats(cats, sl)
+        val basePos = arrange(listId, items, cats, pc, ord).withIndex().associate { it.value.id to it.index }
+        val own = sl.order[listId].orEmpty()
+        return items.groupBy { categoryOf(it, pc, cats) }.entries.sortedBy { catIndex(it.key, sc) }.flatMap { (cat, xs) ->
+            val p = own[cat]?.withIndex()?.associate { it.value to it.index }
+            if (p == null) xs.sortedBy { basePos[it.id] ?: 0 }
+            else xs.sortedWith(compareBy({ p[it.id] ?: Int.MAX_VALUE }, { basePos[it.id] ?: 0 }))
+        }
+    }
+
+    /** Déplacement dans Courses / Reportés / Caddie : ne change pas l'onglet Ajout. */
+    fun moveShop(listId: String, all: List<Item>, visible: List<Item>, itemId: String, delta: Int): Boolean {
+        val x = all.firstOrNull { it.id == itemId } ?: return false
+        val cat = categoryOf(x)
+        val v = arrangeShop(listId, visible).map { it.id }
+        val i = v.indexOf(itemId); val j = i + delta
+        if (i < 0 || j !in v.indices) return false
+        val full = arrangeShop(listId, all.filter { categoryOf(it) == cat }).map { it.id }.toMutableList()
+        val a = full.indexOf(v[i]); val b = full.indexOf(v[j])
+        if (a < 0 || b < 0) return false
+        full[a] = v[j]; full[b] = v[i]
+        val sl = _shop.value
+        _shop.value = sl.copy(order = sl.order + (listId to (sl.order[listId].orEmpty() + (cat to full))))
+        saveShop()
+        return true
+    }
+
+    fun moveShopCategory(cat: String, visible: List<String>, delta: Int): Boolean {
+        val i = visible.indexOf(cat); val j = i + delta
+        if (i < 0 || j !in visible.indices) return false
+        val l = shopCats().toMutableList()
+        val a = l.indexOf(visible[i]); val b = l.indexOf(visible[j])
+        if (a < 0 || b < 0) return false
+        l[a] = visible[j]; l[b] = visible[i]
+        _shop.value = _shop.value.copy(cats = l)
+        saveShop()
+        return true
+    }
+
+    /** Un déplacement de produit dans Ajout s'impose aux autres onglets pour sa catégorie. */
+    fun clearShopOrder(listId: String, cat: String) {
+        val sl = _shop.value
+        val m = sl.order[listId] ?: return
+        if (cat !in m) return
+        _shop.value = sl.copy(order = sl.order + (listId to (m - cat)))
+        saveShop()
+    }
+
+    private fun saveShop() = runCatching {
+        val o = JSONObject()
+        _shop.value.cats?.let { o.put("cats", org.json.JSONArray(it)) }
+        val od = JSONObject()
+        _shop.value.order.forEach { (l, m) ->
+            val mo = JSONObject(); m.forEach { (c, ids) -> mo.put(c, org.json.JSONArray(ids)) }; od.put(l, mo)
+        }
+        shopFile.writeText(o.put("order", od).toString())
+    }
+
+    /** Produit remis à prendre depuis le Caddie ou les Reportés (surligné quelques secondes à sa place). */
+    val returned = MutableStateFlow<Pair<String, Long>?>(null)
 
     private fun saveLayout() = runCatching {
         val pc = JSONObject()
@@ -362,6 +456,10 @@ object Repo {
 
     fun setStatus(listId: String, itemId: String, s: Status) {
         op(listId, "status", itemId) { put("s", s.code) }
+        if (s == Status.TODO) {
+            returned.value = itemId to System.currentTimeMillis()
+            docs[listId]?.state()?.item(itemId)?.let { x -> _closed.value = _closed.value - ("shop|" + categoryOf(x)); saveLayout() }
+        }
         dismissConflict(itemId)
     }
 

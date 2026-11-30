@@ -60,6 +60,7 @@ object SyncHub {
 
     private fun refresh() {
         _connected.value = peers.values.distinctBy { it.dev + it.via }.map { PeerInfo(it.name, it.via, it.dev) }
+        fr.pascal.listecourses.data.ConnLog.update(_connected.value.map { Triple(it.dev, it.name, it.via) })
     }
 
     private fun hello(reply: Boolean) = JSONObject().put("t", "hello").put("reply", reply).put("lists", JSONArray(Repo.listIds()))
