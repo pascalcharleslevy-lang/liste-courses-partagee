@@ -2,6 +2,9 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -459,6 +462,19 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     // catégories affichées : celles qui ont des produits, plus celles créées par l'utilisateur
     val shown = cats.filter { it in groups || it !in fr.pascal.listecourses.data.Categories.DEFAULTS }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            val n = list.items.size; val m = groups.size
+            val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
+            Text(
+                buildAnnotatedString {
+                    withStyle(num) { append("$n") }
+                    append(if (n > 1) " produits dans " else " produit dans ")
+                    withStyle(num) { append("$m") }
+                    append(if (m > 1) " catégories" else " catégorie")
+                },
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            )
+        }
         item { AddProduct(list.id) }
         shown.forEach { cat ->
             val rows = groups[cat].orEmpty()
