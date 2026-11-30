@@ -2,6 +2,7 @@
 
 package fr.pascal.listecourses.ui
 
+import androidx.compose.runtime.key
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -461,6 +462,8 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     val groups = Repo.arrange(list.id, list.items, cats, pc, order).groupBy { Repo.categoryOf(it, pc, cats) }
     // catégories affichées : celles qui ont des produits, plus celles créées par l'utilisateur
     val shown = cats.filter { it in groups || it !in fr.pascal.listecourses.data.Categories.DEFAULTS }
+    val catDrag = rememberDragState()
+    val curShown by rememberUpdatedState(shown)
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             val n = list.items.size; val m = groups.size
@@ -478,40 +481,43 @@ private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
         item { AddProduct(list.id) }
         shown.forEach { cat ->
             val rows = groups[cat].orEmpty()
+            // la catégorie entière (titre + produits) se déplace avec la poignée ≡ du titre
             item(key = "cat:$cat") {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(cat.uppercase() + " · " + rows.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
-                    val i = shown.indexOf(cat)
-                    IconButton(onClick = { Repo.moveCategory(cat, shown, -1) }, enabled = i > 0, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Filled.KeyboardArrowUp, "Monter la catégorie $cat")
-                    }
-                    IconButton(onClick = { Repo.moveCategory(cat, shown, 1) }, enabled = i < shown.size - 1, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Filled.KeyboardArrowDown, "Descendre la catégorie $cat")
-                    }
-                }
-            }
-            if (rows.isEmpty()) item(key = "empty:$cat") { Text("Vide : touchez la catégorie d’un produit pour l’y ranger.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(rows, key = { it.id }) { x ->
-                val isNew = x.id in hl
-                Row(
-                    Modifier.fillMaxWidth().dragRow(drag, x.id)
-                        .background(if (isNew) NewBg else MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    Modifier.fillMaxWidth().dragRow(catDrag, cat).background(MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    DragHandle(drag, x.id, x.name, gap) { d ->
-                        val l = cur
-                        Repo.move(l.id, l.items, l.items.filter { Repo.categoryOf(it) == cat }, x.id, d)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DragHandle(catDrag, cat, "la catégorie $cat", gap, step = { d ->
+                            val sh = curShown; val j = sh.indexOf(cat) + d
+                            (sh.getOrNull(j)?.let { catDrag.heights[it] } ?: 150) + gap
+                        }) { d -> Repo.moveCategory(cat, curShown, d) }
+                        Text(cat.uppercase() + " · " + rows.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
                     }
-                    Column(Modifier.weight(1f).clickable { editing = x }.padding(vertical = 6.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(x.name, fontWeight = FontWeight.SemiBold)
-                            if (isNew) NewTag(x.addedBy)
+                    if (rows.isEmpty()) Text("Vide : touchez la catégorie d’un produit pour l’y ranger.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    rows.forEach { x -> key(x.id) {
+                        val isNew = x.id in hl
+                        Row(
+                            Modifier.fillMaxWidth().dragRow(drag, x.id)
+                                .background(if (isNew) NewBg else MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            DragHandle(drag, x.id, x.name, gap) { d ->
+                                val l = cur
+                                Repo.move(l.id, l.items, l.items.filter { Repo.categoryOf(it) == cat }, x.id, d)
+                            }
+                            Column(Modifier.weight(1f).clickable { editing = x }.padding(vertical = 6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(x.name, fontWeight = FontWeight.SemiBold)
+                                    if (isNew) NewTag(x.addedBy)
+                                }
+                                Text(detail(x), fontSize = 12.sp)
+                            }
+                            CategoryChip(cat) { picking = x }
+                            WarnButton(x, conflicts)
+                            AskButton(x, list) { ask(x) }
                         }
-                        Text(detail(x), fontSize = 12.sp)
-                    }
-                    CategoryChip(cat) { picking = x }
-                    WarnButton(x, conflicts)
-                    AskButton(x, list) { ask(x) }
+                    } }
                 }
             }
         }
@@ -597,8 +603,9 @@ private fun Modifier.dragRow(d: DragState, id: String): Modifier = this
     .graphicsLayer { translationY = if (d.id == id) d.y else 0f; shadowElevation = if (d.id == id) 12f else 0f }
 
 @Composable
-private fun DragHandle(d: DragState, id: String, name: String, gap: Float, move: (Int) -> Boolean) {
+private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step: ((Int) -> Float)? = null, move: (Int) -> Boolean) {
     val mv by rememberUpdatedState(move)
+    val st by rememberUpdatedState(step)
     Box(
         Modifier.size(width = 32.dp, height = 48.dp).pointerInput(id) {
             detectDragGestures(
@@ -608,9 +615,10 @@ private fun DragHandle(d: DragState, id: String, name: String, gap: Float, move:
             ) { change, amount ->
                 change.consume()
                 d.y += amount.y
-                val step = (d.heights[id] ?: 150) + gap
-                if (d.y > step / 2 && mv(1)) d.y -= step
-                else if (d.y < -step / 2 && mv(-1)) d.y += step
+                val down = st?.invoke(1) ?: ((d.heights[id] ?: 150) + gap)
+                val up = st?.invoke(-1) ?: ((d.heights[id] ?: 150) + gap)
+                if (d.y > down / 2 && mv(1)) d.y -= down
+                else if (d.y < -up / 2 && mv(-1)) d.y += up
             }
         },
         contentAlignment = Alignment.Center,
