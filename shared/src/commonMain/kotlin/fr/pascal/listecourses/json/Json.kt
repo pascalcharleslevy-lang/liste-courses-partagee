@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
+
 package fr.pascal.listecourses.json
 
 /*
@@ -9,6 +11,8 @@ package fr.pascal.listecourses.json
  * les téléphones et les messages échangés avec les anciennes versions restent donc compatibles.
  */
 
+// Pas exporté vers Swift : « NULL » y est un mot réservé (et l'appli iPhone n'en a pas besoin).
+@kotlin.native.HiddenFromObjC
 class JSONException(message: String) : RuntimeException(message)
 
 private object JsonNull {
@@ -123,6 +127,8 @@ internal fun writeValue(v: Any?, out: StringBuilder) {
     }
 }
 
+// Pas exporté vers Swift : « NULL » y est un mot réservé (et l'appli iPhone n'en a pas besoin).
+@kotlin.native.HiddenFromObjC
 class JSONObject() {
     private val map = LinkedHashMap<String, Any>()
 
@@ -203,6 +209,8 @@ class JSONObject() {
     }
 }
 
+// Pas exporté vers Swift : « NULL » y est un mot réservé (et l'appli iPhone n'en a pas besoin).
+@kotlin.native.HiddenFromObjC
 class JSONArray() {
     private val list = ArrayList<Any>()
 
