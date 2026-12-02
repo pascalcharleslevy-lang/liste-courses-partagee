@@ -6,7 +6,7 @@ import fr.pascal.listecourses.json.JSONArray
 import fr.pascal.listecourses.json.JSONObject
 import fr.pascal.listecourses.platform.PFile
 import fr.pascal.listecourses.platform.nowMs
-import kotlin.jvm.Synchronized
+import fr.pascal.listecourses.platform.Synchronized
 
 /**
  * Journal des connexions avec les autres participants, tenu par ce téléphone seul (jamais synchronisé).

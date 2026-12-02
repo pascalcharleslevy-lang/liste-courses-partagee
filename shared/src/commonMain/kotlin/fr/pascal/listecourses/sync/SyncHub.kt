@@ -7,7 +7,7 @@ import fr.pascal.listecourses.platform.locked
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.io.encoding.Base64
-import kotlin.jvm.Synchronized
+import fr.pascal.listecourses.platform.Synchronized
 
 /**
  * Protocole commun à tous les canaux (Nearby à proximité, WebRTC par Internet).

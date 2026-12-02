@@ -94,3 +94,9 @@ fun decimalFr(x: Double, decimals: Int = 3): String {
     val s = if (frac.isEmpty()) ip.toString() else "$ip,$frac"
     return if (neg && r != 0L) "-$s" else s
 }
+
+/** Méthode réservée à un fil d'exécution à la fois (Android) ; sans effet sur iPhone. */
+@OptIn(ExperimentalMultiplatform::class)
+@OptionalExpectation
+@Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.PROPERTY_SETTER)
+expect annotation class Synchronized()

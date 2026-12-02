@@ -25,3 +25,5 @@ private val rnd = SecureRandom()
 actual fun secureRandomBytes(n: Int): ByteArray = ByteArray(n).also { rnd.nextBytes(it) }
 
 actual inline fun <T> locked(lock: Any, block: () -> T): T = synchronized(lock, block)
+
+actual typealias Synchronized = kotlin.jvm.Synchronized

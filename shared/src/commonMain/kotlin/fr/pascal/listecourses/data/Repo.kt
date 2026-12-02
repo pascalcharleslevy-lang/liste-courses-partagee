@@ -13,7 +13,7 @@ import fr.pascal.listecourses.platform.uriDecode
 import fr.pascal.listecourses.platform.uriEncode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlin.jvm.Synchronized
+import fr.pascal.listecourses.platform.Synchronized
 
 /**
  * Toutes les listes de ce téléphone, enregistrées dans des fichiers locaux.
