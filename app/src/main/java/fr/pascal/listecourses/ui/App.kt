@@ -1376,6 +1376,37 @@ private fun NamePill(name: String, color: Color) {
     }
 }
 
+/**
+ * Regroupement intelligent des dates d'objectif : en retard, puis un groupe par jour pour les 7 jours à venir,
+ * puis par semaine (5 semaines), par mois (un an), par année ; sans date à la fin. Renvoie (ordre, titre).
+ */
+private fun dueBucket(due: Long, today: Long, lateMatters: Boolean): Pair<Long, String> {
+    if (due <= 0) return Long.MAX_VALUE to "Sans date"
+    val day = 24L * 3600 * 1000
+    val utc = java.util.TimeZone.getTimeZone("UTC")
+    fun fmt(p: String, t: Long) = java.text.SimpleDateFormat(p, java.util.Locale.FRANCE).apply { timeZone = utc }.format(java.util.Date(t))
+        .replaceFirstChar { it.titlecase(java.util.Locale.FRANCE) }
+    val d = Math.floorDiv(due - today, day)
+    if (d < 0) return if (lateMatters) Long.MIN_VALUE to "En retard" else (Long.MIN_VALUE + 1) to "Date passée"
+    if (d == 0L) return due to "Aujourd’hui"
+    if (d == 1L) return due to "Demain"
+    if (d < 7) return due to fmt("EEEE d MMMM", due)
+    val cal = java.util.Calendar.getInstance(utc, java.util.Locale.FRANCE).apply { timeInMillis = due }
+    if (d < 35) {
+        cal.firstDayOfWeek = java.util.Calendar.MONDAY
+        cal.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
+        val monday = maxOf(cal.timeInMillis, today + 7 * day)
+        return monday to "Semaine du " + fmt("d MMMM", cal.timeInMillis).replaceFirstChar { it.lowercase() }
+    }
+    if (d < 365) {
+        cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
+        val sameYear = fmt("yyyy", due) == fmt("yyyy", today)
+        return cal.timeInMillis to fmt(if (sameYear) "MMMM" else "MMMM yyyy", due)
+    }
+    cal.set(java.util.Calendar.DAY_OF_YEAR, 1)
+    return cal.timeInMillis to fmt("yyyy", due)
+}
+
 /** Date d'objectif : jour choisi, gardé à minuit UTC (comme le calendrier le donne). */
 private fun dayFmt(t: Long, pattern: String = "dd/MM") =
     java.text.SimpleDateFormat(pattern, java.util.Locale.FRANCE).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(t))
@@ -1416,15 +1447,9 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
     val cur by rememberUpdatedState(list)
     val mine = Repo.mine(list.id, rows, ord)
     val sorted: List<Pair<String, List<Item>>> = when (sort) {
-        "date" -> {
-            val late = status != Status.CART
-            val byDate = mine.filter { it.due > 0 }.sortedBy { it.due }
-            listOf(
-                "En retard" to byDate.filter { late && it.due < today },
-                "Avec date" to byDate.filterNot { late && it.due < today },
-                "Sans date" to mine.filter { it.due <= 0 },
-            ).filter { it.second.isNotEmpty() }
-        }
+        "date" -> mine.sortedBy { if (it.due > 0) it.due else Long.MAX_VALUE }
+            .groupBy { dueBucket(it.due, today, status != Status.CART) }.entries
+            .sortedBy { it.key.first }.map { it.key.second to it.value }
         "prio" -> listOf(3 to "Haute", 2 to "Normale", 1 to "Basse").map { (p, l) -> l to mine.filter { it.prio.coerceIn(1, 3) == p } }.filter { it.second.isNotEmpty() }
         else -> mine.groupBy { assigneeOf(list, it) }.entries
             .map { (dev, xs) -> memberName(list, dev) to xs }
