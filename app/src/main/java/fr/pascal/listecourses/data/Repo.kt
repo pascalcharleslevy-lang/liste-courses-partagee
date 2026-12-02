@@ -578,6 +578,8 @@ object Repo {
         val groups: List<String> = emptyList(),
         val groupOf: Map<String, String> = emptyMap(),
         val closed: Set<String> = emptySet(),
+        /** Page Listes : les To do lists avant les Shopping lists. */
+        val todoFirst: Boolean = false,
     )
     private lateinit var listsFile: File
     private val _listsLayout = MutableStateFlow(ListsLayout())
@@ -589,7 +591,7 @@ object Repo {
             val o = JSONObject(f.readText())
             fun arr(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
             val g = o.optJSONObject("groupOf") ?: JSONObject()
-            _listsLayout.value = ListsLayout(arr("order"), arr("groups"), g.keys().asSequence().associateWith { g.getString(it) }, arr("closed").toSet())
+            _listsLayout.value = ListsLayout(arr("order"), arr("groups"), g.keys().asSequence().associateWith { g.getString(it) }, arr("closed").toSet(), o.optBoolean("todoFirst"))
         }
     }
 
@@ -598,7 +600,7 @@ object Repo {
         val g = JSONObject(); l.groupOf.forEach { (k, v) -> g.put(k, v) }
         listsFile.writeText(
             JSONObject().put("order", org.json.JSONArray(l.order)).put("groups", org.json.JSONArray(l.groups))
-                .put("groupOf", g).put("closed", org.json.JSONArray(l.closed.toList())).toString()
+                .put("groupOf", g).put("closed", org.json.JSONArray(l.closed.toList())).put("todoFirst", l.todoFirst).toString()
         )
     }
 
@@ -642,6 +644,11 @@ object Repo {
         _listsLayout.value = _listsLayout.value.copy(groups = l)
         saveListsLayout()
         return true
+    }
+
+    fun setTodoFirst(v: Boolean) {
+        _listsLayout.value = _listsLayout.value.copy(todoFirst = v)
+        saveListsLayout()
     }
 
     fun toggleGroup(group: String) {

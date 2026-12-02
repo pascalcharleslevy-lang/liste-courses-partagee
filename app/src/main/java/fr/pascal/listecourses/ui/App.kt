@@ -144,6 +144,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -286,46 +289,94 @@ fun App() {
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    Image(
+                        androidx.compose.ui.res.painterResource(fr.pascal.listecourses.R.drawable.logo_synclist), "SyncList",
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(34.dp).clip(RoundedCornerShape(9.dp)),
+                    )
+                },
                 title = {
-                    if (tab == Tab.LISTS || list == null) Text("SyncList", fontWeight = FontWeight.Bold)
-                    else Column {
-                        Text(Repo.displayName(list), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val home = tab == Tab.LISTS || list == null
+                    Column {
+                        Text(if (home) "SyncList" else Repo.displayName(list!!), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            tab.label(todo) + " · " + if (todo) "To do list" else "Shopping list",
+                            if (home) "Version ${fr.pascal.listecourses.BuildConfig.VERSION_NAME}"
+                            else tab.label(todo) + " · " + if (todo) "To do list" else "Shopping list",
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                         )
                     }
                 },
                 actions = {
-                    if (list != null) IconButton(onClick = { chatItem = null; chatOpen = true }) {
-                        val seenNow by Repo.seen.collectAsState()
+                    val seenNow by Repo.seen.collectAsState()
+                    if (tab != Tab.LISTS && list != null) IconButton(onClick = { chatItem = null; chatOpen = true }) {
                         val unreadN = Repo.unread(list, seenNow).size
                         BadgedBox(badge = { if (unreadN > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$unreadN", color = Color.White) } }) {
                             Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
+                        }
+                    } else if (lists.isNotEmpty()) Box {
+                        // page Listes : messages non lus de toutes les listes, puis choix de la liste
+                        var pick by remember { mutableStateOf(false) }
+                        val unread = lists.associate { it.id to Repo.unread(it, seenNow).size }
+                        val total = unread.values.sum()
+                        IconButton(onClick = { pick = true }) {
+                            BadgedBox(badge = { if (total > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$total", color = Color.White) } }) {
+                                Icon(Icons.Filled.QuestionAnswer, "Messages de toutes les listes", tint = CartBlue)
+                            }
+                        }
+                        DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
+                            val withMsg = lists.filter { it.questions.isNotEmpty() }
+                                .sortedWith(compareByDescending<ListState> { unread[it.id] ?: 0 }.thenByDescending { l -> l.questions.maxOfOrNull { it.at } ?: 0L })
+                            if (withMsg.isEmpty()) DropdownMenuItem(text = { Text("Aucun message pour l’instant") }, onClick = { pick = false }, enabled = false)
+                            withMsg.forEach { l ->
+                                val n = unread[l.id] ?: 0
+                                DropdownMenuItem(
+                                    text = { Text(Repo.displayName(l) + if (n > 0) "  ·  $n non lu" + (if (n > 1) "s" else "") else "", fontWeight = if (n > 0) FontWeight.Bold else FontWeight.Normal) },
+                                    leadingIcon = { Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue) },
+                                    onClick = { pick = false; currentId = l.id; chatItem = null; chatOpen = true },
+                                )
+                            }
                         }
                     }
                 },
             )
         },
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { t ->
-                    val enabled = t == Tab.LISTS || list != null
-                    val count = when (t) {
-                        Tab.SHOP -> list?.todo?.size
-                        Tab.LATER -> list?.later?.size
-                        Tab.CART -> list?.cart?.size
-                        else -> null
+            // Barre fine : à peine plus haute que les icônes.
+            Column(Modifier.background(Color(0xFFF4F6FB))) {
+                HorizontalDivider(color = Color(0xFFE1E5EE))
+                Row(
+                    Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Tab.entries.forEach { t ->
+                        val enabled = t == Tab.LISTS || list != null
+                        val on = t == tab
+                        val count = when (t) {
+                            Tab.SHOP -> list?.todo?.size
+                            Tab.LATER -> list?.later?.size
+                            Tab.CART -> list?.cart?.size
+                            else -> null
+                        }
+                        Box(
+                            Modifier.weight(1f).fillMaxSize().clickable(enabled = enabled, onClickLabel = t.label(todo)) { tabKey = t.key },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.size(width = 46.dp, height = 32.dp).background(if (on) Color(0xFFE4E9FA) else Color.Transparent, RoundedCornerShape(16.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    t.icon, t.label(todo), modifier = Modifier.size(24.dp),
+                                    tint = when { on -> CartBlue; enabled -> Color(0xFF5B6276); else -> Color(0xFFC4C8D0) },
+                                )
+                            }
+                            if ((count ?: 0) > 0) Text(
+                                "$count", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                modifier = Modifier.align(Alignment.TopCenter).padding(start = 26.dp, top = 1.dp)
+                                    .background(CartBlue, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
+                            )
+                        }
                     }
-                    NavigationBarItem(
-                        selected = t == tab,
-                        enabled = enabled,
-                        onClick = { tabKey = t.key },
-                        icon = {
-                            BadgedBox(badge = { if ((count ?: 0) > 0) Badge { Text("$count") } }) { Icon(t.icon, t.label(todo)) }
-                        },
-                        alwaysShowLabel = false,
-                    )
                 }
             }
         },
@@ -385,7 +436,6 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     val layout by Repo.listsLayout.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
     var grouping by rememberSaveable { mutableStateOf(false) }
-    var pasteError by remember { mutableStateOf(false) }
     val drag = rememberDragState()
     val gdrag = rememberDragState()
     val gap = with(LocalDensity.current) { 8.dp.toPx() }
@@ -393,9 +443,29 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     val all by rememberUpdatedState(lists)
 
     Column(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { AddButton("Nouvelle liste") { creating = true } }
-        for (kind in listOf("shop", "todo")) {
+    // Les deux premières lignes restent toujours visibles ; seules les listes défilent.
+    Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AddButton("Nouvelle liste") { creating = true }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(
+                onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(44.dp),
+                border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
+            ) { Text("+ Groupe", color = CartBlue, fontWeight = FontWeight.Bold) }
+            Row(Modifier.weight(1.3f).height(44.dp).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
+                listOf(false to "Shopping", true to "To do").forEach { (t, l) ->
+                    val on = layout.todoFirst == t
+                    Box(
+                        Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(9.dp)).background(if (on) CartBlue else Color.Transparent)
+                            .clickable { Repo.setTodoFirst(t) },
+                        contentAlignment = Alignment.Center,
+                    ) { Text(l, color = if (on) Color.White else CartBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                }
+            }
+        }
+    }
+    HorizontalDivider(color = Color(0xFFE1E5EE))
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (kind in if (layout.todoFirst) listOf("todo", "shop") else listOf("shop", "todo")) {
             val ofKind = arranged.filter { (if (it.isTodo) "todo" else "shop") == kind }
             if (ofKind.isEmpty()) continue
             item(key = "sec:$kind") {
@@ -447,23 +517,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             }
         }
         if (lists.isEmpty()) item { Text("Aucune liste.", modifier = Modifier.padding(8.dp)) }
-        item {
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("+ Groupe") }
-                OutlinedButton(onClick = {
-                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
-                    if (txt != null && txt.contains("rejoindre#")) { pasteError = false; Incoming.text.value = txt } else pasteError = true
-                }, modifier = Modifier.weight(1f)) { Text("Coller une invitation", maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
-            if (pasteError) Text("Aucune invitation copiée.", fontSize = 12.sp, color = LaterOrange)
-        }
     }
-    Text(
-        "Version ${fr.pascal.listecourses.BuildConfig.VERSION_NAME}", fontSize = 11.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-    )
     }
     if (creating) NewListDialog(lists, onDone = { creating = false }, onOpen = onOpen)
     if (grouping) GroupDialog(arranged) { grouping = false }
