@@ -24,3 +24,47 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :shared:linkDebugFrameworkIosArm64 :shared:iosSimulatorArm64Test --stacktrace
+
+  # Construit l'appli iPhone complète, la lance sur un iPhone simulé et en prend des captures d'écran.
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Générer le projet Xcode
+        run: |
+          chmod +x gradlew
+          brew install xcodegen
+          cd iosApp && xcodegen
+      - name: Construire l'appli pour le simulateur
+        run: |
+          cd iosApp
+          xcodebuild -project iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -50
+          test -d build/Build/Products/Debug-iphonesimulator/SyncList.app
+      - name: Lancer sur un iPhone simulé et capturer l'écran
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')))")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" iosApp/build/Build/Products/Debug-iphonesimulator/SyncList.app
+          xcrun simctl launch "$UDID" fr.pascal.synclist -demo
+          sleep 25
+          mkdir -p captures
+          xcrun simctl io "$UDID" screenshot captures/iphone-listes.png
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "SyncList"' --style compact > captures/journal.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-captures
+          path: captures/
+      - name: Appli iPhone (simulateur)
+        uses: actions/upload-artifact@v4
+        with:
+          name: synclist-iphone-simulateur
+          path: iosApp/build/Build/Products/Debug-iphonesimulator/SyncList.app

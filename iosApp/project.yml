@@ -1,0 +1,31 @@
+# Projet Xcode de l'appli iPhone, généré par XcodeGen (« xcodegen » dans ce dossier).
+name: iosApp
+options:
+  bundleIdPrefix: fr.pascal
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  iosApp:
+    type: application
+    platform: iOS
+    sources: [iosApp]
+    info:
+      path: iosApp/Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: SyncList
+        PRODUCT_BUNDLE_IDENTIFIER: fr.pascal.synclist
+        MARKETING_VERSION: "2.2.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: iosApp/Info.plist
+        FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "Shared"]
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        TARGETED_DEVICE_FAMILY: "1"
+    preBuildScripts:
+      - name: Compiler le code commun (Kotlin)
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode
+        basedOnDependencyAnalysis: false
