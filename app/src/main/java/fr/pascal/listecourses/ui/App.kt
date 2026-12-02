@@ -1286,8 +1286,8 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
         ) {
             Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Reporter tout à gauche, coche tout à droite : jamais côte à côte.
+                handle()
                 LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
-                Box(Modifier.padding(start = 2.dp)) { handle() }
                 PhotoBadge(list, x)
                 Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1411,10 +1411,11 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
             ).filter { it.second.isNotEmpty() }
         }
         "prio" -> listOf(3 to "Haute", 2 to "Normale", 1 to "Basse").map { (p, l) -> l to mine.filter { it.prio.coerceIn(1, 3) == p } }.filter { it.second.isNotEmpty() }
-        else -> if (status == Status.CART) mine.sortedByDescending { it.statusAt }.groupBy { "Fait le " + localDay(it.statusAt) }.toList()
+        else -> if (status == Status.CART) mine.groupBy { "Fait le " + localDay(it.statusAt) }.toList()
+                .sortedByDescending { (_, xs) -> xs.maxOf { it.statusAt } }
             else listOf((if (status == Status.LATER) "Reporté" else "Pas encore fait") to mine).filter { it.second.isNotEmpty() }
     }
-    val canMove = sort == "person" || sort == "prio"
+    val canMove = sort != "date" // en tri par date, l'ordre est celui des dates
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
@@ -1450,9 +1451,10 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                     border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
                 ) {
                     Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (status == Status.TODO) LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
+                        // poignée tout à gauche, puis « reporter »
                         if (canMove) DragHandle(drag, x.id, x.name, gap) { d -> val l = cur; Repo.move(l.id, l.items, xs, x.id, d) }
                         else Spacer(Modifier.width(8.dp))
+                        if (status == Status.TODO) LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
                         PhotoBadge(list, x)
                         Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
