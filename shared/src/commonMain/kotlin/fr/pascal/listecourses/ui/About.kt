@@ -41,6 +41,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.3.3" to listOf(
+            "Fenêtre Modifier : la personne choisie est remplie de sa couleur avec une coche, les autres en gris pâle.",
+            "Les 3 boutons de tri prennent toute la ligne, en parts égales.",
+            "Poignées à 3 traits.",
+            "Espacements, icônes et tailles de texte harmonisés sur tous les écrans.",
+        ),
         "2.3.2" to listOf(
             "Courses et À faire : chaque ligne se lit poignée, texte, messagerie, reporter, valider.",
             "Le « ? » est remplacé partout par l’icône de messagerie, celle d’en haut à droite.",
@@ -110,12 +116,12 @@ fun AboutScreen(version: String, onClose: () -> Unit) {
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
-                Text("Nouveautés de la version $v", color = Color(0xFF9FB6FF), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Text("Nouveautés de la version $v", color = Color(0xFF9FB6FF), fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 Spacer(Modifier.height(8.dp))
                 lines.forEach { l ->
                     Row(Modifier.padding(bottom = 8.dp)) {
-                        Text("•  ", color = Color(0xFFE6ECFF), fontSize = 15.sp)
-                        Text(l, color = Color(0xFFE6ECFF), fontSize = 15.sp, lineHeight = 21.sp)
+                        Text("•  ", color = Color(0xFFE6ECFF), fontSize = 16.sp)
+                        Text(l, color = Color(0xFFE6ECFF), fontSize = 16.sp, lineHeight = 22.sp)
                     }
                 }
             }

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.widthIn
@@ -287,10 +288,10 @@ fun App() {
                 title = {
                     val home = tab == Tab.LISTS || list == null
                     Column {
-                        Text(if (home) "ListUp" else Repo.displayName(list!!), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (home) "ListUp" else Repo.displayName(list!!), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             if (home) platform.version else tab.label(todo),
-                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                         )
                     }
                 },
@@ -318,7 +319,7 @@ fun App() {
                             withMsg.forEach { l ->
                                 val n = unread[l.id] ?: 0
                                 DropdownMenuItem(
-                                    text = { Text(Repo.displayName(l) + if (n > 0) "  ·  $n non lu" + (if (n > 1) "s" else "") else "", fontWeight = if (n > 0) FontWeight.Bold else FontWeight.Normal) },
+                                    text = { Text(Repo.displayName(l) + if (n > 0) "  ·  $n non lu" + (if (n > 1) "s" else "") else "", fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal) },
                                     leadingIcon = { Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue) },
                                     onClick = { pick = false; currentId = l.id; chatItem = null; chatOpen = true },
                                 )
@@ -359,7 +360,7 @@ fun App() {
                                 )
                             }
                             if ((count ?: 0) > 0) Text(
-                                "$count", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                "$count", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                                 modifier = Modifier.align(Alignment.TopCenter).padding(start = 26.dp, top = 1.dp)
                                     .background(CartBlue, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
                             )
@@ -409,7 +410,7 @@ private fun NameScreen() {
                 painterResource(Res.drawable.logo_synclist), "Logo ListUp",
                 modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
             )
-            Text("ListUp", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("ListUp", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(n, { n = cap(it) }, label = { Text("Votre prénom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
             Button(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
         }
@@ -437,7 +438,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             OutlinedButton(
                 onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(44.dp),
                 border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
-            ) { Text("+ Groupe", color = CartBlue, fontWeight = FontWeight.Bold) }
+            ) { Text("+ Groupe", color = CartBlue, fontWeight = FontWeight.SemiBold) }
             Row(Modifier.weight(1.3f).height(44.dp).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
                 listOf(false to "Shopping", true to "To do").forEach { (t, l) ->
                     val on = layout.todoFirst == t
@@ -445,7 +446,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                         Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(9.dp)).background(if (on) CartBlue else Color.Transparent)
                             .clickable { Repo.setTodoFirst(t) },
                         contentAlignment = Alignment.Center,
-                    ) { Text(l, color = if (on) Color.White else CartBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                    ) { Text(l, color = if (on) Color.White else CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
                 }
             }
         }
@@ -459,7 +460,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (kind == "todo") Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (kind == "todo") "TO DO" else "SHOPPING", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue)
+                    Text(if (kind == "todo") "TO DO" else "SHOPPING", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue)
                 }
             }
             val loose = ofKind.filter { layout.groupOf[it.id] !in layout.groups }
@@ -475,7 +476,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 item(key = "grp:$gk") {
                     Column(
                         Modifier.fillMaxWidth().dragRow(gdrag, gk).background(Color(0xFFEEF2FC), RoundedCornerShape(14.dp)).padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         val shut = g in layout.closed
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -489,7 +490,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                             ) {
                                 Icon(Icons.Filled.Folder, null, tint = CartBlue, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("$g · ${inside.size}", fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+                                Text("$g · ${inside.size}", fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
                                 Icon(
                                     if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
                                     if (shut) "Déplier $g" else "Replier $g", tint = CartBlue,
@@ -527,14 +528,14 @@ private fun ListRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DragHandle(drag, l.id, nm, gap, move = move)
-            Box(Modifier.size(36.dp).background(Color(0xFFDCE3F8), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(20.dp))
+            Box(Modifier.size(RowBtn).background(Color(0xFFDCE3F8), RowBtnShape), contentAlignment = Alignment.Center) {
+                Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(RowIcon))
             }
             Column(Modifier.weight(1f).clickable { onOpen(l.id) }.padding(horizontal = 10.dp, vertical = 12.dp)) {
                 Text(nm, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${l.todo.size} " + (if (l.isTodo) "à faire" else "à prendre") + " · " + l.members.filter { it.active }.joinToString(", ") { it.name },
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             Box {
@@ -611,20 +612,20 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
         onDismissRequest = onDone,
         title = { Text("Nouvelle liste") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
                 TypeChoice("shop", kind == "shop") { kind = "shop"; from = null }
                 TypeChoice("todo", kind == "todo") { kind = "todo"; from = null }
                 val same = lists.filter { (if (it.isTodo) "todo" else "shop") == kind }
                 if (kind != null && same.isNotEmpty()) {
-                    Text("Repartir d’une liste (facultatif)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Repartir d’une liste (facultatif)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         same.forEach { l ->
                             FilterChip(selected = from == l.id, onClick = { from = if (from == l.id) null else l.id }, label = { Text("${Repo.displayName(l)} (${l.items.size})") })
                         }
                     }
                     same.firstOrNull { it.id == from }?.let { src ->
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = !onlyLater, onClick = { onlyLater = false }, label = { Text("Tous (${src.items.size})") })
                             FilterChip(selected = onlyLater, onClick = { onlyLater = true }, label = { Text("Seulement reportés (${src.later.size})") })
                         }
@@ -659,10 +660,10 @@ private fun TypeChoice(kind: String, selected: Boolean, onClick: () -> kotlin.Un
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(if (todo) "To do list" else "Shopping list", fontWeight = FontWeight.Bold)
+                Text(if (todo) "To do list" else "Shopping list", fontWeight = FontWeight.SemiBold)
                 Text(
                     if (todo) "Tâches, personne, priorité, date d’objectif." else "Produits, quantités, catégories, code-barres.",
-                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -680,8 +681,8 @@ private fun GroupDialog(lists: List<ListState>, onDone: () -> kotlin.Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom du groupe") }, keyboardOptions = CapKb, placeholder = { Text("Vacances") }, singleLine = true)
-                Text("Listes à y ranger", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Listes à y ranger", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     lists.forEach { l ->
                         FilterChip(selected = l.id in pick, onClick = { pick = if (l.id in pick) pick - l.id else pick + l.id }, label = { Text(Repo.displayName(l)) })
                     }
@@ -696,12 +697,15 @@ private fun GroupDialog(lists: List<ListState>, onDone: () -> kotlin.Unit) {
 }
 
 private val NewBg = Color(0xFFFFF3C4)
+/** Choix non sélectionné (personne, tri) : gris pâle, sans cadre. */
+private val OffBg = Color(0xFFECEEF3)
+private val OffInk = Color(0xFF8A92A8)
 
 @Composable
 private fun NewTag(by: String, modifier: Modifier = Modifier) {
     Text(
         "Nouveau" + if (by.isNotBlank() && by != Repo.name.value) " · $by" else "",
-        fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A6A00),
+        fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF8A6A00),
         // une seule ligne, largeur bornée : sinon, à court de place, l'étiquette s'écrit lettre par lettre en hauteur
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         modifier = modifier.widthIn(max = 160.dp).background(Color(0xFFFFE58A), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
@@ -727,11 +731,11 @@ private fun CategoryDialog(
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!onlyNew) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!onlyNew) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     cats.forEach { c -> FilterChip(selected = c == current, onClick = { onPick(c) }, label = { Text(c) }) }
                 }
                 Text("Nouvelle catégorie", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     fr.pascal.listecourses.data.Categories.SUGGESTIONS.filter { s -> cats.none { it.equals(s, true) } }.forEach { s ->
                         AssistChip(onClick = { onPick(s) }, label = { Text(s) })
                     }
@@ -789,7 +793,7 @@ private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step:
             }
         },
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.DragHandle, "Déplacer $name", tint = Color(0xFF8A9286)) }
+    ) { Icon(Icons.Filled.Menu, "Déplacer $name", tint = Color(0xFF8A9286)) }
 }
 
 /** Gros bouton bleu « Ajouter » / « Nouvelle liste ». */
@@ -816,7 +820,7 @@ private fun cap(s: String) = s.replaceFirstChar { if (it.isLowerCase()) it.upper
 private val CapKb = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 
 @Composable
-private fun FieldLabel(t: String) = Text(t, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun FieldLabel(t: String) = Text(t, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** Fenêtre « Ajouter » (ou « Modifier ») : produit d'une Shopping list ou item d'une To do list, avec photos. */
 @Composable
@@ -897,26 +901,33 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     p.name + (if (p.brand.isNotBlank()) " · ${p.brand.lineSequence().first()}" else ""),
-                                    fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f),
+                                    fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
-                                Text(formatQty(p.qty, p.unit), fontSize = 12.sp, color = Color.Gray)
+                                Text(formatQty(p.qty, p.unit), fontSize = 13.sp, color = Color.Gray)
                             }
                         }
                     }
                 }
                 if (todoMode) {
                     FieldLabel("Pour")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // la personne choisie est remplie de sa couleur avec une coche ; les autres gris pâle, sans cadre
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         active.forEach { m ->
-                            FilterChip(
-                                selected = who == m.dev, onClick = { who = m.dev }, label = { Text(m.name) },
-                                leadingIcon = { Avatar(m.name, memberColor(list, m.dev), 20.dp) },
-                            )
+                            val on = who == m.dev
+                            val c = memberColor(list, m.dev)
+                            Surface(onClick = { who = m.dev }, shape = RoundedCornerShape(50), color = if (on) c else OffBg) {
+                                Row(Modifier.height(36.dp).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    else Box(Modifier.graphicsLayer { alpha = 0.45f }) { Avatar(m.name, c, 20.dp) }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(m.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else OffInk, maxLines = 1)
+                                }
+                            }
                         }
                     }
                     FieldLabel("Priorité")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(3, 2, 1).forEach { p ->
                             val c = prioColor(p); val on = prio == p
                             Surface(
@@ -925,7 +936,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                                 modifier = Modifier.weight(1f).height(38.dp),
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(prioName(p), color = if (on) Color.White else c, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                                    Text(prioName(p), color = if (on) Color.White else c, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
                                 }
                             }
                         }
@@ -947,27 +958,27 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                     }
                 }
                 FieldLabel("Photos et documents")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item?.let { list.photosOf(it.id) }.orEmpty().forEach { t -> PhotoThumb(t, Modifier.size(56.dp)) }
-                    pending.forEach { u -> platform.PickedThumb(u, Modifier.size(56.dp)) }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item?.let { list.photosOf(it.id) }.orEmpty().forEach { t -> PhotoThumb(t, Modifier.size(RowBtn)) }
+                    pending.forEach { u -> platform.PickedThumb(u, Modifier.size(RowBtn)) }
                     Surface(
                         onClick = { attach.takePhoto() },
-                        shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
+                        shape = RowBtnShape, border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(RowBtn),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PhotoCamera, "Prendre une photo", tint = CartBlue) } }
                     Surface(
                         onClick = { attach.pickImages() },
-                        shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
+                        shape = RowBtnShape, border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(RowBtn),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PhotoLibrary, "Choisir dans la galerie", tint = CartBlue) } }
                     Surface(
                         onClick = { attach.pickDocs() },
-                        shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
+                        shape = RowBtnShape, border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(RowBtn),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AttachFile, "Joindre un document", tint = CartBlue) } }
                 }
                 if (item == null && !todoMode) {
                     OutlinedButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scanner un code-barres")
                     }
-                    (msg ?: if (source.isNotEmpty()) "Code $code · $source" else null)?.let { Text(it, fontSize = 12.sp) }
+                    (msg ?: if (source.isNotEmpty()) "Code $code · $source" else null)?.let { Text(it, fontSize = 13.sp) }
                 }
                 if (item != null) TextButton(onClick = { Repo.deleteItem(listId, item.id); onDone() }) {
                     Text("Supprimer", color = Color(0xFFB42318))
@@ -1011,13 +1022,13 @@ private fun ShareScreen(list: ListState) {
     val platform = LocalPlatform.current
     val peers by SyncHub.connected.collectAsState()
     var confirm by remember { mutableStateOf<String?>(null) }
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val active = list.members.filter { it.active }
         items(active, key = { it.dev }) { m ->
             val self = m.dev == Repo.deviceId
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).background(CartBlue, CircleShape), contentAlignment = Alignment.Center) {
-                    Text(m.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(m.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.width(10.dp))
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
@@ -1045,7 +1056,7 @@ private fun ShareScreen(list: ListState) {
         if (others.isNotEmpty()) item {
             var ask by remember { mutableStateOf(false) }
             OutlinedButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.5.dp, CartBlue)) {
-                Text("Diffuser mon organisation de liste", color = CartBlue, fontWeight = FontWeight.Bold)
+                Text("Diffuser mon organisation de liste", color = CartBlue, fontWeight = FontWeight.SemiBold)
             }
             if (ask) AlertDialog(
                 onDismissRequest = { ask = false },
@@ -1072,7 +1083,7 @@ private fun ConnJournal(list: ListState) {
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 10.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("JOURNAL DES CONNEXIONS", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Gray, modifier = Modifier.weight(1f))
+            Text("JOURNAL DES CONNEXIONS", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.Gray, modifier = Modifier.weight(1f))
             Icon(
                 if (open) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowRight,
                 if (open) "Replier le journal" else "Déplier le journal", tint = Color.Gray,
@@ -1083,7 +1094,7 @@ private fun ConnJournal(list: ListState) {
             rows.forEach { e ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(names[e.dev] ?: e.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Text(names[e.dev] ?: e.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         Text(
                             if (e.open) "connecté depuis le ${fmt(e.start)}"
                             else "du ${fmt(e.start)} au ${fmt(e.end)}",
@@ -1091,7 +1102,7 @@ private fun ConnJournal(list: ListState) {
                         )
                     }
                     val near = e.via == "à proximité"
-                    Text(if (near) "Proximité" else "Internet", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    Text(if (near) "Proximité" else "Internet", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         color = if (near) Color(0xFFE8730C) else Color(0xFF1F9A4A))
                 }
                 HorizontalDivider()
@@ -1114,7 +1125,7 @@ private fun CountBar(n: Int, m: Int, keys: List<String>, shown: List<String>) {
                 withStyle(num) { append("$m") }
                 append(if (m > 1) " catégories" else " catégorie")
             },
-            fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
         )
         if (shown.isNotEmpty()) Surface(
             onClick = { Repo.setClosed(keys, !allShut) },
@@ -1159,7 +1170,7 @@ private fun CatList(
     val catDrag = rememberDragState()
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
     LaunchedEffect(ret) { if (ret != null) { kotlinx.coroutines.delay(8_500); if (Repo.returned.value == ret) Repo.returned.value = null } }
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { CountBar(rows.size, shown.size, shown.map { "$tab|$it" }, shown) }
         header()
         shown.forEach { cat ->
@@ -1167,7 +1178,7 @@ private fun CatList(
             item(key = "cat:$cat") {
                 Column(
                     Modifier.fillMaxWidth().dragRow(catDrag, cat).background(MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val shut = "$tab|$cat" in closed
                     val newInside = shut && xs.any { it.id in hl || it.id == back }
@@ -1182,7 +1193,7 @@ private fun CatList(
                                 .clickable { Repo.toggleCategory("$tab|$cat") }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(cat.uppercase() + " · " + xs.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+                            Text(cat.uppercase() + " · " + xs.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
                             Icon(
                                 if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
                                 if (shut) "Déplier $cat" else "Replier $cat", tint = CartBlue,
@@ -1258,7 +1269,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
             if (list.todo.isEmpty() && list.cart.isNotEmpty()) item {
                 Card {
                     Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.Bold)
+                        Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.SemiBold)
                         TextButton(onClick = goCart) { Text("Voir les produits pris") }
                     }
                 }
@@ -1272,7 +1283,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
             colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
         ) {
-            Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Reporter tout à gauche, coche tout à droite : jamais côte à côte.
                 handle()
                 PhotoBadge(list, x)
@@ -1280,14 +1291,14 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                     // titre sur toute la largeur ; l'étiquette « Nouveau » va sur la ligne du dessous
                     Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     if (isNew && x.id != Repo.returned.value?.first) NewTag(x.addedBy, Modifier.padding(vertical = 2.dp))
-                    Text(detail(x), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(detail(x), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 // poignée, texte, puis messagerie, reporter, (espace) valider : boutons de même taille, régulièrement espacés
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     WarnButton(x, conflicts, list)
                     AskButton(x, list) { ask(x) }
                     LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(8.dp)) // espace double avant « valider »
                     CheckButton("Cocher ${x.name} (pris)") { Repo.setStatus(list.id, x.id, Status.CART) }
                 }
             }
@@ -1312,16 +1323,16 @@ private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: 
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, Color(0xFFE3E6DF)),
         ) {
-            Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 handle()
                 PhotoBadge(list, x)
                 Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp)) {
                     Text(x.name, fontWeight = FontWeight.SemiBold)
-                    Text(detail(x), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(detail(x), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
-                    Text((if (kind == Status.CART) "Pris par " else "Reporté par ") + by + " · " + hour(x.statusAt), fontSize = 12.sp, color = color)
+                    Text((if (kind == Status.CART) "Pris par " else "Reporté par ") + by + " · " + hour(x.statusAt), fontSize = 13.sp, color = color)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     WarnButton(x, conflicts, list)
                     AskButton(x, list) { ask(x) }
                     BackButton((if (kind == Status.CART) "Décocher " else "Remettre à prendre ") + x.name, color) { Repo.setStatus(list.id, x.id, Status.TODO) }
@@ -1346,7 +1357,7 @@ private fun memberName(list: ListState, dev: String) = list.members.firstOrNull 
 @Composable
 private fun Avatar(name: String, color: Color, size: Dp = 28.dp) {
     Box(Modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.48f).sp, style = Centered)
+        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.48f).sp, style = Centered)
     }
 }
 
@@ -1362,7 +1373,7 @@ private val Centered = androidx.compose.ui.text.TextStyle(
 @Composable
 private fun NamePill(name: String, color: Color) {
     Box(Modifier.height(22.dp).background(color, RoundedCornerShape(11.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
-        Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Centered)
+        Text(name, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Centered)
     }
 }
 
@@ -1405,7 +1416,7 @@ private fun prioName(p: Int) = when (p) { 3 -> "Haute"; 1 -> "Basse"; else -> "N
 @Composable
 private fun PrioTag(p: Int) {
     Box(Modifier.height(22.dp).background(prioColor(p), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-        Text(prioName(p), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, style = Centered)
+        Text(prioName(p), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, style = Centered)
     }
 }
 
@@ -1443,7 +1454,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
         else -> sorted.reversed()
     }
     val canMove = sort != "date" // en tri par date, l'ordre est celui des dates
-    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
             val n = rows.size
@@ -1452,18 +1463,27 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                     withStyle(num) { append("$n") }
                     append(when (status) { Status.TODO -> " à faire"; Status.LATER -> if (n > 1) " reportés" else " reporté"; else -> if (n > 1) " faits" else " fait" })
                 },
-                fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             )
         }
         if (status == Status.TODO) item { AddButton("Ajouter") { adding = true } }
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // 3 tris sur toute la ligne, parts égales : le choisi rempli en bleu, les autres gris pâle sans cadre
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("person" to "Responsable", "date" to "Date", "prio" to "Priorité").forEach { (k, l) ->
-                    FilterChip(
-                        selected = sort == k,
-                        onClick = { if (sort == k) asc = !asc else { sort = k; asc = true } },
-                        label = { Text(if (sort == k) l + if (asc) " ↓" else " ↑" else l) },
-                    )
+                    val on = sort == k
+                    Surface(
+                        onClick = { if (on) asc = !asc else { sort = k; asc = true } },
+                        shape = RoundedCornerShape(12.dp), color = if (on) CartBlue else OffBg,
+                        modifier = Modifier.weight(1f).height(RowBtn),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                if (on) l + if (asc) " ↓" else " ↑" else l, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                color = if (on) Color.White else OffInk, maxLines = 1, softWrap = false,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1472,7 +1492,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
         }
         groups.forEach { (title, xs) ->
             item(key = "h:$title") {
-                Text(title.uppercase() + " · " + xs.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                Text(title.uppercase() + " · " + xs.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
             }
             items(xs, key = { it.id }) { x ->
                 val isNew = x.id in hl
@@ -1481,7 +1501,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                     colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
                 ) {
-                    Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         // poignée tout à gauche, puis « reporter »
                         if (canMove) DragHandle(drag, x.id, x.name, gap) { d -> val l = cur; Repo.move(l.id, l.items, xs, x.id, d) }
                         else Spacer(Modifier.width(8.dp))
@@ -1489,8 +1509,8 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                         Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             // titre sur toute la largeur ; l'étiquette « Nouveau » va sur la ligne du dessous
                             Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            if (x.brand.isNotBlank()) Text(x.brand, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (x.brand.isNotBlank()) Text(x.brand, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 if (isNew) NewTag(x.addedBy, Modifier.align(Alignment.CenterVertically))
                                 val dev = assigneeOf(list, x)
                                 NamePill(memberName(list, dev), memberColor(list, dev))
@@ -1498,24 +1518,24 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                                 if (x.due > 0) {
                                     val late = status != Status.CART && x.due < today
                                     Text(
-                                        if (late) "en retard · ${dayFmt(x.due)}" else "avant le ${dayFmt(x.due)}", fontSize = 12.sp,
+                                        if (late) "en retard · ${dayFmt(x.due)}" else "avant le ${dayFmt(x.due)}", fontSize = 13.sp,
                                         color = if (late) Color(0xFFB42318) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (late) FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (late) FontWeight.SemiBold else FontWeight.Normal,
                                     )
                                 }
                                 if (status != Status.TODO) {
                                     val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
-                                    Text((if (status == Status.CART) "fait par " else "reporté par ") + by + " le " + localDay(x.statusAt), fontSize = 12.sp,
+                                    Text((if (status == Status.CART) "fait par " else "reporté par ") + by + " le " + localDay(x.statusAt), fontSize = 13.sp,
                                         color = if (status == Status.CART) CartBlue else LaterOrange)
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             WarnButton(x, conflicts, list)
                             AskButton(x, list) { ask(x) }
                             if (status == Status.TODO) {
                                 LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(8.dp)) // espace double avant « valider »
                                 CheckButton("Marquer ${x.name} comme fait") { Repo.setStatus(list.id, x.id, Status.CART) }
                             } else BackButton("Remettre ${x.name} à faire", if (status == Status.CART) CartBlue else LaterOrange) { Repo.setStatus(list.id, x.id, Status.TODO) }
                         }
@@ -1546,7 +1566,7 @@ private fun PhotosScreen(list: ListState) {
         }
     }
 
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             AddButton("Prendre une photo") { attach.takePhoto() }
         }
@@ -1560,7 +1580,7 @@ private fun PhotosScreen(list: ListState) {
                 }
             }
         }
-        error?.let { e -> item { Text(e, color = LaterOrange, fontSize = 12.sp) } }
+        error?.let { e -> item { Text(e, color = LaterOrange, fontSize = 13.sp) } }
         if (list.tickets.isEmpty()) item { Text("Aucune photo.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(list.tickets.reversed().chunked(3), key = { it.first().id }) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1597,9 +1617,9 @@ private fun PhotoThumb(t: Ticket, modifier: Modifier) {
         if (thumb != null) Image(thumb, "Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         else if (!t.mime.startsWith("image")) Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Filled.Description, null, tint = CartBlue)
-            Text(docExt(t.fileName, t.mime), color = CartBlue, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
+            Text(docExt(t.fileName, t.mime), color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1)
         }
-        else Text("…", color = CartBlue, fontWeight = FontWeight.Bold)
+        else Text("…", color = CartBlue, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1640,7 +1660,7 @@ private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState) {
         DropdownMenu(expanded = show, onDismissRequest = { show = false }) {
             Column(Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(msg, fontSize = 13.sp)
-                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { Repo.keepAlert(listOf(x.id) + dups.map { it.id }); show = false }) { Text("Garder") }
                     Button(
                         onClick = {
@@ -1676,14 +1696,14 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
             navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Fermer") } },
             title = {
                 Column {
-                    Text("Messages", fontWeight = FontWeight.Bold)
-                    Text(if (item != null) "Nouvelle question sur « ${item.name} »" else "${Repo.displayName(list)} · questions générales", fontSize = 12.sp)
+                    Text("Messages", fontWeight = FontWeight.SemiBold)
+                    Text(if (item != null) "Nouvelle question sur « ${item.name} »" else "${Repo.displayName(list)} · questions générales", fontSize = 13.sp)
                 }
             },
         )
     }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (list.questions.isEmpty()) item { Text("Aucune question.") }
                 items(list.questions.reversed(), key = { it.id }) { q ->
                     val about = list.item(q.itemId)
@@ -1692,15 +1712,15 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
                         border = if (fresh || (q.itemId != null && q.itemId == itemId)) BorderStroke(1.5.dp, CartBlue) else null,
                         colors = if (fresh) CardDefaults.cardColors(containerColor = Color(0xFFE4E9FA)) else CardDefaults.cardColors(),
                     ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 if (about != null) aboutLine(list, about) else "Question générale",
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (about != null) CartBlue else Color.Gray,
+                                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (about != null) CartBlue else Color.Gray,
                             )
-                            Text("${if (q.who == Repo.name.value) "Vous" else q.who} · ${hour(q.at)}", fontSize = 12.sp)
+                            Text("${if (q.who == Repo.name.value) "Vous" else q.who} · ${hour(q.at)}", fontSize = 13.sp)
                             Text(q.text, fontWeight = FontWeight.SemiBold)
                             q.answers.forEach { a ->
-                                Text("↳ ${if (a.who == Repo.name.value) "Vous" else a.who} : ${a.text}", fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
+                                Text("↳ ${if (a.who == Repo.name.value) "Vous" else a.who} : ${a.text}", fontSize = 16.sp, modifier = Modifier.padding(start = 10.dp))
                             }
                             if (replyTo == q.id) Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(reply, { reply = cap(it) }, keyboardOptions = CapKb, placeholder = { Text("Votre réponse") }, modifier = Modifier.weight(1f))
@@ -1755,6 +1775,6 @@ private fun ConnBubble(vias: List<String>) {
         else -> Triple("Hors ligne", Color(0xFFEEF0EC), Color(0xFF6B7368))
     }
     Box(Modifier.width(88.dp).height(26.dp).background(bg, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-        Text(txt, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(txt, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }

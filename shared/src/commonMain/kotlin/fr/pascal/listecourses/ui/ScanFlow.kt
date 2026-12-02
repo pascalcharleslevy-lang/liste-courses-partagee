@@ -117,7 +117,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                                 Text("Code reconnu", color = Color.White)
                                 Spacer(Modifier.height(6.dp))
                                 Text(
-                                    code, color = Color(0xFF0B2914), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp,
+                                    code, color = Color(0xFF0B2914), fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
                                     modifier = Modifier.background(FoundGreen, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 4.dp),
                                 )
                             }
@@ -139,7 +139,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text("Aucune base ne connaît ce produit.", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Aucune base ne connaît ce produit.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text("Saisissez-le : il sera retenu pour les prochains scans.", fontSize = 13.sp, color = Color(0xFF586055))
                         Button(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Saisir à la main") }
                         TextButton(onClick = { status.clear(); code = ""; phase = Phase.CAMERA }) { Text("Scanner un autre code") }
@@ -156,11 +156,11 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    if (!done) "…" else if (p != null) "✓" else "–", modifier = Modifier.width(24.dp), fontWeight = FontWeight.ExtraBold,
+                                    if (!done) "…" else if (p != null) "✓" else "–", modifier = Modifier.width(24.dp), fontWeight = FontWeight.SemiBold,
                                     color = if (!done) ScanBlue else if (p != null) Color(0xFF1F7A3A) else Color(0xFF9AA19A),
                                 )
                                 Text(b, modifier = Modifier.weight(1f))
-                                Text(if (!done) "en cours" else if (p != null) "trouvé" else "rien", fontSize = 12.sp, color = Color(0xFF586055))
+                                Text(if (!done) "en cours" else if (p != null) "trouvé" else "rien", fontSize = 13.sp, color = Color(0xFF586055))
                             }
                         }
                         TextButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth()) { Text("Retour à la saisie manuelle") }
@@ -175,7 +175,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                                     Text(p.name, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         listOf(p.brand, formatQty(p.qty, p.unit), p.source).filter { it.isNotBlank() }.joinToString(" · "),
-                                        fontSize = 12.sp, color = Color(0xFF586055),
+                                        fontSize = 13.sp, color = Color(0xFF586055),
                                     )
                                 }
                             }
@@ -196,6 +196,6 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
 @Composable
 private fun Header(title: String) {
     Box(Modifier.fillMaxWidth().background(ScanBlue).padding(horizontal = 16.dp, vertical = 16.dp)) {
-        Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     }
 }
