@@ -1378,10 +1378,10 @@ private fun NamePill(name: String, color: Color) {
 
 /**
  * Regroupement intelligent des dates d'objectif : en retard, puis un groupe par jour pour les 7 jours à venir,
- * puis par semaine (5 semaines), par mois (un an), par année ; sans date à la fin. Renvoie (ordre, titre).
+ * puis par semaine (5 semaines), par mois (un an), par année. En retard et sans date restent en tête. Renvoie (ordre, titre).
  */
 private fun dueBucket(due: Long, today: Long, lateMatters: Boolean): Pair<Long, String> {
-    if (due <= 0) return Long.MAX_VALUE to "Sans date"
+    if (due <= 0) return (Long.MIN_VALUE + 2) to "Sans date"
     val day = 24L * 3600 * 1000
     val utc = java.util.TimeZone.getTimeZone("UTC")
     fun fmt(p: String, t: Long) = java.text.SimpleDateFormat(p, java.util.Locale.FRANCE).apply { timeZone = utc }.format(java.util.Date(t))
@@ -1455,7 +1455,15 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
             .map { (dev, xs) -> memberName(list, dev) to xs }
             .sortedBy { it.first.lowercase(java.util.Locale.FRANCE) }
     }
-    val groups = if (asc) sorted else sorted.reversed().map { (t, xs) -> t to if (sort == "date") xs.reversed() else xs }
+    val groups = when {
+        asc -> sorted
+        // sens inversé par date : « En retard » et « Sans date » restent en tête, puis années, mois, semaines, jours
+        sort == "date" -> {
+            val head = setOf("En retard", "Date passée", "Sans date")
+            sorted.filter { it.first in head } + sorted.filter { it.first !in head }.reversed().map { (t, xs) -> t to xs.reversed() }
+        }
+        else -> sorted.reversed()
+    }
     val canMove = sort != "date" // en tri par date, l'ordre est celui des dates
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
