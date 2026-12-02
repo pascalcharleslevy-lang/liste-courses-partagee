@@ -1403,7 +1403,8 @@ private fun PrioTag(p: Int) {
 @Composable
 private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
     val rows = list.items.filter { it.status == status }
-    var sort by rememberSaveable(status) { mutableStateOf(if (status == Status.CART) "did" else "person") }
+    var sort by rememberSaveable(status) { mutableStateOf("person") }
+    var asc by rememberSaveable(status) { mutableStateOf(true) } // 2e appui sur le même tri : sens inverse
     var editing by remember { mutableStateOf<Item?>(null) }
     var adding by remember { mutableStateOf(false) }
     val ord by Repo.order.collectAsState()
@@ -1414,10 +1415,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
     val today = todayUtc()
     val cur by rememberUpdatedState(list)
     val mine = Repo.mine(list.id, rows, ord)
-    val groups: List<Pair<String, List<Item>>> = when (sort) {
-        "person" -> mine.groupBy { assigneeOf(list, it) }.entries
-            .sortedBy { (dev, _) -> list.members.indexOfFirst { it.dev == dev }.let { if (it < 0) 999 else it } }
-            .map { (dev, xs) -> memberName(list, dev) to xs }
+    val sorted: List<Pair<String, List<Item>>> = when (sort) {
         "date" -> {
             val late = status != Status.CART
             val byDate = mine.filter { it.due > 0 }.sortedBy { it.due }
@@ -1428,10 +1426,11 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
             ).filter { it.second.isNotEmpty() }
         }
         "prio" -> listOf(3 to "Haute", 2 to "Normale", 1 to "Basse").map { (p, l) -> l to mine.filter { it.prio.coerceIn(1, 3) == p } }.filter { it.second.isNotEmpty() }
-        else -> if (status == Status.CART) mine.groupBy { "Fait le " + localDay(it.statusAt) }.toList()
-                .sortedByDescending { (_, xs) -> xs.maxOf { it.statusAt } }
-            else listOf((if (status == Status.LATER) "Reporté" else "Pas encore fait") to mine).filter { it.second.isNotEmpty() }
+        else -> mine.groupBy { assigneeOf(list, it) }.entries
+            .map { (dev, xs) -> memberName(list, dev) to xs }
+            .sortedBy { it.first.lowercase(java.util.Locale.FRANCE) }
     }
+    val groups = if (asc) sorted else sorted.reversed().map { (t, xs) -> t to if (sort == "date") xs.reversed() else xs }
     val canMove = sort != "date" // en tri par date, l'ordre est celui des dates
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
@@ -1448,8 +1447,12 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
         if (status == Status.TODO) item { AddButton("Ajouter") { adding = true } }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("person" to "Personne", "date" to "Date", "prio" to "Priorité", "did" to "Effectué").forEach { (k, l) ->
-                    FilterChip(selected = sort == k, onClick = { sort = k }, label = { Text(l) })
+                listOf("person" to "Responsable", "date" to "Date", "prio" to "Priorité").forEach { (k, l) ->
+                    FilterChip(
+                        selected = sort == k,
+                        onClick = { if (sort == k) asc = !asc else { sort = k; asc = true } },
+                        label = { Text(if (sort == k) l + if (asc) " ↓" else " ↑" else l) },
+                    )
                 }
             }
         }
