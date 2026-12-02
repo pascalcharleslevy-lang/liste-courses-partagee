@@ -1,12 +1,19 @@
 package fr.pascal.listecourses.data
 
-import android.content.Context
-import android.net.Uri
+import fr.pascal.listecourses.json.JSONArray
+import fr.pascal.listecourses.json.JSONObject
+import fr.pascal.listecourses.platform.PFile
+import fr.pascal.listecourses.platform.child
+import fr.pascal.listecourses.platform.locked
+import fr.pascal.listecourses.platform.nowMs
+import fr.pascal.listecourses.platform.randomUuid
+import fr.pascal.listecourses.platform.secureRandomBytes
+import fr.pascal.listecourses.platform.todayUtcMs
+import fr.pascal.listecourses.platform.uriDecode
+import fr.pascal.listecourses.platform.uriEncode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONObject
-import java.io.File
-import java.util.UUID
+import kotlin.jvm.Synchronized
 
 /**
  * Toutes les listes de ce téléphone, enregistrées dans des fichiers locaux.
@@ -16,12 +23,12 @@ object Repo {
     const val DOWNLOAD_PAGE = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/"
     const val INVITE_BASE = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/rejoindre"
 
-    private lateinit var dir: File
-    private lateinit var prefsFile: File
-    private lateinit var ticketDir: File
-    private lateinit var orderFile: File
-    private lateinit var layoutFile: File
-    private lateinit var seenFile: File
+    private lateinit var dir: PFile
+    private lateinit var prefsFile: PFile
+    private lateinit var ticketDir: PFile
+    private lateinit var orderFile: PFile
+    private lateinit var layoutFile: PFile
+    private lateinit var seenFile: PFile
     private var nostrPriv: String = ""
 
     /** Change à chaque fichier de ticket reçu, pour rafraîchir l'affichage. */
@@ -50,15 +57,22 @@ object Repo {
     /** Appelé à chaque op créée sur ce téléphone, pour l'envoyer aux autres. */
     var onLocalOp: (listId: String, op: JSONObject) -> kotlin.Unit = { _, _ -> }
 
-    fun init(ctx: Context) {
+    /** Version de l'appli installée (annoncée aux autres participants). */
+    var version: String = ""
+        private set
+
+    /** [baseDir] : dossier privé de l'appli (le même qu'avant sur Android : rien n'est déplacé). */
+    fun init(baseDir: String, appVersion: String) {
         if (::dir.isInitialized) return
-        dir = File(ctx.filesDir, "lists").apply { mkdirs() }
-        prefsFile = File(ctx.filesDir, "profile.json")
-        ticketDir = File(ctx.filesDir, "tickets").apply { mkdirs() }
-        layoutFile = File(ctx.filesDir, "categories.json")
-        shopFile = File(ctx.filesDir, "shop-order.json")
-        ConnLog.init(File(ctx.filesDir, "connlog.json"))
-        loadListsLayout(File(ctx.filesDir, "listes.json"))
+        version = appVersion
+        val base = PFile(baseDir)
+        dir = base.child("lists").apply { mkdirs() }
+        prefsFile = base.child("profile.json")
+        ticketDir = base.child("tickets").apply { mkdirs() }
+        layoutFile = base.child("categories.json")
+        shopFile = base.child("shop-order.json")
+        ConnLog.init(base.child("connlog.json"))
+        loadListsLayout(base.child("listes.json"))
         runCatching {
             val o = JSONObject(shopFile.readText())
             val c = o.optJSONArray("cats")?.let { a -> List(a.length()) { a.getString(it) } }
@@ -68,7 +82,7 @@ object Repo {
                 m.keys().asSequence().associateWith { k -> val a = m.getJSONArray(k); List(a.length()) { a.getString(it) } }
             })
         }
-        seenFile = File(ctx.filesDir, "seen.json")
+        seenFile = base.child("seen.json")
         runCatching {
             val o = JSONObject(layoutFile.readText())
             val a = o.getJSONArray("cats")
@@ -82,7 +96,7 @@ object Repo {
             val o = JSONObject(seenFile.readText())
             _seen.value = o.keys().asSequence().associateWith { k -> val a = o.getJSONArray(k); List(a.length()) { a.getString(it) }.toSet() }
         }
-        orderFile = File(ctx.filesDir, "order.json")
+        orderFile = base.child("order.json")
         runCatching {
             val o = JSONObject(orderFile.readText())
             _order.value = o.keys().asSequence().associateWith { k ->
@@ -90,7 +104,7 @@ object Repo {
             }
         }
         val prefs = if (prefsFile.exists()) JSONObject(prefsFile.readText()) else JSONObject()
-        deviceId = prefs.optString("dev").ifEmpty { UUID.randomUUID().toString().take(12) }
+        deviceId = prefs.optString("dev").ifEmpty { randomUuid().take(12) }
         _name.value = prefs.optString("name")
         nostrPriv = prefs.optString("nostr")
         examplesDone = prefs.optBoolean("examples")
@@ -101,14 +115,14 @@ object Repo {
         publish()
         // première version avec les drapeaux : les messages déjà présents sont considérés comme lus
         if (!seenFile.exists()) _lists.value.forEach { markSeen(it) }
-        alertsFile = File(ctx.filesDir, "alertes.json")
-        runCatching { val a = org.json.JSONArray(alertsFile.readText()); _okAlerts.value = List(a.length()) { a.getString(it) }.toSet() }
-        layoutsFile = File(ctx.filesDir, "organisations.json")
-        runCatching { val a = org.json.JSONArray(layoutsFile.readText()); handledLayouts.addAll(List(a.length()) { a.getString(it) }) }
+        alertsFile = base.child("alertes.json")
+        runCatching { val a = JSONArray(alertsFile.readText()); _okAlerts.value = List(a.length()) { a.getString(it) }.toSet() }
+        layoutsFile = base.child("organisations.json")
+        runCatching { val a = JSONArray(layoutsFile.readText()); handledLayouts.addAll(List(a.length()) { a.getString(it) }) }
         docs.keys.toList().forEach { checkLayouts(it) }
         addExamples()
         // après une mise à jour, on annonce sa nouvelle version aux autres participants
-        val ver = fr.pascal.listecourses.BuildConfig.VERSION_NAME
+        val ver = version
         _lists.value.forEach { st ->
             if (st.members.any { it.dev == deviceId && it.active && it.ver != ver }) op(st.id, "ver")
         }
@@ -120,7 +134,7 @@ object Repo {
 
     /** Clé privée Nostr de ce téléphone (sert seulement à signer les messages de rendez-vous). */
     fun nostrKey(): String {
-        if (nostrPriv.isEmpty()) { nostrPriv = fr.pascal.listecourses.sync.Nostr.newPrivateKey(); savePrefs() }
+        if (nostrPriv.isEmpty()) { nostrPriv = newNostrKey(); savePrefs() }
         return nostrPriv
     }
 
@@ -143,7 +157,7 @@ object Repo {
         _order.value = _order.value + (listId to full)
         runCatching {
             val o = JSONObject()
-            _order.value.forEach { (k, ids) -> o.put(k, org.json.JSONArray(ids)) }
+            _order.value.forEach { (k, ids) -> o.put(k, JSONArray(ids)) }
             orderFile.writeText(o.toString())
         }
         return true
@@ -222,7 +236,7 @@ object Repo {
     // ---------- Ordre de Courses / Reportés / Caddie : suit Ajout, sauf les déplacements faits dans ces onglets ----------
 
     data class ShopLayout(val cats: List<String>? = null, val order: Map<String, Map<String, List<String>>> = emptyMap())
-    private lateinit var shopFile: File
+    private lateinit var shopFile: PFile
     private val _shop = MutableStateFlow(ShopLayout())
     val shopLayout: StateFlow<ShopLayout> = _shop
 
@@ -290,10 +304,10 @@ object Repo {
 
     private fun saveShop() = runCatching {
         val o = JSONObject()
-        _shop.value.cats?.let { o.put("cats", org.json.JSONArray(it)) }
+        _shop.value.cats?.let { o.put("cats", JSONArray(it)) }
         val od = JSONObject()
         _shop.value.order.forEach { (l, m) ->
-            val mo = JSONObject(); m.forEach { (c, ids) -> mo.put(c, org.json.JSONArray(ids)) }; od.put(l, mo)
+            val mo = JSONObject(); m.forEach { (c, ids) -> mo.put(c, JSONArray(ids)) }; od.put(l, mo)
         }
         shopFile.writeText(o.put("order", od).toString())
     }
@@ -331,7 +345,7 @@ object Repo {
 
     // ---------- Alertes discrètes (doublons, conflits) ----------
 
-    private lateinit var alertsFile: File
+    private lateinit var alertsFile: PFile
     private val _okAlerts = MutableStateFlow<Set<String>>(emptySet())
     /** Produits dont l'alerte « en double » a été écartée (« Garder »), sur ce téléphone. */
     val okAlerts: StateFlow<Set<String>> = _okAlerts
@@ -339,7 +353,7 @@ object Repo {
     fun keepAlert(ids: Collection<String>) {
         ids.forEach { dismissConflict(it) }
         _okAlerts.value = _okAlerts.value + ids
-        runCatching { alertsFile.writeText(org.json.JSONArray(_okAlerts.value.toList()).toString()) }
+        runCatching { alertsFile.writeText(JSONArray(_okAlerts.value.toList()).toString()) }
     }
 
     /** Autres produits de la liste portant le même nom (doublons), hors ceux déjà acceptés. */
@@ -351,7 +365,7 @@ object Repo {
 
     // ---------- Diffuser son organisation (catégories, ordre) : chacun accepte ou refuse ----------
 
-    private lateinit var layoutsFile: File
+    private lateinit var layoutsFile: PFile
     private val handledLayouts = HashSet<String>()
     /** Organisation reçue d'un autre participant, en attente de réponse : (liste, op). */
     val pendingLayout = MutableStateFlow<Pair<String, JSONObject>?>(null)
@@ -362,9 +376,9 @@ object Repo {
         st.items.forEach { prod.put(Categories.normalize(it.name), categoryOf(it)) }
         val o = op(listId, "layout") {
             // l'ordre affiché (Courses, depuis la 2.0.0 où Ajout est fusionné dans Courses)
-            put("cats", org.json.JSONArray(shopCats()))
+            put("cats", JSONArray(shopCats()))
             put("prod", prod)
-            put("order", org.json.JSONArray(arrangeShop(listId, st.items).map { it.id }))
+            put("order", JSONArray(arrangeShop(listId, st.items).map { it.id }))
         } ?: return
         handledLayouts.add(o.getString("id")); saveHandled()
         notice.value = "Organisation envoyée"
@@ -384,7 +398,7 @@ object Repo {
         docs[listId]?.ops?.filter { it.optString("t") == "layout" }?.forEach { handledLayouts.add(it.optString("id")) }
         saveHandled()
         if (accept) {
-            val ca = o.optJSONArray("cats") ?: org.json.JSONArray()
+            val ca = o.optJSONArray("cats") ?: JSONArray()
             val got = List(ca.length()) { ca.getString(it) }
             val merged = got.toMutableList()
             for (c in _cats.value) if (c !in merged) {
@@ -395,11 +409,11 @@ object Repo {
             val pr = o.optJSONObject("prod") ?: JSONObject()
             _prodCat.value = _prodCat.value + pr.keys().asSequence().associateWith { pr.getString(it) }
             saveLayout()
-            val oa = o.optJSONArray("order") ?: org.json.JSONArray()
+            val oa = o.optJSONArray("order") ?: JSONArray()
             _order.value = _order.value + (listId to List(oa.length()) { oa.getString(it) })
             runCatching {
                 val oo = JSONObject()
-                _order.value.forEach { (k, ids) -> oo.put(k, org.json.JSONArray(ids)) }
+                _order.value.forEach { (k, ids) -> oo.put(k, JSONArray(ids)) }
                 orderFile.writeText(oo.toString())
             }
             _shop.value = _shop.value.copy(cats = null, order = _shop.value.order - listId)
@@ -409,13 +423,13 @@ object Repo {
         docs.keys.toList().forEach { checkLayouts(it) }
     }
 
-    private fun saveHandled() = runCatching { layoutsFile.writeText(org.json.JSONArray(handledLayouts.toList()).toString()) }
+    private fun saveHandled() = runCatching { layoutsFile.writeText(JSONArray(handledLayouts.toList()).toString()) }
 
     private fun saveLayout() = runCatching {
         val pc = JSONObject()
         _prodCat.value.forEach { (k, v) -> pc.put(k, v) }
-        layoutFile.writeText(JSONObject().put("cats", org.json.JSONArray(_cats.value)).put("prod", pc)
-            .put("closed", org.json.JSONArray(_closed.value.toList())).toString())
+        layoutFile.writeText(JSONObject().put("cats", JSONArray(_cats.value)).put("prod", pc)
+            .put("closed", JSONArray(_closed.value.toList())).toString())
     }
 
     // ---------- Nouveaux produits reçus (surlignés 5 minutes, ou jusqu'au prochain arrivage) ----------
@@ -425,7 +439,7 @@ object Repo {
 
     private fun noteArrivals(ids: Collection<String>) {
         if (ids.isEmpty()) return
-        val t = System.currentTimeMillis()
+        val t = nowMs()
         _arrivals.value = _arrivals.value + ids.associateWith { t }
     }
 
@@ -460,7 +474,7 @@ object Repo {
         _seen.value = _seen.value + (st.id to keys)
         runCatching {
             val o = JSONObject()
-            _seen.value.forEach { (k, v) -> o.put(k, org.json.JSONArray(v.toList())) }
+            _seen.value.forEach { (k, v) -> o.put(k, JSONArray(v.toList())) }
             seenFile.writeText(o.toString())
         }
     }
@@ -485,11 +499,7 @@ object Repo {
         addItem(s, "Pâtes", 1.0, QtyUnit.PIECE, "Spaghetti n°5")
         addItem(s, "Dentifrice", 1.0, QtyUnit.PIECE)
         val day = 24L * 3600 * 1000
-        val today = java.util.Calendar.getInstance().let { c ->
-            java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
-                clear(); set(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH))
-            }.timeInMillis
-        }
+        val today = todayUtcMs()
         val t = createList("Exemple de choses à faire", kind = "todo")
         addItem(t, "Réparer la fuite sous l’évier", 1.0, QtyUnit.PIECE, "Changer le joint du siphon", todo = TodoInfo(deviceId, 3, today + 2 * day))
         addItem(t, "Appeler le plombier", 1.0, QtyUnit.PIECE, "Devis pour le chauffe-eau", todo = TodoInfo(deviceId, 2, today + 7 * day))
@@ -498,7 +508,7 @@ object Repo {
 
     @Synchronized
     private fun save(doc: ListDoc) {
-        File(dir, "${doc.id}.json").writeText(doc.toJson().toString())
+        dir.child("${doc.id}.json").writeText(doc.toJson().toString())
     }
 
     @Synchronized
@@ -517,13 +527,13 @@ object Repo {
     private fun op(listId: String, type: String, item: String? = null, fill: JSONObject.() -> kotlin.Unit = {}): JSONObject? {
         val doc = docs[listId] ?: return null
         val o = JSONObject()
-            .put("id", UUID.randomUUID().toString().take(16))
+            .put("id", randomUuid().take(16))
             .put("c", doc.nextClock())
             .put("dev", deviceId)
             .put("who", _name.value)
-            .put("at", System.currentTimeMillis())
+            .put("at", nowMs())
             .put("t", type)
-            .put("ver", fr.pascal.listecourses.BuildConfig.VERSION_NAME)
+            .put("ver", version)
         if (item != null) o.put("i", item)
         o.fill()
         doc.add(o)
@@ -533,14 +543,14 @@ object Repo {
         return o
     }
 
-    private fun newId() = UUID.randomUUID().toString().take(12)
+    private fun newId() = randomUuid().take(12)
 
     // ---------- Listes ----------
 
     fun createList(name: String, from: String? = null, onlyLater: Boolean = false, kind: String = "shop"): String {
         val id = newId()
-        val doc = ListDoc(id, UUID.randomUUID().toString().replace("-", "").take(24))
-        synchronized(this) { docs[id] = doc }
+        val doc = ListDoc(id, randomUuid().replace("-", "").take(24))
+        locked(this) { docs[id] = doc }
         op(id, "name") { put("name", name) }
         op(id, "kind") { put("kind", kind) }
         op(id, "member") { put("target", deviceId); put("name", _name.value); put("state", "active") }
@@ -554,9 +564,9 @@ object Repo {
     fun rename(listId: String, name: String) { op(listId, "name") { put("name", name) } }
 
     fun deleteLocal(listId: String) {
-        synchronized(this) {
+        locked(this) {
             docs.remove(listId)
-            File(dir, "$listId.json").delete()
+            dir.child("$listId.json").delete()
         }
         publish()
     }
@@ -581,11 +591,11 @@ object Repo {
         /** Page Listes : les To do lists avant les Shopping lists. */
         val todoFirst: Boolean = false,
     )
-    private lateinit var listsFile: File
+    private lateinit var listsFile: PFile
     private val _listsLayout = MutableStateFlow(ListsLayout())
     val listsLayout: StateFlow<ListsLayout> = _listsLayout
 
-    private fun loadListsLayout(f: File) {
+    private fun loadListsLayout(f: PFile) {
         listsFile = f
         runCatching {
             val o = JSONObject(f.readText())
@@ -599,8 +609,8 @@ object Repo {
         val l = _listsLayout.value
         val g = JSONObject(); l.groupOf.forEach { (k, v) -> g.put(k, v) }
         listsFile.writeText(
-            JSONObject().put("order", org.json.JSONArray(l.order)).put("groups", org.json.JSONArray(l.groups))
-                .put("groupOf", g).put("closed", org.json.JSONArray(l.closed.toList())).put("todoFirst", l.todoFirst).toString()
+            JSONObject().put("order", JSONArray(l.order)).put("groups", JSONArray(l.groups))
+                .put("groupOf", g).put("closed", JSONArray(l.closed.toList())).put("todoFirst", l.todoFirst).toString()
         )
     }
 
@@ -692,22 +702,22 @@ object Repo {
     /** Photo ou ticket de la liste ; [item] la lie à un produit / item. */
     fun addTicket(listId: String, source: String, mime: String, fileName: String, bytes: ByteArray, item: String = "") {
         val id = newId()
-        File(ticketDir, id).writeBytes(bytes)
+        ticketDir.child(id).writeBytes(bytes)
         ticketFiles.value = ticketFiles.value + 1
         op(listId, "ticket", id) { put("src", source); put("mime", mime); put("file", fileName); if (item.isNotEmpty()) put("item", item) }
     }
 
     /** Copie chiffrée déposée sur des serveurs Blossom : les autres participants pourront la télécharger. */
     fun blobUploaded(listId: String, ticketId: String, hash: String, servers: List<String>) {
-        op(listId, "blob", ticketId) { put("x", hash); put("srv", org.json.JSONArray(servers)) }
+        op(listId, "blob", ticketId) { put("x", hash); put("srv", JSONArray(servers)) }
     }
 
-    fun ticketFile(id: String): File? = File(ticketDir, id).takeIf { it.exists() }
+    fun ticketFile(id: String): PFile? = ticketDir.child(id).takeIf { it.exists() }
 
     fun ticketBytes(id: String): ByteArray? = ticketFile(id)?.readBytes()
 
     fun saveTicketFile(id: String, bytes: ByteArray) {
-        File(ticketDir, id).writeBytes(bytes)
+        ticketDir.child(id).writeBytes(bytes)
         ticketFiles.value = ticketFiles.value + 1
     }
 
@@ -726,7 +736,7 @@ object Repo {
     fun setStatus(listId: String, itemId: String, s: Status) {
         op(listId, "status", itemId) { put("s", s.code) }
         if (s == Status.TODO) {
-            returned.value = itemId to System.currentTimeMillis()
+            returned.value = itemId to nowMs()
             docs[listId]?.state()?.item(itemId)?.let { x -> _closed.value = _closed.value - ("shop|" + categoryOf(x)); saveLayout() }
         }
         dismissConflict(itemId)
@@ -744,7 +754,7 @@ object Repo {
     fun inviteText(listId: String): String {
         val doc = docs[listId] ?: return ""
         val st = doc.state()
-        val link = "$INVITE_BASE#" + listOf(doc.id, doc.key, Uri.encode(st.name)).joinToString(".")
+        val link = "$INVITE_BASE#" + listOf(doc.id, doc.key, uriEncode(st.name)).joinToString(".")
         return "📋 *Inscription à la liste « ${st.name} »*\n" +
             "${_name.value} vous invite. Touchez ce lien :\n$link\n\n" +
             "📲 *Téléchargement de l’application*\n" +
@@ -757,12 +767,12 @@ object Repo {
         val (id, key, enc) = frag.destructured
         if (docs[id] == null) {
             val doc = ListDoc(id, key)
-            synchronized(this) { docs[id] = doc }
+            locked(this) { docs[id] = doc }
             save(doc)
         }
         // entrée automatique : on s'ajoute soi-même comme membre
         op(id, "member") { put("target", deviceId); put("name", _name.value); put("state", "active") }
-        if (docs[id]?.state()?.name == "Liste") pendingNames[id] = Uri.decode(enc)
+        if (docs[id]?.state()?.name == "Liste") pendingNames[id] = uriDecode(enc)
         publish()
         return id
     }
@@ -788,7 +798,7 @@ object Repo {
     fun receiveFull(listId: String, ops: List<JSONObject>) {
         val doc = docs[listId] ?: return
         val before = doc.state().items.map { it.id }.toSet()
-        val (changed, conflicts) = synchronized(this) { doc.mergeFull(ops, deviceId) }
+        val (changed, conflicts) = locked(this) { doc.mergeFull(ops, deviceId) }
         if (!changed) return
         noteArrivals(doc.state().items.filter { it.id !in before && it.addedDev != deviceId }.map { it.id })
         save(doc)
@@ -803,7 +813,7 @@ object Repo {
     /** Une op reçue en direct. */
     fun receiveOne(listId: String, o: JSONObject) {
         val doc = docs[listId] ?: return
-        val added = synchronized(this) { doc.add(o) }
+        val added = locked(this) { doc.add(o) }
         if (!added) return
         if (o.optString("t") == "add" && o.optString("dev") != deviceId) noteArrivals(listOf(o.optString("i")))
         // To do list : un item qu'un autre vient de vous confier est signalé comme nouveau
@@ -839,5 +849,14 @@ object Repo {
 
     fun dismissConflicts(listId: String) {
         _conflicts.value = _conflicts.value.filter { it.listId != listId }
+    }
+
+    /** Clé privée secp256k1 au hasard (32 octets, entre 1 et l'ordre de la courbe), en hexadécimal. */
+    private fun newNostrKey(): String {
+        val n = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+        while (true) {
+            val h = secureRandomBytes(32).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
+            if (h != "0".repeat(64) && h < n) return h
+        }
     }
 }

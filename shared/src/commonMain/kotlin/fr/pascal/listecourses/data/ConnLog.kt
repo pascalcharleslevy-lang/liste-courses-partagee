@@ -2,9 +2,11 @@ package fr.pascal.listecourses.data
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
+import fr.pascal.listecourses.json.JSONArray
+import fr.pascal.listecourses.json.JSONObject
+import fr.pascal.listecourses.platform.PFile
+import fr.pascal.listecourses.platform.nowMs
+import kotlin.jvm.Synchronized
 
 /**
  * Journal des connexions avec les autres participants, tenu par ce téléphone seul (jamais synchronisé).
@@ -14,14 +16,14 @@ object ConnLog {
     data class Entry(val dev: String, val name: String, val via: String, val start: Long, val end: Long, val open: Boolean)
 
     private const val KEEP = 30L * 24 * 3600 * 1000
-    private lateinit var file: File
+    private lateinit var file: PFile
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
     val entries: StateFlow<List<Entry>> = _entries
 
     @Synchronized
-    fun init(f: File) {
+    fun init(f: PFile) {
         file = f
-        val now = System.currentTimeMillis()
+        val now = nowMs()
         val list = runCatching {
             val a = JSONArray(f.readText())
             List(a.length()) { i ->
@@ -38,7 +40,7 @@ object ConnLog {
     @Synchronized
     fun update(now: List<Triple<String, String, String>>) {
         if (!::file.isInitialized) return
-        val t = System.currentTimeMillis()
+        val t = nowMs()
         val live = now.map { it.first to it.third }.toSet()
         var l = _entries.value.map { e ->
             when {
@@ -57,7 +59,7 @@ object ConnLog {
     @Synchronized
     fun tick() {
         if (!::file.isInitialized || _entries.value.none { it.open }) return
-        val t = System.currentTimeMillis()
+        val t = nowMs()
         _entries.value = _entries.value.map { if (it.open) it.copy(end = t) else it }
         save()
     }

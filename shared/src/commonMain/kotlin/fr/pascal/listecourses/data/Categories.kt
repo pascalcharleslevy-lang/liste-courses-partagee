@@ -1,6 +1,6 @@
 package fr.pascal.listecourses.data
 
-import java.text.Normalizer
+import fr.pascal.listecourses.platform.stripAccents
 
 /**
  * Classement des produits par catégorie, sans intelligence artificielle :
@@ -66,8 +66,7 @@ object Categories {
     )
 
     fun normalize(s: String): String =
-        Normalizer.normalize(s.lowercase().trim().replace("œ", "oe").replace("æ", "ae"), Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
+        stripAccents(s.lowercase().trim().replace("œ", "oe").replace("æ", "ae"))
 
     /** Catégorie devinée d'après le nom (le mot-clé le plus long trouvé l'emporte), ou null. */
     fun guess(name: String): String? {

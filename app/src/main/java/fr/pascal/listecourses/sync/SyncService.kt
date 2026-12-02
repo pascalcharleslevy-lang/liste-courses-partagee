@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.data.init
 
 /**
  * Garde la synchro active quand l'appli n'est plus à l'écran (téléphone en veille compris).

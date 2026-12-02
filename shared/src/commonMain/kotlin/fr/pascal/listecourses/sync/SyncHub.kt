@@ -1,11 +1,13 @@
 package fr.pascal.listecourses.sync
 
-import android.util.Base64
 import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.json.JSONArray
+import fr.pascal.listecourses.json.JSONObject
+import fr.pascal.listecourses.platform.locked
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlin.io.encoding.Base64
+import kotlin.jvm.Synchronized
 
 /**
  * Protocole commun à tous les canaux (Nearby à proximité, WebRTC par Internet).
@@ -120,7 +122,7 @@ object SyncHub {
                     p.send(
                         JSONObject().put("t", "file").put("l", listId).put("id", msg.optString("id"))
                             .put("part", i).put("of", parts.size)
-                            .put("data", Base64.encodeToString(part, Base64.NO_WRAP)).toString()
+                            .put("data", Base64.encode(part)).toString()
                     )
                 }
             }
@@ -134,9 +136,11 @@ object SyncHub {
                 buf[part] = msg.optString("data")
                 if (buf.all { it != null }) {
                     pendingFiles.remove(id)
-                    val out = java.io.ByteArrayOutputStream()
-                    buf.forEach { out.write(Base64.decode(it, Base64.NO_WRAP)) }
-                    Repo.saveTicketFile(id, out.toByteArray())
+                    val chunks = runCatching { buf.map { Base64.decode(it!!) } }.getOrNull() ?: return
+                    val out = ByteArray(chunks.sumOf { it.size })
+                    var at = 0
+                    chunks.forEach { it.copyInto(out, at); at += it.size }
+                    Repo.saveTicketFile(id, out)
                 }
             }
         }
@@ -144,7 +148,7 @@ object SyncHub {
 
     private fun sendFull(p: Peer, listId: String) {
         val doc = Repo.doc(listId) ?: return
-        val ops = synchronized(Repo) { doc.ops.toList() }
+        val ops = locked(Repo) { doc.ops.toList() }
         val parts = ops.chunked(CHUNK_OPS).ifEmpty { listOf(emptyList()) }
         parts.forEachIndexed { i, part ->
             p.send(JSONObject().put("t", "ops").put("l", listId).put("part", i).put("of", parts.size).put("ops", JSONArray(part)).toString())

@@ -1625,7 +1625,7 @@ private fun PhotoThumb(t: Ticket, modifier: Modifier) {
     }
     Box(
         modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)).clickable(enabled = file != null) {
-            val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file!!)
+            val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file!!.file)
             val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, t.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             runCatching { ctx.startActivity(i) }
         },

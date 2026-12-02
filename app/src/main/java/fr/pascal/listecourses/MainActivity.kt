@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.data.init
 import fr.pascal.listecourses.sync.Sync
 import fr.pascal.listecourses.ui.App
 import fr.pascal.listecourses.ui.Incoming

@@ -60,6 +60,8 @@ android {
 }
 
 dependencies {
+    // Cœur commun Android + iPhone (listes, fusion, synchro) : voir le module shared
+    implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

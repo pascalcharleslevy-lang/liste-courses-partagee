@@ -1,7 +1,8 @@
 package fr.pascal.listecourses.data
 
-import org.json.JSONArray
-import org.json.JSONObject
+import fr.pascal.listecourses.json.JSONArray
+import fr.pascal.listecourses.json.JSONObject
+import fr.pascal.listecourses.platform.decimalFr
 
 /*
  * Moteur de fusion sans serveur.
@@ -277,7 +278,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
 }
 
 fun formatQty(q: Double, unit: QtyUnit): String {
-    fun n(x: Double) = if (x == Math.floor(x)) x.toLong().toString() else "%.3f".format(x).trimEnd('0').trimEnd(',', '.')
+    fun n(x: Double) = if (x == kotlin.math.floor(x)) x.toLong().toString() else decimalFr(x, 3)
     return when (unit) {
         QtyUnit.PIECE -> "${n(q)} ${if (q > 1) "pièces" else "pièce"}"
         QtyUnit.KG -> "${n(q)} kg"
