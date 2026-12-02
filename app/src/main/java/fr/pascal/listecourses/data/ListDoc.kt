@@ -59,6 +59,10 @@ data class Item(
     val addedBy: String = "",
     val addedDev: String = "",
     val ray: String = "",
+    /** To do list : personne chargée (téléphone), priorité 1 basse / 2 normale / 3 haute, date d'objectif (ms, 0 = aucune). */
+    val assignee: String = "",
+    val prio: Int = 2,
+    val due: Long = 0L,
 )
 
 data class Member(val dev: String, val name: String, val active: Boolean, val ver: String = "")
@@ -75,7 +79,7 @@ data class Question(
 )
 
 /** Ticket de caisse : le fichier lui-même circule à part (voir SyncHub, getfile/file). */
-data class Ticket(val id: String, val who: String, val at: Long, val source: String, val mime: String, val fileName: String)
+data class Ticket(val id: String, val who: String, val at: Long, val source: String, val mime: String, val fileName: String, val item: String = "")
 
 /** Produit déjà scanné par un participant : cache partagé, consulté avant les bases en ligne. */
 data class Product(val code: String, val name: String, val brand: String, val qty: Double, val unit: QtyUnit, val source: String, val ray: String = "")
@@ -88,7 +92,13 @@ data class ListState(
     val questions: List<Question>,
     val tickets: List<Ticket> = emptyList(),
     val products: Map<String, Product> = emptyMap(),
+    /** « shop » (Shopping list) ou « todo » (To do list). */
+    val kind: String = "shop",
+    /** Téléphone qui a créé la liste (responsable par défaut des items d'une To do list). */
+    val creator: String = "",
 ) {
+    val isTodo get() = kind == "todo"
+    fun photosOf(itemId: String) = tickets.filter { it.item == itemId }
     val todo get() = items.filter { it.status == Status.TODO }
     val cart get() = items.filter { it.status == Status.CART }
     val later get() = items.filter { it.status == Status.LATER }
@@ -122,6 +132,8 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
 
     fun state(fallbackName: String = "Liste"): ListState {
         var name = fallbackName
+        var kind = "shop"
+        var creator = ""
         val items = LinkedHashMap<String, Item>()
         val deleted = HashSet<String>()
         val members = LinkedHashMap<String, Member>()
@@ -136,19 +148,22 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
             val who = op.optString("who")
             val at = op.optLong("at")
             when (op.optString("t")) {
-                "name" -> name = op.optString("name", name)
+                "name" -> { name = op.optString("name", name); if (creator.isEmpty()) creator = op.optString("dev") }
+                "kind" -> kind = op.optString("kind", kind)
                 "add" -> if (i !in items && i !in deleted) {
                     val (q, u) = QtyUnit.read(op, 1.0, QtyUnit.PIECE)
                     items[i] = Item(
                         id = i, name = op.optString("name"), brand = op.optString("brand"), qty = q, unit = u,
                         status = Status.of(op.optString("s")), statusBy = who, statusAt = at, order = op.optLong("c"),
                         addedBy = who, addedDev = op.optString("dev"), ray = op.optString("ray"),
+                        assignee = op.optString("to"), prio = op.optInt("prio", 2), due = op.optLong("due"),
                     )
                 }
                 "edit" -> items[i]?.let {
                     val (q, u) = if (op.has("unit")) QtyUnit.read(op, it.qty, it.unit) else op.optDouble("qty", it.qty) to it.unit
                     items[i] = it.copy(
                         name = op.optString("name", it.name), brand = op.optString("brand", it.brand), qty = q, unit = u,
+                        assignee = op.optString("to", it.assignee), prio = op.optInt("prio", it.prio), due = op.optLong("due", it.due),
                     )
                 }
                 "del" -> { items.remove(i)?.let { removed[i] = it }; deleted.add(i) }
@@ -170,7 +185,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                     i, who, at, op.optString("text"), op.optString("item").ifEmpty { null }, emptyList(),
                 )
                 "ticket" -> if (i !in tickets) tickets[i] = Ticket(
-                    i, who, at, op.optString("src"), op.optString("mime"), op.optString("file"),
+                    i, who, at, op.optString("src"), op.optString("mime"), op.optString("file"), op.optString("item"),
                 )
                 "product" -> {
                     val (q, u) = QtyUnit.read(op, 1.0, QtyUnit.PIECE)
@@ -183,7 +198,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         }
         return ListState(
             id, name, items.values.sortedBy { it.order }, members.values.map { it.copy(ver = vers[it.dev].orEmpty()) }, questions.values.toList(),
-            tickets.values.toList(), products,
+            tickets.values.toList(), products, kind, creator,
         )
     }
 
@@ -233,7 +248,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
 
     private fun verb(op: JSONObject) = when (op.optString("t")) {
         "status" -> when (op.optString("s")) {
-            "cart" -> "l’a mis au caddie"
+            "cart" -> "l’a coché"
             "later" -> "l’a reporté"
             else -> "l’a remis à prendre"
         }

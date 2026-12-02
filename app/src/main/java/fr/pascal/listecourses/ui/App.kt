@@ -143,6 +143,25 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.aspectRatio
+import kotlinx.coroutines.CoroutineScope
 
 /** Texte d'invitation reçu par « Partager » depuis WhatsApp. */
 object Incoming {
@@ -158,14 +177,23 @@ private val AskViolet = Color(0xFF7A3EB1)
 private val WarnBg = Color(0xFFFFF4D6)
 private val WarnInk = Color(0xFF8A5A00)
 
-private enum class Tab(val key: String, val label: String, val title: String, val icon: ImageVector) {
-    LISTS("lists", "Listes", "Choisir ou créer une liste", Icons.Filled.Folder),
-    FILL("fill", "Ajout", "Ajout de produits", Icons.Filled.AddCircle),
-    SHARE("share", "Partager", "Partager la liste", Icons.Filled.PersonAdd),
-    SHOP("shop", "Courses", "On fait les courses", Icons.Filled.CheckCircle),
-    LATER("later", "Reportés", "Produits reportés", Icons.Filled.Schedule),
-    CART("cart", "Caddie", "Dans le caddie", Icons.Filled.ShoppingCart),
-    TICKET("ticket", "Ticket", "Ticket de caisse", Icons.Filled.Receipt),
+private enum class Tab(val key: String, val icon: ImageVector) {
+    LISTS("lists", Icons.Filled.Folder),
+    SHARE("share", Icons.Filled.PersonAdd),
+    SHOP("shop", Icons.Filled.Checklist),
+    LATER("later", Icons.Filled.Schedule),
+    CART("cart", Icons.Filled.DoneAll),
+    TICKET("ticket", Icons.Filled.PhotoCamera);
+
+    /** Nom de l'onglet (lu par TalkBack et affiché sous le nom de la liste ; la barre n'a que des icônes). */
+    fun label(todo: Boolean) = when (this) {
+        LISTS -> "Listes"
+        SHARE -> "Partager"
+        SHOP -> if (todo) "À faire" else "Courses"
+        LATER -> "Reportés"
+        CART -> if (todo) "Faits" else "Pris"
+        TICKET -> "Photos"
+    }
 }
 
 @Composable
@@ -177,7 +205,6 @@ fun App() {
     }
     val lists by Repo.lists.collectAsState()
     val conflicts by Repo.conflicts.collectAsState()
-    val peers by SyncHub.connected.collectAsState()
     val notice by Repo.notice.collectAsState()
     val incoming by Incoming.text.collectAsState()
 
@@ -188,8 +215,8 @@ fun App() {
     val snackbar = remember { SnackbarHostState() }
 
     val list = lists.firstOrNull { it.id == currentId }
-    val tab = Tab.entries.first { it.key == tabKey }
-    fun open(id: String) { currentId = id; tabKey = Tab.FILL.key; chatOpen = false }
+    val tab = Tab.entries.firstOrNull { it.key == tabKey } ?: Tab.SHOP
+    fun open(id: String) { currentId = id; tabKey = Tab.SHOP.key; chatOpen = false }
 
     LaunchedEffect(list == null, currentId) {
         if (currentId != null && list == null) { currentId = null; tabKey = Tab.LISTS.key }
@@ -251,15 +278,19 @@ fun App() {
         return
     }
 
+    val todo = list?.isTodo == true
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(tab.title, fontWeight = FontWeight.Bold)
-                        val sub = list?.let { Repo.displayName(it) } ?: "Aucune liste choisie"
-                        Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (tab == Tab.LISTS || list == null) Text("SyncList", fontWeight = FontWeight.Bold)
+                    else Column {
+                        Text(Repo.displayName(list), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            tab.label(todo) + " · " + if (todo) "To do list" else "Shopping list",
+                            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                        )
                     }
                 },
                 actions = {
@@ -267,7 +298,7 @@ fun App() {
                         val seenNow by Repo.seen.collectAsState()
                         val unreadN = Repo.unread(list, seenNow).size
                         BadgedBox(badge = { if (unreadN > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$unreadN", color = Color.White) } }) {
-                            Icon(Icons.Filled.QuestionAnswer, "Questions à tous", tint = AskViolet)
+                            Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
                         }
                     }
                 },
@@ -288,10 +319,9 @@ fun App() {
                         enabled = enabled,
                         onClick = { tabKey = t.key },
                         icon = {
-                            BadgedBox(badge = { if ((count ?: 0) > 0) Badge { Text("$count") } }) { Icon(t.icon, null) }
+                            BadgedBox(badge = { if ((count ?: 0) > 0) Badge { Text("$count") } }) { Icon(t.icon, t.label(todo)) }
                         },
-                        label = { Text(t.label, fontSize = 9.sp, maxLines = 1) },
-                        alwaysShowLabel = true,
+                        alwaysShowLabel = false,
                     )
                 }
             }
@@ -316,12 +346,11 @@ fun App() {
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
             if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
             else when (tab) {
-                Tab.FILL -> FillScreen(list, listConflicts, ask)
                 Tab.SHARE -> ShareScreen(list)
-                Tab.SHOP -> ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
-                Tab.LATER -> SubList(list, list.later, Status.LATER, listConflicts, ask)
-                Tab.CART -> SubList(list, list.cart, Status.CART, listConflicts, ask)
-                else -> TicketScreen(list)
+                Tab.SHOP -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
+                Tab.LATER -> if (todo) TodoScreen(list, Status.LATER, listConflicts, ask) else SubList(list, list.later, Status.LATER, listConflicts, ask)
+                Tab.CART -> if (todo) TodoScreen(list, Status.CART, listConflicts, ask) else SubList(list, list.cart, Status.CART, listConflicts, ask)
+                else -> PhotosScreen(list)
             }
         }
     }
@@ -335,123 +364,96 @@ private fun NameScreen() {
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Spacer(Modifier.height(40.dp))
-            Box(Modifier.size(120.dp).background(CartBlue, CircleShape), contentAlignment = Alignment.Center) {
-                Image(androidx.compose.ui.res.painterResource(fr.pascal.listecourses.R.drawable.ic_launcher_foreground), "Logo", modifier = Modifier.size(120.dp))
-            }
-            Text("Un caddie pour deux", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Image(
+                androidx.compose.ui.res.painterResource(fr.pascal.listecourses.R.drawable.logo_synclist), "Logo SyncList",
+                modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
+            )
+            Text("SyncList", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(n, { n = it }, label = { Text("Votre prénom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Button(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
         }
     }
 }
-
 // ---------------------------------------------------------------- 1 Listes
 
 @Composable
 private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit) {
     val ctx = LocalContext.current
-    var panel by rememberSaveable { mutableStateOf<String?>(null) }
-    var newName by rememberSaveable { mutableStateOf("") }
-    var reuseFrom by rememberSaveable { mutableStateOf<String?>(null) }
-    var onlyLater by rememberSaveable { mutableStateOf(false) }
-    var renaming by rememberSaveable { mutableStateOf(false) }
-    var renameText by rememberSaveable { mutableStateOf("") }
+    val layout by Repo.listsLayout.collectAsState()
+    var creating by rememberSaveable { mutableStateOf(false) }
+    var grouping by rememberSaveable { mutableStateOf(false) }
     var pasteError by remember { mutableStateOf(false) }
+    val drag = rememberDragState()
+    val gdrag = rememberDragState()
+    val gap = with(LocalDensity.current) { 8.dp.toPx() }
+    val arranged = Repo.arrangeLists(lists, layout)
+    val all by rememberUpdatedState(lists)
 
     Column(Modifier.fillMaxSize()) {
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (current != null) item {
-            Card {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Liste choisie", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (renaming) {
+    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { AddButton("Nouvelle liste") { creating = true } }
+        for (kind in listOf("shop", "todo")) {
+            val ofKind = arranged.filter { (if (it.isTodo) "todo" else "shop") == kind }
+            if (ofKind.isEmpty()) continue
+            item(key = "sec:$kind") {
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (kind == "todo") Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (kind == "todo") "TO DO" else "SHOPPING", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue)
+                }
+            }
+            val loose = ofKind.filter { layout.groupOf[it.id] !in layout.groups }
+            val looseIds = loose.map { it.id }
+            items(loose, key = { it.id }) { l ->
+                ListRow(l, l.id == current?.id, drag, gap, layout, onOpen) { d -> Repo.moveList(all, looseIds, l.id, d) }
+            }
+            val groupsHere = layout.groups.filter { g -> ofKind.any { layout.groupOf[it.id] == g } }
+            groupsHere.forEach { g ->
+                val inside = ofKind.filter { layout.groupOf[it.id] == g }
+                val ids = inside.map { it.id }
+                val gk = "$kind:$g"
+                item(key = "grp:$gk") {
+                    Column(
+                        Modifier.fillMaxWidth().dragRow(gdrag, gk).background(Color(0xFFEEF2FC), RoundedCornerShape(14.dp)).padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val shut = g in layout.closed
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(renameText, { renameText = it }, singleLine = true, modifier = Modifier.weight(1f))
-                            TextButton(onClick = {
-                                if (renameText.isNotBlank()) Repo.rename(current.id, renameText.trim())
-                                renaming = false
-                            }) { Text("OK") }
+                            DragHandle(gdrag, gk, "le groupe $g", gap, step = { d ->
+                                val j = groupsHere.indexOf(g) + d
+                                (groupsHere.getOrNull(j)?.let { gdrag.heights["$kind:$it"] } ?: 150) + gap
+                            }) { d -> Repo.moveGroup(g, groupsHere, d) }
+                            Row(
+                                Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { Repo.toggleGroup(g) }.padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Filled.Folder, null, tint = CartBlue, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("$g · ${inside.size}", fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+                                Icon(
+                                    if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
+                                    if (shut) "Déplier $g" else "Replier $g", tint = CartBlue,
+                                )
+                            }
                         }
-                    } else Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(Repo.displayName(current), fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { renameText = current.name; renaming = true }) { Text("Renommer") }
+                        if (!shut) inside.forEach { l -> key(l.id) {
+                            ListRow(l, l.id == current?.id, drag, gap, layout, onOpen) { d -> Repo.moveList(all, ids, l.id, d) }
+                        } }
                     }
                 }
             }
         }
+        if (lists.isEmpty()) item { Text("Aucune liste.", modifier = Modifier.padding(8.dp)) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { panel = if (panel == "create") null else "create" }, modifier = Modifier.weight(1f)) { Text("Créer une liste") }
-                OutlinedButton(onClick = { panel = if (panel == "reuse") null else "reuse" }, modifier = Modifier.weight(1f)) { Text("Repartir d’une liste") }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("+ Groupe") }
+                OutlinedButton(onClick = {
+                    val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+                    if (txt != null && txt.contains("rejoindre#")) { pasteError = false; Incoming.text.value = txt } else pasteError = true
+                }, modifier = Modifier.weight(1f)) { Text("Coller une invitation", maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-        }
-        if (panel == "create") item {
-            Card {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newName, { newName = it }, label = { Text("Nom de la nouvelle liste") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = {
-                        val id = Repo.createList(newName.ifBlank { "Courses" }.trim())
-                        newName = ""; panel = null
-                        Sync.listsChanged()
-                        onOpen(id)
-                    }, modifier = Modifier.fillMaxWidth()) { Text("Créer la liste vide") }
-                }
-            }
-        }
-        if (panel == "reuse") item {
-            Card {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Repartir de…", fontWeight = FontWeight.SemiBold)
-                    if (lists.isEmpty()) Text("Aucune liste existante.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        lists.forEach { l ->
-                            FilterChip(selected = reuseFrom == l.id, onClick = { reuseFrom = l.id }, label = { Text("${Repo.displayName(l)} (${l.items.size})") })
-                        }
-                    }
-                    val src = lists.firstOrNull { it.id == reuseFrom }
-                    if (src != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = !onlyLater, onClick = { onlyLater = false }, label = { Text("Tous (${src.items.size})") })
-                            FilterChip(selected = onlyLater, onClick = { onlyLater = true }, label = { Text("Seulement reportés (${src.later.size})") })
-                        }
-                        OutlinedTextField(newName, { newName = it }, label = { Text("Nom de la nouvelle liste") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Button(onClick = {
-                            val id = Repo.createList(newName.ifBlank { "Courses" }.trim(), src.id, onlyLater)
-                            newName = ""; panel = null
-                            Sync.listsChanged()
-                            onOpen(id)
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Créer et modifier") }
-                    }
-                }
-            }
-        }
-        item {
-            OutlinedButton(onClick = {
-                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                val txt = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
-                if (txt != null && txt.contains("rejoindre#")) { pasteError = false; Incoming.text.value = txt } else pasteError = true
-            }, modifier = Modifier.fillMaxWidth()) { Text("Coller une invitation WhatsApp") }
-            if (pasteError) Text(
-                "Aucune invitation copiée.",
-                fontSize = 12.sp, color = LaterOrange,
-            )
-        }
-        item { Text("MES LISTES · ${lists.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        if (lists.isEmpty()) item { Text("Aucune liste.") }
-        items(lists, key = { it.id }) { l ->
-            val on = l.id == current?.id
-            Card(
-                colors = CardDefaults.cardColors(containerColor = if (on) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surfaceVariant),
-                modifier = Modifier.fillMaxWidth().clickable { onOpen(l.id) },
-            ) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(Repo.displayName(l) + if (on) " · choisie" else "", fontWeight = FontWeight.SemiBold)
-                        Text("${l.items.size} produits · " + l.members.filter { it.active }.joinToString(", ") { it.name }, fontSize = 12.sp)
-                    }
-                    if (!on) TextButton(onClick = { onOpen(l.id) }) { Text("Ouvrir") }
-                }
-            }
+            if (pasteError) Text("Aucune invitation copiée.", fontSize = 12.sp, color = LaterOrange)
         }
     }
     Text(
@@ -460,95 +462,191 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     )
     }
+    if (creating) NewListDialog(lists, onDone = { creating = false }, onOpen = onOpen)
+    if (grouping) GroupDialog(arranged) { grouping = false }
 }
 
-// ---------------------------------------------------------------- 2 Ajout
-
 @Composable
-private fun FillScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
-    val order by Repo.order.collectAsState()
-    val cats by Repo.categories.collectAsState()
-    val pc by Repo.productCategories.collectAsState()
-    val arr by Repo.arrivals.collectAsState()
-    val hl = Repo.highlighted(arr, rememberNow())
-    var editing by remember { mutableStateOf<Item?>(null) }
-    var picking by remember { mutableStateOf<Item?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    val cur by rememberUpdatedState(list)
-    val drag = rememberDragState()
-    val gap = with(LocalDensity.current) { 6.dp.toPx() }
-    val groups = Repo.arrange(list.id, list.items, cats, pc, order).groupBy { Repo.categoryOf(it, pc, cats) }
-    // catégories affichées : celles qui ont des produits, plus celles créées par l'utilisateur
-    val shown = cats.filter { it in groups || it !in fr.pascal.listecourses.data.Categories.DEFAULTS }
-    val catDrag = rememberDragState()
-    val closed by Repo.closedCategories.collectAsState()
-    val curShown by rememberUpdatedState(shown)
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { CountBar(list.items.size, groups.size, shown, shown) }
-        item { AddProduct(list.id) }
-        shown.forEach { cat ->
-            val rows = groups[cat].orEmpty()
-            // la catégorie entière (titre + produits) se déplace avec la poignée ≡ du titre
-            item(key = "cat:$cat") {
-                Column(
-                    Modifier.fillMaxWidth().dragRow(catDrag, cat).background(MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        DragHandle(catDrag, cat, "la catégorie $cat", gap, step = { d ->
-                            val sh = curShown; val j = sh.indexOf(cat) + d
-                            (sh.getOrNull(j)?.let { catDrag.heights[it] } ?: 150) + gap
-                        }) { d -> Repo.moveCategory(cat, curShown, d) }
-                        val shut = cat in closed
-                        val newInside = shut && rows.any { it.id in hl }
-                        Row(
-                            Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
-                                .background(if (newInside) NewBg else Color.Transparent)
-                                .clickable { Repo.toggleCategory(cat) }.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(cat.uppercase() + " · " + rows.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
-                            Icon(
-                                if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
-                                if (shut) "Déplier $cat" else "Replier $cat", tint = CartBlue,
-                            )
-                        }
+private fun ListRow(
+    l: ListState, on: Boolean, drag: DragState, gap: Float, layout: Repo.ListsLayout,
+    onOpen: (String) -> kotlin.Unit, move: (Int) -> Boolean,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<String?>(null) } // rename / group / delete
+    var text by remember { mutableStateOf("") }
+    val nm = Repo.displayName(l)
+    val group = layout.groupOf[l.id]?.takeIf { it in layout.groups }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = if (on) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth().dragRow(drag, l.id),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            DragHandle(drag, l.id, nm, gap, move = move)
+            Box(Modifier.size(36.dp).background(Color(0xFFDCE3F8), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(20.dp))
+            }
+            Column(Modifier.weight(1f).clickable { onOpen(l.id) }.padding(horizontal = 10.dp, vertical = 12.dp)) {
+                Text(nm, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${l.todo.size} " + (if (l.isTodo) "à faire" else "à prendre") + " · " + l.members.filter { it.active }.joinToString(", ") { it.name },
+                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Gérer $nm") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Renommer") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                        onClick = { menu = false; text = l.name; dialog = "rename" },
+                    )
+                    layout.groups.filter { it != group }.forEach { g ->
+                        DropdownMenuItem(
+                            text = { Text("Ranger dans « $g »") }, leadingIcon = { Icon(Icons.Filled.Folder, null) },
+                            onClick = { menu = false; Repo.setListGroup(l.id, g) },
+                        )
                     }
-                    if (cat in closed) return@Column
-                    if (rows.isEmpty()) Text("Vide : touchez la catégorie d’un produit pour l’y ranger.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    rows.forEach { x -> key(x.id) {
-                        val isNew = x.id in hl
-                        Row(
-                            Modifier.fillMaxWidth().dragRow(drag, x.id)
-                                .background(if (isNew) NewBg else MaterialTheme.colorScheme.background, RoundedCornerShape(10.dp)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            DragHandle(drag, x.id, x.name, gap) { d ->
-                                val l = cur
-                                Repo.move(l.id, l.items, l.items.filter { Repo.categoryOf(it) == cat }, x.id, d).also { if (it) Repo.clearShopOrder(l.id, cat) }
-                            }
-                            Column(Modifier.weight(1f).clickable { editing = x }.padding(vertical = 6.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(x.name, fontWeight = FontWeight.SemiBold)
-                                    if (isNew) NewTag(x.addedBy)
-                                }
-                                Text(detail(x), fontSize = 12.sp)
-                            }
-                            CategoryChip(cat) { picking = x }
-                            WarnButton(x, conflicts, list)
-                            AskButton(x, list) { ask(x) }
-                        }
-                    } }
+                    DropdownMenuItem(
+                        text = { Text("Nouveau groupe…") }, leadingIcon = { Icon(Icons.Filled.Add, null) },
+                        onClick = { menu = false; text = ""; dialog = "group" },
+                    )
+                    if (group != null) DropdownMenuItem(
+                        text = { Text("Sortir de « $group »") }, leadingIcon = { Icon(Icons.Filled.NorthEast, null) },
+                        onClick = { menu = false; Repo.setListGroup(l.id, null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Supprimer", color = Color(0xFFB42318)) }, leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Color(0xFFB42318)) },
+                        onClick = { menu = false; dialog = "delete" },
+                    )
                 }
             }
         }
-        item { OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ Nouvelle catégorie") } }
     }
-    editing?.let { EditDialog(list.id, it) { editing = null } }
-    picking?.let { x ->
-        CategoryDialog("Catégorie de « ${x.name} »", Repo.categoryOf(x), cats, onPick = { c -> Repo.setCategory(x.name, c); picking = null }) { picking = null }
+    when (dialog) {
+        "rename", "group" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text(if (dialog == "rename") "Renommer la liste" else "Nouveau groupe") },
+            text = {
+                OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { if (dialog == "group") Text("Vacances") })
+            },
+            confirmButton = {
+                Button(enabled = text.isNotBlank(), onClick = {
+                    if (dialog == "rename") Repo.rename(l.id, text.trim()) else Repo.setListGroup(l.id, text.trim())
+                    dialog = null
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Annuler") } },
+        )
+        "delete" -> {
+            val shared = l.members.count { it.active } > 1
+            AlertDialog(
+                onDismissRequest = { dialog = null },
+                title = { Text("Supprimer « $nm » ?") },
+                text = { Text(if (shared) "Elle disparaît de ce téléphone ; les autres participants la gardent." else "Elle sera effacée définitivement.") },
+                confirmButton = {
+                    Button(
+                        onClick = { dialog = null; Repo.deleteList(l.id); Sync.listsChanged() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                    ) { Text("Supprimer") }
+                },
+                dismissButton = { TextButton(onClick = { dialog = null }) { Text("Annuler") } },
+            )
+        }
     }
-    if (creating) CategoryDialog("Nouvelle catégorie", null, cats, onlyNew = true, onPick = { c -> Repo.addCategory(c); creating = false }) { creating = false }
+}
+
+/** Nouvelle liste : nom, type (Shopping list ou To do list), et éventuellement repartir d'une liste du même type. */
+@Composable
+private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onOpen: (String) -> kotlin.Unit) {
+    var name by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf<String?>(null) }
+    var from by remember { mutableStateOf<String?>(null) }
+    var onlyLater by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Nouvelle liste") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                TypeChoice("shop", kind == "shop") { kind = "shop"; from = null }
+                TypeChoice("todo", kind == "todo") { kind = "todo"; from = null }
+                val same = lists.filter { (if (it.isTodo) "todo" else "shop") == kind }
+                if (kind != null && same.isNotEmpty()) {
+                    Text("Repartir d’une liste (facultatif)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        same.forEach { l ->
+                            FilterChip(selected = from == l.id, onClick = { from = if (from == l.id) null else l.id }, label = { Text("${Repo.displayName(l)} (${l.items.size})") })
+                        }
+                    }
+                    same.firstOrNull { it.id == from }?.let { src ->
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = !onlyLater, onClick = { onlyLater = false }, label = { Text("Tous (${src.items.size})") })
+                            FilterChip(selected = onlyLater, onClick = { onlyLater = true }, label = { Text("Seulement reportés (${src.later.size})") })
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = kind != null, onClick = {
+                val k = kind ?: "shop"
+                val id = Repo.createList(name.ifBlank { if (k == "todo") "À faire" else "Courses" }.trim(), from, onlyLater, k)
+                Sync.listsChanged()
+                onDone()
+                onOpen(id)
+            }) { Text("Créer") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
+}
+
+@Composable
+private fun TypeChoice(kind: String, selected: Boolean, onClick: () -> kotlin.Unit) {
+    val todo = kind == "todo"
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) CartBlue else Color(0xFFD5DAE5)),
+        color = if (selected) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).background(CartBlue, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                Icon(if (todo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = Color.White)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(if (todo) "To do list" else "Shopping list", fontWeight = FontWeight.Bold)
+                Text(
+                    if (todo) "Tâches, personne, priorité, date d’objectif." else "Produits, quantités, catégories, code-barres.",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** « + Groupe » : un nom, et les listes à y ranger (un groupe sans liste disparaît de lui-même). */
+@Composable
+private fun GroupDialog(lists: List<ListState>, onDone: () -> kotlin.Unit) {
+    var name by remember { mutableStateOf("") }
+    var pick by remember { mutableStateOf(setOf<String>()) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Nouveau groupe") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nom du groupe") }, placeholder = { Text("Vacances") }, singleLine = true)
+                Text("Listes à y ranger", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    lists.forEach { l ->
+                        FilterChip(selected = l.id in pick, onClick = { pick = if (l.id in pick) pick - l.id else pick + l.id }, label = { Text(Repo.displayName(l)) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = name.isNotBlank() && pick.isNotEmpty(), onClick = { pick.forEach { Repo.setListGroup(it, name.trim()) }; onDone() }) { Text("Créer") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
 }
 
 private val NewBg = Color(0xFFFFF3C4)
@@ -646,16 +744,16 @@ private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step:
     ) { Icon(Icons.Filled.DragHandle, "Déplacer $name", tint = Color(0xFF8A9286)) }
 }
 
-/** Un seul bouton : il ouvre la saisie, avec le scan du code-barres en dessous. */
+/** Gros bouton bleu « Ajouter » / « Nouvelle liste ». */
 @Composable
-private fun AddProduct(listId: String) {
-    var open by remember { mutableStateOf(false) }
-    Button(onClick = { open = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-        Icon(Icons.Filled.AddCircle, null); Spacer(Modifier.width(8.dp)); Text("Ajouter un produit")
+private fun AddButton(label: String, onClick: () -> kotlin.Unit) {
+    Button(
+        onClick = onClick, modifier = Modifier.fillMaxWidth().height(52.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = CartBlue),
+    ) {
+        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
     }
-    if (open) EditDialog(listId, null) { open = false }
 }
-
 @Composable
 private fun UnitPicker(unit: QtyUnit, onPick: (QtyUnit) -> kotlin.Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -663,12 +761,17 @@ private fun UnitPicker(unit: QtyUnit, onPick: (QtyUnit) -> kotlin.Unit) {
     }
 }
 
-private fun detail(x: Item) = (if (x.brand.isNotBlank()) x.brand + " · " else "") + formatQty(x.qty, x.unit)
+private fun detail(x: Item) = formatQty(x.qty, x.unit) + if (x.brand.isNotBlank()) " · " + x.brand.lineSequence().first() else ""
 
 @Composable
-private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
+private fun FieldLabel(t: String) = Text(t, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** Fenêtre « Ajouter » (ou « Modifier ») : produit d'une Shopping list ou item d'une To do list, avec photos. */
+@Composable
+private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) {
+    val listId = list.id
+    val todoMode = list.isTodo
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(item?.name ?: "") }
     var brand by remember { mutableStateOf(item?.brand ?: "") }
     var qty by remember { mutableStateOf(item?.let { formatQty(it.qty, it.unit).substringBefore(' ') } ?: "") }
@@ -678,6 +781,24 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
     var ray by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
+    // Shopping list : catégorie choisie (null = automatique)
+    var cat by remember { mutableStateOf(item?.let { Repo.categoryOf(it) }) }
+    var picking by remember { mutableStateOf(false) }
+    val cats by Repo.categories.collectAsState()
+    // To do list : personne, priorité, date d'objectif
+    val active = list.members.filter { it.active }
+    var who by remember { mutableStateOf(item?.assignee?.ifEmpty { null } ?: list.creator.ifEmpty { Repo.deviceId }) }
+    var prio by remember { mutableStateOf(item?.prio ?: 2) }
+    var due by remember { mutableStateOf(item?.due ?: 0L) }
+    var datePick by remember { mutableStateOf(false) }
+    // photos ajoutées dans cette fenêtre : enregistrées avec le produit
+    val pending = remember { mutableStateListOf<Uri>() }
+    var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = camUri
+        if (ok && u != null) pending.add(u)
+    }
+    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { us -> pending.addAll(us) }
     fun fill(p: Product) {
         name = p.name; brand = p.brand; unit = p.unit
         qty = formatQty(p.qty, p.unit).substringBefore(' ')
@@ -693,15 +814,30 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
         },
         onCancel = { scanning = false },
     )
+    if (picking) CategoryDialog("Catégorie", cat, cats, onPick = { c -> cat = c; picking = false }) { picking = false }
+    if (datePick) {
+        val st = rememberDatePickerState(initialSelectedDateMillis = due.takeIf { it > 0 } ?: todayUtc())
+        DatePickerDialog(
+            onDismissRequest = { datePick = false },
+            confirmButton = { TextButton(onClick = { st.selectedDateMillis?.let { due = it }; datePick = false }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { datePick = false }) { Text("Annuler") } },
+        ) { DatePicker(st) }
+    }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(if (item == null) "Ajouter un produit" else "Modifier le produit") },
+        title = { Text(if (item == null) "Ajouter" else "Modifier") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it; query = it }, label = { Text("Produit") }, singleLine = true)
-                OutlinedTextField(brand, { brand = it; query = it }, label = { Text("Marque") }, singleLine = true)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    name, { name = it; query = it }, label = { Text(if (todoMode) "Item" else "Produit") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    brand, { brand = it; query = it }, label = { Text("Description") },
+                    minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
+                )
                 // produits déjà utilisés : un appui remplit tout (modifiable ensuite)
-                if (item == null) {
+                if (item == null && !todoMode) {
                     val sugg = remember(query) { Repo.suggestions(query) }
                         .filterNot { it.name.equals(name.trim(), true) && it.brand.equals(brand.trim(), true) }
                     sugg.forEach { p ->
@@ -713,7 +849,7 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
                                 Icon(Icons.Filled.History, null, tint = CartBlue, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    p.name + (if (p.brand.isNotBlank()) " · ${p.brand}" else ""),
+                                    p.name + (if (p.brand.isNotBlank()) " · ${p.brand.lineSequence().first()}" else ""),
                                     fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
@@ -722,27 +858,89 @@ private fun EditDialog(listId: String, item: Item?, onDone: () -> kotlin.Unit) {
                         }
                     }
                 }
-                OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                UnitPicker(unit) { unit = it }
-                if (item == null) {
+                if (todoMode) {
+                    FieldLabel("Pour")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        active.forEach { m ->
+                            FilterChip(
+                                selected = who == m.dev, onClick = { who = m.dev }, label = { Text(m.name) },
+                                leadingIcon = { Avatar(m.name, memberColor(list, m.dev), 20.dp) },
+                            )
+                        }
+                    }
+                    FieldLabel("Priorité")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(1 to "! Basse", 2 to "!! Normale", 3 to "!!! Haute").forEach { (p, l) ->
+                            FilterChip(selected = prio == p, onClick = { prio = p }, label = { Text(l) })
+                        }
+                    }
+                    FieldLabel("Date d’objectif")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { datePick = true }) {
+                            Icon(Icons.Filled.Event, null); Spacer(Modifier.width(6.dp))
+                            Text(if (due == 0L) "Choisir" else dayFmt(due, "dd/MM/yyyy"))
+                        }
+                        if (due != 0L) TextButton(onClick = { due = 0L }) { Text("Aucune") }
+                    }
+                } else {
+                    OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    UnitPicker(unit) { unit = it }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FieldLabel("Catégorie"); Spacer(Modifier.width(8.dp))
+                        CategoryChip(cat ?: "Automatique") { picking = true }
+                    }
+                }
+                FieldLabel("Photos")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item?.let { list.photosOf(it.id) }.orEmpty().forEach { t -> PhotoThumb(t, Modifier.size(56.dp)) }
+                    pending.forEach { u -> UriThumb(u) }
+                    Surface(
+                        onClick = {
+                            val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
+                            val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(dir, "photo-${System.currentTimeMillis()}.jpg"))
+                            camUri = u
+                            takePicture.launch(u)
+                        },
+                        shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
+                    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PhotoCamera, "Prendre une photo", tint = CartBlue) } }
+                    Surface(
+                        onClick = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
+                    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PhotoLibrary, "Choisir dans la galerie", tint = CartBlue) } }
+                }
+                if (item == null && !todoMode) {
                     OutlinedButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scanner un code-barres")
                     }
                     (msg ?: if (source.isNotEmpty()) "Code $code · $source" else null)?.let { Text(it, fontSize = 12.sp) }
                 }
                 if (item != null) TextButton(onClick = { Repo.deleteItem(listId, item.id); onDone() }) {
-                    Text("Supprimer le produit", color = Color(0xFFB42318))
+                    Text("Supprimer", color = Color(0xFFB42318))
                 }
             }
         },
         confirmButton = {
             Button(onClick = {
                 val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
-                if (name.isNotBlank()) {
-                    if (item == null) {
-                        Repo.addItem(listId, name.trim(), q, unit, brand.trim(), code, ray)
-                        if (code.isNotEmpty()) Repo.rememberProduct(listId, Product(code, name.trim(), brand.trim(), q, unit, source.ifEmpty { "saisie" }))
-                    } else Repo.editItem(listId, item.id, name.trim(), q, unit, brand.trim())
+                val n = name.trim(); val d = brand.trim()
+                if (n.isNotEmpty()) {
+                    val info = if (todoMode) Repo.TodoInfo(who, prio, due) else null
+                    val id = if (item == null) {
+                        if (todoMode) Repo.addItem(listId, n, 1.0, QtyUnit.PIECE, d, todo = info)
+                        else Repo.addItem(listId, n, q, unit, d, code, ray).also {
+                            if (code.isNotEmpty()) Repo.rememberProduct(listId, Product(code, n, d, q, unit, source.ifEmpty { "saisie" }))
+                        }
+                    } else {
+                        if (todoMode) Repo.editItem(listId, item.id, n, item.qty, item.unit, d, info)
+                        else Repo.editItem(listId, item.id, n, q, unit, d)
+                        item.id
+                    }
+                    val c = cat
+                    if (!todoMode && c != null && (item == null || c != Repo.categoryOf(item) || n != item.name)) Repo.setCategory(n, c)
+                    if (pending.isNotEmpty()) {
+                        val us = pending.toList(); val app = ctx.applicationContext
+                        CoroutineScope(Dispatchers.IO).launch { us.forEach { importTicket(app, listId, it, "photo", id) } }
+                    }
                 }
                 onDone()
             }) { Text("Enregistrer") }
@@ -956,26 +1154,53 @@ private fun CatList(
     }
 }
 
+/** Coche dans l'esprit du logo SyncList : carré dégradé bleu, coche blanche (à droite de la ligne). */
+@Composable
+private fun CheckButton(desc: String, onClick: () -> kotlin.Unit) {
+    Box(
+        Modifier.size(50.dp).clip(RoundedCornerShape(14.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF5B9BFF), Color(0xFF2A4BC8), Color(0xFF0B1F6E))))
+            .clickable(onClickLabel = desc, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.Check, desc, tint = Color.White, modifier = Modifier.size(30.dp)) }
+}
+
+/** Bouton « reporter », toujours tout à gauche. */
+@Composable
+private fun LaterButton(desc: String, onClick: () -> kotlin.Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(14.dp), color = LaterBg, modifier = Modifier.size(50.dp)) {
+        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, desc, tint = LaterOrange) }
+    }
+}
+
+/** Vignette de la première photo liée au produit, s'il y en a une. */
+@Composable
+private fun PhotoBadge(list: ListState, x: Item) {
+    val t = list.photosOf(x.id).lastOrNull() ?: return
+    PhotoThumb(t, Modifier.padding(start = 4.dp).size(38.dp))
+}
+
 @Composable
 private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
     var editing by remember { mutableStateOf<Item?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var creating by remember { mutableStateOf(false) }
+    val cats by Repo.categories.collectAsState()
     CatList(
         list, "shop", list.todo,
         header = {
-            item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("← reporter", color = LaterOrange, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Text("caddie →", color = CartBlue, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            if (list.todo.isEmpty()) item {
+            item { AddButton("Ajouter") { adding = true } }
+            if (list.todo.isEmpty() && list.cart.isNotEmpty()) item {
                 Card {
                     Column(Modifier.padding(16.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Tout est pris.", color = CartBlue, fontWeight = FontWeight.Bold)
-                        TextButton(onClick = goCart) { Text("Voir le caddie") }
+                        TextButton(onClick = goCart) { Text("Voir les produits pris") }
                     }
                 }
             }
+        },
+        footer = {
+            item { OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ Nouvelle catégorie") } }
         },
     ) { x, handle, isNew ->
         Card(
@@ -983,40 +1208,38 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
             border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
         ) {
             Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Reporter tout à gauche, caddie tout à droite : jamais côte à côte.
-                Surface(
-                    onClick = { Repo.setStatus(list.id, x.id, Status.LATER) },
-                    shape = RoundedCornerShape(12.dp), color = LaterBg, modifier = Modifier.size(52.dp),
-                ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, "Reporter ${x.name}", tint = LaterOrange) } }
-                Box(Modifier.padding(start = 4.dp)) { handle() }
+                // Reporter tout à gauche, coche tout à droite : jamais côte à côte.
+                LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
+                Box(Modifier.padding(start = 2.dp)) { handle() }
+                PhotoBadge(list, x)
                 Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         if (isNew && x.id != Repo.returned.value?.first) NewTag(x.addedBy)
                     }
-                    Text(detail(x), fontSize = 12.sp)
+                    Text(detail(x), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 WarnButton(x, conflicts, list)
                 AskButton(x, list) { ask(x) }
-                Spacer(Modifier.width(14.dp))
-                Surface(
-                    onClick = { Repo.setStatus(list.id, x.id, Status.CART) },
-                    shape = RoundedCornerShape(12.dp), color = CartBlue, modifier = Modifier.size(52.dp),
-                ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AddShoppingCart, "Mettre ${x.name} dans le caddie", tint = Color.White) } }
+                Spacer(Modifier.width(12.dp))
+                CheckButton("Cocher ${x.name} (pris)") { Repo.setStatus(list.id, x.id, Status.CART) }
             }
         }
     }
-    editing?.let { EditDialog(list.id, it) { editing = null } }
+    editing?.let { EditDialog(list, it) { editing = null } }
+    if (adding) EditDialog(list, null) { adding = false }
+    if (creating) CategoryDialog("Nouvelle catégorie", null, cats, onlyNew = true, onPick = { c -> Repo.addCategory(c); creating = false }) { creating = false }
 }
 
-// ---------------------------------------------------------------- 5 Reportés / 6 Caddie
+// ---------------------------------------------------------------- 5 Reportés / 6 Pris
 
 @Composable
 private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
     val color = if (kind == Status.CART) CartBlue else LaterOrange
+    var editing by remember { mutableStateOf<Item?>(null) }
     CatList(
         list, if (kind == Status.CART) "cart" else "later", rows,
-        header = { if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Caddie vide." else "Aucun produit reporté.") } },
+        header = { if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Rien de pris pour l’instant." else "Aucun produit reporté.") } },
     ) { x, handle, _ ->
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1024,31 +1247,186 @@ private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: 
         ) {
             Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 handle()
-                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                    Text("${x.name} · ${detail(x)}", fontWeight = FontWeight.SemiBold)
+                PhotoBadge(list, x)
+                Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp)) {
+                    Text(x.name, fontWeight = FontWeight.SemiBold)
+                    Text(detail(x), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
                     Text((if (kind == Status.CART) "Pris par " else "Reporté par ") + by + " · " + hour(x.statusAt), fontSize = 12.sp, color = color)
                 }
                 WarnButton(x, conflicts, list)
                 AskButton(x, list) { ask(x) }
                 IconButton(onClick = { Repo.setStatus(list.id, x.id, Status.TODO) }) {
-                    if (kind == Status.CART) CartOutIcon("Ressortir ${x.name} du caddie")
-                    else Icon(UTurnRight, "Remettre ${x.name} à prendre", tint = LaterOrange)
+                    Icon(UTurnRight, (if (kind == Status.CART) "Décocher " else "Remettre à prendre ") + x.name, tint = color)
                 }
             }
         }
     }
+    editing?.let { EditDialog(list, it) { editing = null } }
+}
+
+// ---------------------------------------------------------------- To do list : À faire / Reportés / Faits
+
+private val AvatarColors = listOf(CartBlue, Color(0xFFE8730C), Color(0xFF1F9A4A), AskViolet, Color(0xFFB42318), Color(0xFF0E7C86))
+
+private fun memberColor(list: ListState, dev: String) =
+    AvatarColors[list.members.indexOfFirst { it.dev == dev }.coerceAtLeast(0) % AvatarColors.size]
+
+private fun assigneeOf(list: ListState, x: Item) = x.assignee.ifEmpty { list.creator }
+
+private fun memberName(list: ListState, dev: String) = list.members.firstOrNull { it.dev == dev }?.name ?: "?"
+
+@Composable
+private fun Avatar(name: String, color: Color, size: Dp = 28.dp) {
+    Box(Modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
+        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.48f).sp)
+    }
+}
+
+/** Date d'objectif : jour choisi, gardé à minuit UTC (comme le calendrier le donne). */
+private fun dayFmt(t: Long, pattern: String = "dd/MM") =
+    java.text.SimpleDateFormat(pattern, java.util.Locale.FRANCE).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(t))
+
+private fun todayUtc(): Long {
+    val c = java.util.Calendar.getInstance()
+    val u = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+    u.clear(); u.set(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH))
+    return u.timeInMillis
+}
+
+private fun localDay(t: Long) = java.text.SimpleDateFormat("dd/MM", java.util.Locale.FRANCE).format(java.util.Date(t))
+
+@Composable
+private fun PrioTag(p: Int) {
+    val (txt, bg, fg) = when (p) {
+        3 -> Triple("!!!", Color(0xFFFDE2E1), Color(0xFFB42318))
+        1 -> Triple("!", Color(0xFFEEF0F4), Color(0xFF6B7280))
+        else -> Triple("!!", Color(0xFFFDF1E4), LaterOrange)
+    }
+    Text(txt, color = fg, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
+        modifier = Modifier.background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp))
+}
+
+@Composable
+private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
+    val rows = list.items.filter { it.status == status }
+    var sort by rememberSaveable(status) { mutableStateOf(if (status == Status.CART) "did" else "person") }
+    var editing by remember { mutableStateOf<Item?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val ord by Repo.order.collectAsState()
+    val arr by Repo.arrivals.collectAsState()
+    val hl = Repo.highlighted(arr, rememberNow())
+    val drag = rememberDragState()
+    val gap = with(LocalDensity.current) { 6.dp.toPx() }
+    val today = todayUtc()
+    val cur by rememberUpdatedState(list)
+    val mine = Repo.mine(list.id, rows, ord)
+    val groups: List<Pair<String, List<Item>>> = when (sort) {
+        "person" -> mine.groupBy { assigneeOf(list, it) }.entries
+            .sortedBy { (dev, _) -> list.members.indexOfFirst { it.dev == dev }.let { if (it < 0) 999 else it } }
+            .map { (dev, xs) -> memberName(list, dev) to xs }
+        "date" -> {
+            val late = status != Status.CART
+            val byDate = mine.filter { it.due > 0 }.sortedBy { it.due }
+            listOf(
+                "En retard" to byDate.filter { late && it.due < today },
+                "Avec date" to byDate.filterNot { late && it.due < today },
+                "Sans date" to mine.filter { it.due <= 0 },
+            ).filter { it.second.isNotEmpty() }
+        }
+        "prio" -> listOf(3 to "Haute", 2 to "Normale", 1 to "Basse").map { (p, l) -> l to mine.filter { it.prio.coerceIn(1, 3) == p } }.filter { it.second.isNotEmpty() }
+        else -> if (status == Status.CART) mine.sortedByDescending { it.statusAt }.groupBy { "Fait le " + localDay(it.statusAt) }.toList()
+            else listOf((if (status == Status.LATER) "Reporté" else "Pas encore fait") to mine).filter { it.second.isNotEmpty() }
+    }
+    val canMove = sort == "person" || sort == "prio"
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
+            val n = rows.size
+            Text(
+                buildAnnotatedString {
+                    withStyle(num) { append("$n") }
+                    append(when (status) { Status.TODO -> " à faire"; Status.LATER -> if (n > 1) " reportés" else " reporté"; else -> if (n > 1) " faits" else " fait" })
+                },
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+        if (status == Status.TODO) item { AddButton("Ajouter") { adding = true } }
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("person" to "Personne", "date" to "Date", "prio" to "Priorité", "did" to "Effectué").forEach { (k, l) ->
+                    FilterChip(selected = sort == k, onClick = { sort = k }, label = { Text(l) })
+                }
+            }
+        }
+        if (rows.isEmpty()) item {
+            Text(when (status) { Status.TODO -> "Rien à faire."; Status.LATER -> "Rien de reporté."; else -> "Rien de fait pour l’instant." }, modifier = Modifier.padding(8.dp))
+        }
+        groups.forEach { (title, xs) ->
+            item(key = "h:$title") {
+                Text(title.uppercase() + " · " + xs.size, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+            }
+            items(xs, key = { it.id }) { x ->
+                val isNew = x.id in hl
+                Card(
+                    modifier = Modifier.dragRow(drag, x.id),
+                    colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
+                ) {
+                    Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (status == Status.TODO) LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
+                        if (canMove) DragHandle(drag, x.id, x.name, gap) { d -> val l = cur; Repo.move(l.id, l.items, xs, x.id, d) }
+                        else Spacer(Modifier.width(8.dp))
+                        PhotoBadge(list, x)
+                        Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                if (isNew) NewTag(x.addedBy)
+                            }
+                            if (x.brand.isNotBlank()) Text(x.brand, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val dev = assigneeOf(list, x)
+                                Avatar(memberName(list, dev), memberColor(list, dev), 18.dp)
+                                PrioTag(x.prio)
+                                if (x.due > 0) {
+                                    val late = status != Status.CART && x.due < today
+                                    Text(
+                                        if (late) "en retard · ${dayFmt(x.due)}" else "avant le ${dayFmt(x.due)}", fontSize = 12.sp,
+                                        color = if (late) Color(0xFFB42318) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (late) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                }
+                                if (status != Status.TODO) {
+                                    val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
+                                    Text((if (status == Status.CART) "fait par " else "reporté par ") + by + " le " + localDay(x.statusAt), fontSize = 12.sp,
+                                        color = if (status == Status.CART) CartBlue else LaterOrange)
+                                }
+                            }
+                        }
+                        WarnButton(x, conflicts, list)
+                        AskButton(x, list) { ask(x) }
+                        Spacer(Modifier.width(8.dp))
+                        if (status == Status.TODO) CheckButton("Marquer ${x.name} comme fait") { Repo.setStatus(list.id, x.id, Status.CART) }
+                        else IconButton(onClick = { Repo.setStatus(list.id, x.id, Status.TODO) }) {
+                            Icon(UTurnRight, "Remettre ${x.name} à faire", tint = if (status == Status.CART) CartBlue else LaterOrange)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    editing?.let { EditDialog(list, it) { editing = null } }
+    if (adding) EditDialog(list, null) { adding = false }
 }
 
 private fun hour(t: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(t))
 
-// ---------------------------------------------------------------- 7 Ticket
+// ---------------------------------------------------------------- 7 Photos
 
 @Composable
-private fun TicketScreen(list: ListState) {
+private fun PhotosScreen(list: ListState) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val filesTick by Repo.ticketFiles.collectAsState()
     var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     fun importUri(u: Uri, source: String) {
@@ -1064,75 +1442,96 @@ private fun TicketScreen(list: ListState) {
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) importUri(u, "gallery") }
     val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) importUri(u, "file") }
 
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Button(onClick = {
+            AddButton("Prendre une photo") {
                 val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
-                val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(dir, "ticket.jpg"))
+                val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(dir, "photo-${System.currentTimeMillis()}.jpg"))
                 camUri = u
                 takePicture.launch(u)
-            }, modifier = Modifier.fillMaxWidth()) { Text("Appareil photo") }
+            }
         }
         item {
-            OutlinedButton(onClick = {
-                pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }, modifier = Modifier.fillMaxWidth()) { Text("Photo existante") }
-        }
-        item {
-            OutlinedButton(onClick = { openDoc.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Image ou PDF")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galerie")
+                }
+                OutlinedButton(onClick = { openDoc.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.weight(1f)) { Text("Image ou PDF") }
             }
         }
         error?.let { e -> item { Text(e, color = LaterOrange, fontSize = 12.sp) } }
-        item { Text("TICKETS · ${list.tickets.size}", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
-        if (list.tickets.isEmpty()) item { Text("Aucun ticket.") }
-        items(list.tickets.reversed(), key = { it.id }) { t -> TicketRow(t, filesTick) }
-    }
-}
-
-@Composable
-private fun TicketRow(t: Ticket, filesTick: Int) {
-    val ctx = LocalContext.current
-    val file = remember(t.id, filesTick) { Repo.ticketFile(t.id) }
-    val thumb = remember(t.id, filesTick) {
-        if (file == null || !t.mime.startsWith("image")) null else runCatching {
-            val o = BitmapFactory.Options().apply { inSampleSize = 8 }
-            BitmapFactory.decodeFile(file.path, o)?.asImageBitmap()
-        }.getOrNull()
-    }
-    val srcLabel = when (t.source) { "camera" -> "Photo prise"; "gallery" -> "Photo de la galerie"; else -> "Fichier importé" }
-    Card(Modifier.fillMaxWidth().clickable(enabled = file != null) {
-        val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file!!)
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, t.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        runCatching { ctx.startActivity(i) }
-    }) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 44.dp, height = 56.dp).background(Color(0xFFF4F1E8), RoundedCornerShape(4.dp)), contentAlignment = Alignment.Center) {
-                if (thumb != null) Image(thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Text(if (t.mime == "application/pdf") "PDF" else "…", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.fileName.ifBlank { "Ticket de caisse" }, fontWeight = FontWeight.SemiBold)
-                val by = if (t.who == Repo.name.value) "vous" else t.who
-                Text("$srcLabel par $by à ${hour(t.at)}" + if (file == null) " · réception en cours…" else "", fontSize = 12.sp)
+        if (list.tickets.isEmpty()) item { Text("Aucune photo.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        items(list.tickets.reversed().chunked(3), key = { it.first().id }) { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { t ->
+                    Column(Modifier.weight(1f)) {
+                        PhotoThumb(t, Modifier.fillMaxWidth().aspectRatio(1f))
+                        val about = list.item(t.item.ifEmpty { null })?.name
+                        Text(
+                            (about ?: t.fileName.ifBlank { "Photo" }) + " · " + localDay(t.at),
+                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontWeight = if (about != null) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** Copie l'image (réduite) ou le PDF dans l'appli et l'ajoute à la liste. Renvoie un message d'erreur, ou null. */
-private fun importTicket(ctx: Context, listId: String, u: Uri, source: String): String? = runCatching {
+/** Vignette d'une photo (ou d'un PDF) de la liste ; un appui l'ouvre en grand. */
+@Composable
+private fun PhotoThumb(t: Ticket, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val tick by Repo.ticketFiles.collectAsState()
+    val file = remember(t.id, tick) { Repo.ticketFile(t.id) }
+    val thumb = remember(t.id, tick) {
+        if (file == null || !t.mime.startsWith("image")) null else runCatching {
+            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
+        }.getOrNull()
+    }
+    Box(
+        modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)).clickable(enabled = file != null) {
+            val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file!!)
+            val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, t.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            runCatching { ctx.startActivity(i) }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (thumb != null) Image(thumb, "Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else if (t.mime == "application/pdf") Text("PDF", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        else Text("…", color = CartBlue, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Vignette d'une photo pas encore enregistrée (fenêtre Ajouter). */
+@Composable
+private fun UriThumb(u: Uri) {
+    val ctx = LocalContext.current
+    val bmp = remember(u) {
+        runCatching {
+            ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 8 }) }?.asImageBitmap()
+        }.getOrNull()
+    }
+    Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)), contentAlignment = Alignment.Center) {
+        if (bmp != null) Image(bmp, "Nouvelle photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Icon(Icons.Filled.PhotoCamera, null, tint = CartBlue)
+    }
+}
+
+/** Copie l'image (réduite) ou le PDF dans l'appli et l'ajoute à la liste (liée à [item] s'il est donné). Renvoie un message d'erreur, ou null. */
+private fun importTicket(ctx: Context, listId: String, u: Uri, source: String, item: String = ""): String? = runCatching {
     val cr = ctx.contentResolver
     val mime = cr.getType(u) ?: if (source == "file") "application/pdf" else "image/jpeg"
-    var fileName = "ticket"
-    cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+    var fileName = "Photo"
+    if (source == "file") cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) fileName = c.getString(0) ?: fileName
     }
     if (mime == "application/pdf") {
         val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
         if (bytes.size > 5_000_000) return "PDF trop gros (5 Mo maximum)."
-        Repo.addTicket(listId, source, mime, fileName, bytes)
+        Repo.addTicket(listId, source, mime, fileName, bytes, item)
     } else {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -1142,7 +1541,7 @@ private fun importTicket(ctx: Context, listId: String, u: Uri, source: String): 
             ?: return "Image illisible."
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
-        Repo.addTicket(listId, source, "image/jpeg", if (source == "file") fileName else "Ticket de caisse", out.toByteArray())
+        Repo.addTicket(listId, source, "image/jpeg", fileName, out.toByteArray(), item)
     }
     null
 }.getOrElse { "Import impossible : ${it.message}" }
@@ -1156,9 +1555,9 @@ private fun AskButton(x: Item, list: ListState, onClick: () -> kotlin.Unit) {
     val n = Repo.unread(list, seenNow).count { it.second == x.id } // seulement les nouveaux messages
     Box(contentAlignment = Alignment.TopEnd) {
         Surface(
-            onClick = onClick, shape = CircleShape, border = BorderStroke(1.5.dp, Color(0xFFD9C8EC)),
-            color = if (any) Color(0xFFF3ECFA) else MaterialTheme.colorScheme.surface, modifier = Modifier.size(36.dp),
-        ) { Box(contentAlignment = Alignment.Center) { Text("?", color = AskViolet, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) } }
+            onClick = onClick, shape = CircleShape, border = BorderStroke(1.5.dp, Color(0xFFC9D3F2)),
+            color = if (any) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surface, modifier = Modifier.size(36.dp),
+        ) { Box(contentAlignment = Alignment.Center) { Text("?", color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp) } }
         if (n > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$n", color = Color.White) }
     }
 }
@@ -1195,10 +1594,15 @@ private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState) {
     }
 }
 
+/** Rappel du produit ou de l'item en tête d'une question : selon le type de liste. */
+private fun aboutLine(list: ListState, x: Item): String =
+    if (list.isTodo) "À propos de « ${x.name} » · " + memberName(list, assigneeOf(list, x)) + (if (x.due > 0) " · avant le ${dayFmt(x.due)}" else "")
+    else "Pour ${x.name} · ${formatQty(x.qty, x.unit)}"
+
 @Composable
 private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.Unit) {
     val item = list.item(itemId)
-    val prefix = item?.let { "Pour ${it.name}" + (if (it.brand.isNotBlank()) " (${it.brand})" else "") + " en quantité ${formatQty(it.qty, it.unit)} : " } ?: ""
+    val prefix = item?.let { aboutLine(list, it) + " : " } ?: ""
     var text by remember(itemId) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(prefix, androidx.compose.ui.text.TextRange(prefix.length))) }
     var replyTo by remember { mutableStateOf<String?>(null) }
     var reply by remember { mutableStateOf("") }
@@ -1210,7 +1614,7 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
             navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Fermer") } },
             title = {
                 Column {
-                    Text("Questions à tous", fontWeight = FontWeight.Bold)
+                    Text("Messages", fontWeight = FontWeight.Bold)
                     Text(if (item != null) "Nouvelle question sur « ${item.name} »" else "${Repo.displayName(list)} · questions générales", fontSize = 12.sp)
                 }
             },
@@ -1223,13 +1627,13 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
                     val about = list.item(q.itemId)
                     val fresh = q.id in wasUnread || q.answers.any { Repo.answerKey(q.id, it) in wasUnread }
                     Card(
-                        border = if (fresh || (q.itemId != null && q.itemId == itemId)) BorderStroke(1.5.dp, AskViolet) else null,
-                        colors = if (fresh) CardDefaults.cardColors(containerColor = Color(0xFFF3ECFA)) else CardDefaults.cardColors(),
+                        border = if (fresh || (q.itemId != null && q.itemId == itemId)) BorderStroke(1.5.dp, CartBlue) else null,
+                        colors = if (fresh) CardDefaults.cardColors(containerColor = Color(0xFFE4E9FA)) else CardDefaults.cardColors(),
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                if (about != null) "À propos de : ${about.name} · ${formatQty(about.qty, about.unit)}" else "Question générale",
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (about != null) AskViolet else Color.Gray,
+                                if (about != null) aboutLine(list, about) else "Question générale",
+                                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (about != null) CartBlue else Color.Gray,
                             )
                             Text("${if (q.who == Repo.name.value) "Vous" else q.who} · ${hour(q.at)}", fontSize = 12.sp)
                             Text(q.text, fontWeight = FontWeight.SemiBold)
@@ -1278,15 +1682,6 @@ private val UTurnRight: ImageVector by lazy {
             strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
         )
     }.build()
-}
-
-/** Caddie avec une flèche qui sort (« ressortir du caddie »). */
-@Composable
-private fun CartOutIcon(desc: String) {
-    Box(Modifier.size(28.dp)) {
-        Icon(Icons.Filled.ShoppingCart, desc, tint = CartBlue, modifier = Modifier.size(22.dp).align(Alignment.BottomStart))
-        Icon(Icons.Filled.NorthEast, null, tint = LaterOrange, modifier = Modifier.size(14.dp).align(Alignment.TopEnd))
-    }
 }
 
 /** Bulle d'état de connexion (onglet Partager) : même taille, seuls le texte et la couleur changent. */

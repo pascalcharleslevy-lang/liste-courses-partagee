@@ -1,26 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Logo « Un caddie pour deux » : un caddie au centre, une main de chaque côté (source : docs/logo/logo.svg) -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10"
-        android:pathData="M24,54 a30,30 0 1,0 60,0 a30,30 0 1,0 -60,0 Z" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.2" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M30,38 H37 L43,63 H71 L77,45 H39.5" />
-    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.75" android:strokeWidth="1.8" android:strokeLineCap="round"
-        android:pathData="M41.5,51 H74.5 M43,57 H72.5" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M42.2,71 a3.8,3.8 0 1,0 7.6,0 a3.8,3.8 0 1,0 -7.6,0 Z M64.2,71 a3.8,3.8 0 1,0 7.6,0 a3.8,3.8 0 1,0 -7.6,0 Z" />
-    <group android:translateX="18" android:translateY="32">
-        <path android:fillColor="#FFD45C" android:pathData="M2,0 H5 Q7,0 7,2 V10 Q7,12 5,12 H2 Q0,12 0,10 V2 Q0,0 2,0 Z" />
-        <path android:fillColor="#F7C9A1" android:pathData="M5,0.5 H11 Q16,0.5 16,6 Q16,11.5 11,11.5 H5 Z" />
-        <path android:fillColor="#F7C9A1" android:pathData="M9,0.8 Q11,-3.5 15,-2.5 Q16.5,-0.5 14,1.5 Z" />
-        <path android:strokeColor="#D08F62" android:strokeWidth="0.9" android:strokeLineCap="round" android:pathData="M10,4 H14.5 M10,8 H15" />
-    </group>
-    <group android:translateX="90" android:translateY="39" android:scaleX="-1">
-        <path android:fillColor="#F0A04B" android:pathData="M2,0 H5 Q7,0 7,2 V10 Q7,12 5,12 H2 Q0,12 0,10 V2 Q0,0 2,0 Z" />
-        <path android:fillColor="#E9B48A" android:pathData="M5,0.5 H11 Q16,0.5 16,6 Q16,11.5 11,11.5 H5 Z" />
-        <path android:fillColor="#E9B48A" android:pathData="M9,0.8 Q11,-3.5 15,-2.5 Q16.5,-0.5 14,1.5 Z" />
-        <path android:strokeColor="#B9774B" android:strokeWidth="0.9" android:strokeLineCap="round" android:pathData="M10,4 H14.5 M10,8 H15" />
-    </group>
-</vector>
+<!-- Calque avant vide : tout le logo SyncList est dans le fond (ic_launcher_art.png). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+</shape>

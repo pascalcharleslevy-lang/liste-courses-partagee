@@ -58,6 +58,7 @@ object Repo {
         layoutFile = File(ctx.filesDir, "categories.json")
         shopFile = File(ctx.filesDir, "shop-order.json")
         ConnLog.init(File(ctx.filesDir, "connlog.json"))
+        loadListsLayout(File(ctx.filesDir, "listes.json"))
         runCatching {
             val o = JSONObject(shopFile.readText())
             val c = o.optJSONArray("cats")?.let { a -> List(a.length()) { a.getString(it) } }
@@ -358,9 +359,10 @@ object Repo {
         val prod = JSONObject()
         st.items.forEach { prod.put(Categories.normalize(it.name), categoryOf(it)) }
         val o = op(listId, "layout") {
-            put("cats", org.json.JSONArray(_cats.value))
+            // l'ordre affiché (Courses, depuis la 2.0.0 où Ajout est fusionné dans Courses)
+            put("cats", org.json.JSONArray(shopCats()))
             put("prod", prod)
-            put("order", org.json.JSONArray(arrange(listId, st.items).map { it.id }))
+            put("order", org.json.JSONArray(arrangeShop(listId, st.items).map { it.id }))
         } ?: return
         handledLayouts.add(o.getString("id")); saveHandled()
         notice.value = "Organisation envoyée"
@@ -507,14 +509,17 @@ object Repo {
 
     // ---------- Listes ----------
 
-    fun createList(name: String, from: String? = null, onlyLater: Boolean = false): String {
+    fun createList(name: String, from: String? = null, onlyLater: Boolean = false, kind: String = "shop"): String {
         val id = newId()
         val doc = ListDoc(id, UUID.randomUUID().toString().replace("-", "").take(24))
         synchronized(this) { docs[id] = doc }
         op(id, "name") { put("name", name) }
+        op(id, "kind") { put("kind", kind) }
         op(id, "member") { put("target", deviceId); put("name", _name.value); put("state", "active") }
         val src = from?.let { docs[it]?.state() }
-        src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach { addItem(id, it.name, it.qty, it.unit, it.brand) }
+        src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach {
+            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due).takeIf { kind == "todo" })
+        }
         return id
     }
 
@@ -528,14 +533,113 @@ object Repo {
         publish()
     }
 
+    /** Supprime la liste de ce téléphone : se désinscrit si d'autres la partagent, sinon l'efface. */
+    fun deleteList(listId: String) {
+        val st = docs[listId]?.state() ?: return
+        if (st.members.count { it.active } > 1 && st.members.any { it.dev == deviceId && it.active }) removeMember(listId, deviceId, _name.value)
+        else deleteLocal(listId)
+        val l = _listsLayout.value
+        _listsLayout.value = l.copy(order = l.order - listId, groupOf = l.groupOf - listId)
+        saveListsLayout()
+    }
+
+    // ---------- Onglet Listes : ordre et groupes, propres à ce téléphone (jamais synchronisés) ----------
+
+    data class ListsLayout(
+        val order: List<String> = emptyList(),
+        val groups: List<String> = emptyList(),
+        val groupOf: Map<String, String> = emptyMap(),
+        val closed: Set<String> = emptySet(),
+    )
+    private lateinit var listsFile: File
+    private val _listsLayout = MutableStateFlow(ListsLayout())
+    val listsLayout: StateFlow<ListsLayout> = _listsLayout
+
+    private fun loadListsLayout(f: File) {
+        listsFile = f
+        runCatching {
+            val o = JSONObject(f.readText())
+            fun arr(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
+            val g = o.optJSONObject("groupOf") ?: JSONObject()
+            _listsLayout.value = ListsLayout(arr("order"), arr("groups"), g.keys().asSequence().associateWith { g.getString(it) }, arr("closed").toSet())
+        }
+    }
+
+    private fun saveListsLayout() = runCatching {
+        val l = _listsLayout.value
+        val g = JSONObject(); l.groupOf.forEach { (k, v) -> g.put(k, v) }
+        listsFile.writeText(
+            JSONObject().put("order", org.json.JSONArray(l.order)).put("groups", org.json.JSONArray(l.groups))
+                .put("groupOf", g).put("closed", org.json.JSONArray(l.closed.toList())).toString()
+        )
+    }
+
+    /** Les listes dans l'ordre choisi sur ce téléphone (les nouvelles en fin). */
+    fun arrangeLists(ls: List<ListState>, l: ListsLayout = _listsLayout.value): List<ListState> {
+        val pos = l.order.withIndex().associate { it.value to it.index }
+        return ls.withIndex().sortedBy { (i, x) -> pos[x.id] ?: (pos.size + i) }.map { it.value }
+    }
+
+    /** Fait monter (-1) ou descendre (+1) une liste parmi ses voisines [visible]. */
+    fun moveList(all: List<ListState>, visible: List<String>, id: String, delta: Int): Boolean {
+        val i = visible.indexOf(id); val j = i + delta
+        if (i < 0 || j !in visible.indices) return false
+        val full = arrangeLists(all).map { it.id }.toMutableList()
+        val a = full.indexOf(visible[i]); val b = full.indexOf(visible[j])
+        if (a < 0 || b < 0) return false
+        full[a] = visible[j]; full[b] = visible[i]
+        _listsLayout.value = _listsLayout.value.copy(order = full)
+        saveListsLayout()
+        return true
+    }
+
+    /** Range une liste dans un groupe (créé au besoin), ou l'en sort (group = null). */
+    fun setListGroup(listId: String, group: String?) {
+        val l = _listsLayout.value
+        val g = group?.trim()?.takeIf { it.isNotEmpty() }
+        _listsLayout.value = l.copy(
+            groupOf = if (g == null) l.groupOf - listId else l.groupOf + (listId to g),
+            groups = if (g == null || g in l.groups) l.groups else l.groups + g,
+        )
+        saveListsLayout()
+    }
+
+    fun moveGroup(group: String, visible: List<String>, delta: Int): Boolean {
+        val i = visible.indexOf(group); val j = i + delta
+        if (i < 0 || j !in visible.indices) return false
+        val l = _listsLayout.value.groups.toMutableList()
+        val a = l.indexOf(visible[i]); val b = l.indexOf(visible[j])
+        if (a < 0 || b < 0) return false
+        l[a] = visible[j]; l[b] = visible[i]
+        _listsLayout.value = _listsLayout.value.copy(groups = l)
+        saveListsLayout()
+        return true
+    }
+
+    fun toggleGroup(group: String) {
+        val l = _listsLayout.value
+        _listsLayout.value = l.copy(closed = if (group in l.closed) l.closed - group else l.closed + group)
+        saveListsLayout()
+    }
+
     // ---------- Produits ----------
 
-    fun addItem(listId: String, name: String, qty: Double, unit: QtyUnit, brand: String = "", barcode: String = "", ray: String = "") {
-        op(listId, "add", newId()) {
+    /** Champs propres à une To do list. */
+    data class TodoInfo(val assignee: String, val prio: Int, val due: Long)
+
+    /** Ajoute un produit (ou un item de To do list) ; renvoie son identifiant. */
+    fun addItem(
+        listId: String, name: String, qty: Double, unit: QtyUnit, brand: String = "", barcode: String = "", ray: String = "",
+        todo: TodoInfo? = null,
+    ): String {
+        val id = newId()
+        op(listId, "add", id) {
             put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand); put("s", "todo")
             if (barcode.isNotEmpty()) put("code", barcode)
             if (ray.isNotEmpty()) put("ray", ray)
+            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due) }
         }
+        return id
     }
 
     /** Mémorise un produit scanné dans la liste : les autres participants n'auront plus à le chercher. */
@@ -550,10 +654,12 @@ object Repo {
 
     // ---------- Tickets de caisse ----------
 
-    fun addTicket(listId: String, source: String, mime: String, fileName: String, bytes: ByteArray) {
+    /** Photo ou ticket de la liste ; [item] la lie à un produit / item. */
+    fun addTicket(listId: String, source: String, mime: String, fileName: String, bytes: ByteArray, item: String = "") {
         val id = newId()
         File(ticketDir, id).writeBytes(bytes)
-        op(listId, "ticket", id) { put("src", source); put("mime", mime); put("file", fileName) }
+        ticketFiles.value = ticketFiles.value + 1
+        op(listId, "ticket", id) { put("src", source); put("mime", mime); put("file", fileName); if (item.isNotEmpty()) put("item", item) }
     }
 
     fun ticketFile(id: String): File? = File(ticketDir, id).takeIf { it.exists() }
@@ -568,8 +674,11 @@ object Repo {
     fun missingTickets(listId: String): List<String> =
         docs[listId]?.state()?.tickets?.filter { ticketFile(it.id) == null }?.map { it.id } ?: emptyList()
 
-    fun editItem(listId: String, itemId: String, name: String, qty: Double, unit: QtyUnit, brand: String) {
-        op(listId, "edit", itemId) { put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand) }
+    fun editItem(listId: String, itemId: String, name: String, qty: Double, unit: QtyUnit, brand: String, todo: TodoInfo? = null) {
+        op(listId, "edit", itemId) {
+            put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand)
+            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due) }
+        }
     }
 
     fun deleteItem(listId: String, itemId: String) { op(listId, "del", itemId) }
@@ -596,10 +705,10 @@ object Repo {
         val doc = docs[listId] ?: return ""
         val st = doc.state()
         val link = "$INVITE_BASE#" + listOf(doc.id, doc.key, Uri.encode(st.name)).joinToString(".")
-        return "🛒 *Inscription à la liste « ${st.name} »*\n" +
+        return "📋 *Inscription à la liste « ${st.name} »*\n" +
             "${_name.value} vous invite. Touchez ce lien :\n$link\n\n" +
             "📲 *Téléchargement de l’application*\n" +
-            "Si vous n’avez pas encore l’appli Un caddie pour deux (Android) :\n$DOWNLOAD_PAGE"
+            "Si vous n’avez pas encore l’appli SyncList (Android) :\n$DOWNLOAD_PAGE"
     }
 
     /** Rejoint une liste à partir du texte d'invitation. Renvoie l'id de la liste, ou null. */
@@ -657,6 +766,8 @@ object Repo {
         val added = synchronized(this) { doc.add(o) }
         if (!added) return
         if (o.optString("t") == "add" && o.optString("dev") != deviceId) noteArrivals(listOf(o.optString("i")))
+        // To do list : un item qu'un autre vient de vous confier est signalé comme nouveau
+        if (o.optString("t") == "edit" && o.optString("dev") != deviceId && o.optString("to") == deviceId) noteArrivals(listOf(o.optString("i")))
         if (o.optString("t") == "layout") checkLayouts(listId)
         save(doc)
         publish()
@@ -665,13 +776,13 @@ object Repo {
         val item = st.item(o.optString("i"))?.name
         notice.value = when (o.optString("t")) {
             "status" -> when (o.optString("s")) {
-                "cart" -> "$who a mis « $item » au caddie"
+                "cart" -> if (st.isTodo) "$who a fait « $item »" else "$who a pris « $item »"
                 "later" -> "$who a reporté « $item »"
                 else -> "$who a remis « $item » à prendre"
             }
             "add" -> "$who a ajouté « ${o.optString("name")} »"
             "ask" -> "Question de $who"
-            "ticket" -> "$who a ajouté un ticket de caisse"
+            "ticket" -> "$who a ajouté une photo"
             "answer" -> "Réponse de $who"
             "member" -> if (o.optString("state") == "active") "${o.optString("name")} a rejoint la liste" else null
             else -> null

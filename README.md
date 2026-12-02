@@ -1,6 +1,6 @@
-# Un caddie pour deux (Android)
+# SyncList (Android) — ex « Un caddie pour deux »
 
-<img src="docs/logo/logo.svg" width="96" alt="Logo : un caddie et deux mains">
+<img src="docs/logo/synclist.png" width="96" alt="Logo SyncList">
 
 Liste de courses partagée en temps réel, sans serveur.
 
@@ -192,7 +192,7 @@ La clé de la liste (partagée par l'invitation) chiffre les messages de mise en
 ## Installer le prototype (étape 2)
 
 Chaque envoi sur `main` compile l'APK sur GitHub (`.github/workflows/apk.yml`) et le publie dans la
-version « prototype » (onglet Releases). Sur le téléphone : télécharger `un-caddie-pour-deux.apk`, l'ouvrir,
+version « prototype » (onglet Releases). Sur le téléphone : télécharger `synclist-X.Y.Z.apk`, l'ouvrir,
 autoriser l'installation d'applis inconnues, puis accepter Bluetooth / appareils à proximité / position.
 Les versions suivantes s'installent par-dessus (même clé de test, `app/debug.keystore`).
 
