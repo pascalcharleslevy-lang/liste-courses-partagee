@@ -697,13 +697,13 @@ private fun GroupDialog(lists: List<ListState>, onDone: () -> kotlin.Unit) {
 private val NewBg = Color(0xFFFFF3C4)
 
 @Composable
-private fun NewTag(by: String) {
+private fun NewTag(by: String, modifier: Modifier = Modifier) {
     Text(
         "Nouveau" + if (by.isNotBlank() && by != Repo.name.value) " · $by" else "",
         fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A6A00),
         // une seule ligne, largeur bornée : sinon, à court de place, l'étiquette s'écrit lettre par lettre en hauteur
         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = 6.dp).widthIn(max = 110.dp).background(Color(0xFFFFE58A), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
+        modifier = modifier.widthIn(max = 160.dp).background(Color(0xFFFFE58A), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
     )
 }
 
@@ -1264,10 +1264,9 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
                 PhotoBadge(list, x)
                 Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
-                        if (isNew && x.id != Repo.returned.value?.first) NewTag(x.addedBy)
-                    }
+                    // titre sur toute la largeur ; l'étiquette « Nouveau » va sur la ligne du dessous
+                    Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    if (isNew && x.id != Repo.returned.value?.first) NewTag(x.addedBy, Modifier.padding(vertical = 2.dp))
                     Text(detail(x), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 WarnButton(x, conflicts, list)
@@ -1472,12 +1471,11 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                         if (status == Status.TODO) LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
                         PhotoBadge(list, x)
                         Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
-                                if (isNew) NewTag(x.addedBy)
-                            }
+                            // titre sur toute la largeur ; l'étiquette « Nouveau » va sur la ligne du dessous
+                            Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             if (x.brand.isNotBlank()) Text(x.brand, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                if (isNew) NewTag(x.addedBy, Modifier.align(Alignment.CenterVertically))
                                 val dev = assigneeOf(list, x)
                                 NamePill(memberName(list, dev), memberColor(list, dev))
                                 PrioTag(x.prio)

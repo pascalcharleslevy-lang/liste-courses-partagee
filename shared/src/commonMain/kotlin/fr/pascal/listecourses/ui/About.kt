@@ -41,6 +41,9 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.3.1" to listOf(
+            "Les titres des produits et des tâches prennent à nouveau toute la largeur : l’étiquette « Nouveau » passe sur la ligne du dessous.",
+        ),
         "2.3.0" to listOf(
             "L’application s’appelle maintenant ListUp.",
             "Touchez le logo de l’écran Listes pour voir la version et ses nouveautés. Touchez le gros logo pour revenir.",
