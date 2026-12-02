@@ -198,7 +198,7 @@ private enum class Tab(val key: String, val icon: ImageVector) {
         SHOP -> if (todo) "À faire" else "Courses"
         LATER -> "Reportés"
         CART -> if (todo) "Faits" else "Pris"
-        TICKET -> "Photos"
+        TICKET -> "Joindre des documents"
     }
 }
 
@@ -300,8 +300,7 @@ fun App() {
                     Column {
                         Text(if (home) "SyncList" else Repo.displayName(list!!), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            if (home) "Version ${fr.pascal.listecourses.BuildConfig.VERSION_NAME}"
-                            else tab.label(todo) + " · " + if (todo) "To do list" else "Shopping list",
+                            if (home) fr.pascal.listecourses.BuildConfig.VERSION_NAME else tab.label(todo),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                         )
                     }
@@ -1070,7 +1069,7 @@ private fun ShareScreen(list: ListState) {
         if (others.isNotEmpty()) item {
             var ask by remember { mutableStateOf(false) }
             OutlinedButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.5.dp, CartBlue)) {
-                Text("Diffuser mon organisation", color = CartBlue, fontWeight = FontWeight.Bold)
+                Text("Diffuser mon organisation de liste", color = CartBlue, fontWeight = FontWeight.Bold)
             }
             if (ask) AlertDialog(
                 onDismissRequest = { ask = false },
