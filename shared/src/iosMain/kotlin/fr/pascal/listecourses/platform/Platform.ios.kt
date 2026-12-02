@@ -54,17 +54,21 @@ actual val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.corout
 
 actual fun httpGetText(url: String, userAgent: String): String? {
     val u = platform.Foundation.NSURL.URLWithString(url) ?: return null
-    val req = platform.Foundation.NSMutableURLRequest.requestWithURL(u, platform.Foundation.NSURLRequestUseProtocolCachePolicy, 8.0)
+    val req = platform.Foundation.NSMutableURLRequest(uRL = u, cachePolicy = platform.Foundation.NSURLRequestUseProtocolCachePolicy, timeoutInterval = 8.0)
     req.setValue(userAgent, forHTTPHeaderField = "User-Agent")
     val done = platform.darwin.dispatch_semaphore_create(0)
     var result: String? = null
-    platform.Foundation.NSURLSession.sharedSession.dataTaskWithRequest(req) { data, response, error ->
-        val code = (response as? platform.Foundation.NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-        if (error == null && code == 200 && data != null) {
-            result = platform.Foundation.NSString.create(data = data, encoding = platform.Foundation.NSUTF8StringEncoding)?.toString()
-        }
-        platform.darwin.dispatch_semaphore_signal(done)
-    }.resume()
+    val task = platform.Foundation.NSURLSession.sharedSession.dataTaskWithRequest(
+        req,
+        completionHandler = { data: platform.Foundation.NSData?, response: platform.Foundation.NSURLResponse?, error: platform.Foundation.NSError? ->
+            val code = (response as? platform.Foundation.NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
+            if (error == null && code == 200 && data != null) {
+                result = platform.Foundation.NSString.create(data = data, encoding = platform.Foundation.NSUTF8StringEncoding)?.toString()
+            }
+            platform.darwin.dispatch_semaphore_signal(done)
+        },
+    )
+    task.resume()
     platform.darwin.dispatch_semaphore_wait(done, platform.darwin.dispatch_time(platform.darwin.DISPATCH_TIME_NOW, 10_000_000_000L))
     return result
 }

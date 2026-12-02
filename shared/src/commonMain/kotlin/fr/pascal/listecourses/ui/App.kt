@@ -507,6 +507,7 @@ private fun ListRow(
     l: ListState, on: Boolean, drag: DragState, gap: Float, layout: Repo.ListsLayout,
     onOpen: (String) -> kotlin.Unit, move: (Int) -> Boolean,
 ) {
+    val platform = LocalPlatform.current
     var menu by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) } // rename / group / delete
     var text by remember { mutableStateOf("") }
@@ -593,6 +594,7 @@ private fun ListRow(
 /** Nouvelle liste : nom, type (Shopping list ou To do list), et éventuellement repartir d'une liste du même type. */
 @Composable
 private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onOpen: (String) -> kotlin.Unit) {
+    val platform = LocalPlatform.current
     var name by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf<String?>(null) }
     var from by remember { mutableStateOf<String?>(null) }
