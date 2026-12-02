@@ -1356,7 +1356,23 @@ private fun memberName(list: ListState, dev: String) = list.members.firstOrNull 
 @Composable
 private fun Avatar(name: String, color: Color, size: Dp = 28.dp) {
     Box(Modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.48f).sp)
+        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.48f).sp, style = Centered)
+    }
+}
+
+/** Texte centré au pixel près dans sa bulle (sans la marge de police d'Android). */
+private val Centered = androidx.compose.ui.text.TextStyle(
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    ),
+)
+
+/** Personne chargée de l'item : son nom entier, centré dans une bulle de sa couleur. */
+@Composable
+private fun NamePill(name: String, color: Color) {
+    Box(Modifier.height(22.dp).background(color, RoundedCornerShape(11.dp)).padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+        Text(name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = Centered)
     }
 }
 
@@ -1379,8 +1395,9 @@ private fun prioName(p: Int) = when (p) { 3 -> "Haute"; 1 -> "Basse"; else -> "N
 
 @Composable
 private fun PrioTag(p: Int) {
-    Text(prioName(p), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp,
-        modifier = Modifier.background(prioColor(p), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp))
+    Box(Modifier.height(22.dp).background(prioColor(p), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
+        Text(prioName(p), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, style = Centered)
+    }
 }
 
 @Composable
@@ -1464,7 +1481,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                             if (x.brand.isNotBlank()) Text(x.brand, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 val dev = assigneeOf(list, x)
-                                Avatar(memberName(list, dev), memberColor(list, dev), 18.dp)
+                                NamePill(memberName(list, dev), memberColor(list, dev))
                                 PrioTag(x.prio)
                                 if (x.due > 0) {
                                     val late = status != Status.CART && x.due < today
