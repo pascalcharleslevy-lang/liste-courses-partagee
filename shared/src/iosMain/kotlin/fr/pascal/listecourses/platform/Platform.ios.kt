@@ -49,3 +49,22 @@ actual fun secureRandomBytes(n: Int): ByteArray {
 
 // Sur iPhone, le cœur commun est appelé depuis un seul fil d'exécution (celui de l'interface).
 actual inline fun <T> locked(lock: Any, block: () -> T): T = block()
+
+actual val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
+
+actual fun httpGetText(url: String, userAgent: String): String? {
+    val u = platform.Foundation.NSURL.URLWithString(url) ?: return null
+    val req = platform.Foundation.NSMutableURLRequest.requestWithURL(u, platform.Foundation.NSURLRequestUseProtocolCachePolicy, 8.0)
+    req.setValue(userAgent, forHTTPHeaderField = "User-Agent")
+    val done = platform.darwin.dispatch_semaphore_create(0)
+    var result: String? = null
+    platform.Foundation.NSURLSession.sharedSession.dataTaskWithRequest(req) { data, response, error ->
+        val code = (response as? platform.Foundation.NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
+        if (error == null && code == 200 && data != null) {
+            result = platform.Foundation.NSString.create(data = data, encoding = platform.Foundation.NSUTF8StringEncoding)?.toString()
+        }
+        platform.darwin.dispatch_semaphore_signal(done)
+    }.resume()
+    platform.darwin.dispatch_semaphore_wait(done, platform.darwin.dispatch_time(platform.darwin.DISPATCH_TIME_NOW, 10_000_000_000L))
+    return result
+}

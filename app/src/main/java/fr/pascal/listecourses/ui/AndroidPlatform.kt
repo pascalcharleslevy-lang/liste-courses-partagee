@@ -1,0 +1,182 @@
+package fr.pascal.listecourses.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import fr.pascal.listecourses.BuildConfig
+import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.data.Ticket
+import fr.pascal.listecourses.data.UpdateCheck
+import fr.pascal.listecourses.sync.Sync
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** Photo ou document choisi sur le téléphone (adresse Android). */
+private class UriPicked(val uri: Uri) : Picked
+
+/** Les écrans communs, branchés sur Android (mêmes gestes et mêmes écrans système qu'avant). */
+class AndroidPlatform(private val ctx: Context) : AppPlatform {
+    private val app = ctx.applicationContext
+
+    override val version: String = BuildConfig.VERSION_NAME
+    override val newVersion: StateFlow<String?> = UpdateCheck.newVersion
+    override val updateProgress: StateFlow<Float?> = UpdateCheck.progress
+    override suspend fun checkUpdate() { UpdateCheck.check() }
+    override fun installUpdate(scope: CoroutineScope) = UpdateCheck.install(ctx, scope)
+
+    override fun listsChanged() = Sync.listsChanged()
+
+    override fun shareInvite(text: String) {
+        val wa = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).setPackage("com.whatsapp")
+        val any = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Inviter avec…")
+        runCatching { ctx.startActivity(wa) }.onFailure { ctx.startActivity(any) }
+    }
+
+    override fun openDocument(t: Ticket) {
+        val file = Repo.ticketFile(t.id) ?: return
+        val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file.file)
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, t.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { ctx.startActivity(i) }
+    }
+
+    override fun thumbnail(t: Ticket): ImageBitmap? = runCatching {
+        val file = Repo.ticketFile(t.id) ?: return null
+        BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
+    }.getOrNull()
+
+    @Composable
+    override fun rememberAttach(multiple: Boolean, onPicked: (List<Picked>, String) -> Unit): Attach {
+        val c = LocalContext.current
+        var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+        val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+            val u = camUri
+            if (ok && u != null) onPicked(listOf(UriPicked(u)), "camera")
+        }
+        val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { us ->
+            if (us.isNotEmpty()) onPicked(us.map { UriPicked(it) }, "gallery")
+        }
+        val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u ->
+            if (u != null) onPicked(listOf(UriPicked(u)), "gallery")
+        }
+        val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { us ->
+            if (us.isNotEmpty()) onPicked(us.map { UriPicked(it) }, "file")
+        }
+        val pickDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+            if (u != null) onPicked(listOf(UriPicked(u)), "file")
+        }
+        return Attach(
+            takePhoto = {
+                val dir = File(c.cacheDir, "camera").apply { mkdirs() }
+                val u = FileProvider.getUriForFile(c, c.packageName + ".files", File(dir, "photo-${System.currentTimeMillis()}.jpg"))
+                camUri = u
+                takePicture.launch(u)
+            },
+            pickImages = {
+                val req = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                if (multiple) pickImages.launch(req) else pickImage.launch(req)
+            },
+            pickDocs = { if (multiple) pickDocs.launch(arrayOf("*/*")) else pickDoc.launch(arrayOf("*/*")) },
+        )
+    }
+
+    @Composable
+    override fun PickedThumb(p: Picked, modifier: Modifier) {
+        val u = (p as UriPicked).uri
+        val c = LocalContext.current
+        val bmp = remember(u) {
+            runCatching {
+                c.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 8 }) }?.asImageBitmap()
+            }.getOrNull()
+        }
+        Box(modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)), contentAlignment = Alignment.Center) {
+            if (bmp != null) Image(bmp, "Nouvelle photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            else Icon(Icons.Filled.Description, "Document", tint = Color(0xFF2A4BC8))
+        }
+    }
+
+    /** Copie l'image (réduite) ou le document dans l'appli et l'ajoute à la liste (liée à [item] s'il est donné). */
+    override fun importPicked(listId: String, p: Picked, source: String, item: String): String? = runCatching {
+        val u = (p as UriPicked).uri
+        val cr = app.contentResolver
+        val mime = cr.getType(u) ?: if (source == "file") "application/octet-stream" else "image/jpeg"
+        val image = mime.startsWith("image/") && mime != "image/gif" && mime != "image/svg+xml"
+        var fileName = if (image) "Photo" else "Document"
+        if (source == "file" || !image) cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) fileName = c.getString(0) ?: fileName
+        }
+        if (!image) {
+            val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
+            if (bytes.size > 10_000_000) return "Document trop gros (10 Mo maximum)."
+            Repo.addTicket(listId, source, mime, fileName, bytes, item)
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+            val bmp = cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+                ?: return "Image illisible."
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
+            Repo.addTicket(listId, source, "image/jpeg", if (source == "file") fileName.substringBeforeLast('.') else fileName, out.toByteArray(), item)
+        }
+        null
+    }.getOrElse { "Import impossible : ${it.message}" }
+
+    @Composable
+    override fun rememberCameraPermission(): CameraPermission {
+        val c = LocalContext.current
+        val state = remember {
+            object : CameraPermission {
+                var g by mutableStateOf(ContextCompat.checkSelfPermission(c, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                var r by mutableStateOf(false)
+                var launch: () -> Unit = {}
+                override val granted get() = g
+                override val refused get() = r
+                override fun ask() = launch()
+            }
+        }
+        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> state.g = ok; state.r = !ok }
+        state.launch = { ask.launch(Manifest.permission.CAMERA) }
+        return state
+    }
+
+    @Composable
+    override fun BarcodeCamera(active: Boolean, onCode: (String) -> Unit) = CameraView(active, onCode)
+
+    override fun toggleTorch() = Torch.toggle()
+}

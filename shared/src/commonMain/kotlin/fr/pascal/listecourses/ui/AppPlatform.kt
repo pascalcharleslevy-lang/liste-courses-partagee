@@ -1,0 +1,75 @@
+package fr.pascal.listecourses.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.text.PlatformTextStyle
+import fr.pascal.listecourses.data.Ticket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+
+/** Fichier choisi sur le téléphone (photo ou document), pas encore ajouté à la liste. */
+interface Picked
+
+/** Boutons d'ajout : appareil photo, galerie, document. */
+class Attach(val takePhoto: () -> Unit, val pickImages: () -> Unit, val pickDocs: () -> Unit)
+
+/** Autorisation de l'appareil photo (scan du code-barres). */
+interface CameraPermission {
+    val granted: Boolean
+    val refused: Boolean
+    fun ask()
+}
+
+/**
+ * Ce que les écrans communs demandent au système du téléphone (Android ou iPhone) :
+ * partager, ouvrir un document, choisir des photos, filmer un code-barres, mettre l'appli à jour.
+ */
+interface AppPlatform {
+    /** Version installée, affichée sous « SyncList ». */
+    val version: String
+
+    /** Nouvelle version disponible (Android : téléchargée depuis GitHub ; iPhone : jamais). */
+    val newVersion: StateFlow<String?>
+    val updateProgress: StateFlow<Float?>
+    suspend fun checkUpdate()
+    fun installUpdate(scope: CoroutineScope)
+
+    /** Après avoir rejoint une liste : prévenir la synchro. */
+    fun listsChanged()
+
+    /** Envoie l'invitation (WhatsApp de préférence). */
+    fun shareInvite(text: String)
+
+    /** Ouvre une photo ou un document de la liste en grand. */
+    fun openDocument(t: Ticket)
+
+    /** Vignette d'une photo de la liste (null si ce n'est pas une image ou si le fichier manque). */
+    fun thumbnail(t: Ticket): ImageBitmap?
+
+    /** [multiple] : plusieurs fichiers à la fois. [onPicked] reçoit les fichiers et leur source (camera, gallery, file). */
+    @Composable
+    fun rememberAttach(multiple: Boolean, onPicked: (List<Picked>, String) -> Unit): Attach
+
+    /** Vignette d'un fichier choisi, pas encore enregistré. */
+    @Composable
+    fun PickedThumb(p: Picked, modifier: Modifier)
+
+    /** Copie le fichier (image réduite) dans la liste. Long : à appeler hors du fil de l'interface. Renvoie une erreur, ou null. */
+    fun importPicked(listId: String, p: Picked, source: String, item: String = ""): String?
+
+    @Composable
+    fun rememberCameraPermission(): CameraPermission
+
+    /** Image de l'appareil photo ; [onCode] reçoit chaque code-barres lu tant que [active]. */
+    @Composable
+    fun BarcodeCamera(active: Boolean, onCode: (String) -> Unit)
+
+    fun toggleTorch()
+}
+
+val LocalPlatform = staticCompositionLocalOf<AppPlatform> { error("Pas de plateforme") }
+
+/** Style de texte sans marge de police (Android) pour un centrage exact dans les bulles. */
+expect val NoFontPadding: PlatformTextStyle?

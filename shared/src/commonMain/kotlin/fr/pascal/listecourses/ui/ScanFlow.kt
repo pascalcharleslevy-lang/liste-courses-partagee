@@ -1,16 +1,5 @@
 package fr.pascal.listecourses.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.Camera
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageProxy
-import androidx.camera.core.Preview
-import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -54,26 +42,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.ContextCompat
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import fr.pascal.listecourses.data.Product
 import fr.pascal.listecourses.data.ProductLookup
 import fr.pascal.listecourses.data.formatQty
 import kotlinx.coroutines.delay
-import java.util.concurrent.Executors
 
 private val ScanBlue = Color(0xFF2A4BC8)
 private val FoundGreen = Color(0xFF5BE08A)
@@ -87,13 +64,11 @@ private enum class Phase { CAMERA, FOUND, BASES, CHOICE, NONE }
  */
 @Composable
 fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
-    val ctx = LocalContext.current
-    var granted by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-    }
-    var refused by remember { mutableStateOf(false) }
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> granted = ok; refused = !ok }
-    LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    val platform = LocalPlatform.current
+    val perm = platform.rememberCameraPermission()
+    val granted = perm.granted
+    val refused = perm.refused
+    LaunchedEffect(Unit) { if (!perm.granted) perm.ask() }
 
     var phase by remember { mutableStateOf(Phase.CAMERA) }
     var code by remember { mutableStateOf("") }
@@ -121,7 +96,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = if (screen == Phase.CAMERA) Color.Black else MaterialTheme.colorScheme.background) {
             when (screen) {
                 Phase.CAMERA, Phase.FOUND -> Box(Modifier.fillMaxSize()) {
-                    if (granted) CameraView(active = phase == Phase.CAMERA) { c -> if (phase == Phase.CAMERA) { code = c; phase = Phase.FOUND } }
+                    if (granted) platform.BarcodeCamera(active = phase == Phase.CAMERA) { c -> if (phase == Phase.CAMERA) { code = c; phase = Phase.FOUND } }
                     // Cadre de visée
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Box(
@@ -136,7 +111,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         when {
                             refused -> {
                                 Text("Autorisez l’appareil photo pour scanner.", color = Color.White)
-                                TextButton(onClick = { ask.launch(Manifest.permission.CAMERA) }) { Text("Autoriser", color = FoundGreen) }
+                                TextButton(onClick = { perm.ask() }) { Text("Autoriser", color = FoundGreen) }
                             }
                             phase == Phase.FOUND -> {
                                 Text("Code reconnu", color = Color.White)
@@ -154,7 +129,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         colors = IconButtonDefaults.iconButtonColors(containerColor = Color(0x66000000)),
                     ) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White) }
                     if (granted) IconButton(
-                        onClick = { Torch.toggle() }, modifier = Modifier.padding(12.dp).align(Alignment.TopEnd),
+                        onClick = { platform.toggleTorch() }, modifier = Modifier.padding(12.dp).align(Alignment.TopEnd),
                         colors = IconButtonDefaults.iconButtonColors(containerColor = Color(0x66000000)),
                     ) { Icon(Icons.Filled.FlashlightOn, "Lampe", tint = Color.White) }
                 }
@@ -223,86 +198,4 @@ private fun Header(title: String) {
     Box(Modifier.fillMaxWidth().background(ScanBlue).padding(horizontal = 16.dp, vertical = 16.dp)) {
         Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
     }
-}
-
-/** Lampe de l'appareil photo ouvert. */
-private object Torch {
-    var camera: Camera? = null
-    private var on = false
-    fun toggle() { on = !on; camera?.cameraControl?.enableTorch(on) }
-    fun reset() { on = false; camera = null }
-}
-
-@Composable
-private fun CameraView(active: Boolean, onCode: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    val executor = remember { Executors.newSingleThreadExecutor() }
-    val reader = remember {
-        MultiFormatReader().apply {
-            setHints(
-                mapOf(
-                    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E),
-                    DecodeHintType.TRY_HARDER to true,
-                ),
-            )
-        }
-    }
-    val currentActive = rememberUpdated(active)
-    val currentOnCode = rememberUpdated(onCode)
-    val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
-    DisposableEffect(Unit) {
-        val future = ProcessCameraProvider.getInstance(ctx)
-        future.addListener({
-            val provider = future.get()
-            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-            analysis.setAnalyzer(executor) { img ->
-                val c = if (currentActive.value) decode(reader, img) else null
-                img.close()
-                if (c != null) previewView.post { if (currentActive.value) currentOnCode.value(c) }
-            }
-            runCatching {
-                provider.unbindAll()
-                Torch.camera = provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-            }
-        }, ContextCompat.getMainExecutor(ctx))
-        onDispose {
-            runCatching { future.get().unbindAll() }
-            Torch.reset()
-            executor.shutdown()
-        }
-    }
-    AndroidView({ previewView }, Modifier.fillMaxSize())
-}
-
-private class Ref<T>(var value: T)
-
-@Composable
-private fun <T> rememberUpdated(v: T): Ref<T> = remember { Ref(v) }.also { it.value = v }
-
-/** Lecture du code dans l'image (plan de luminance), à l'endroit puis tourné d'un quart de tour. */
-private fun decode(reader: MultiFormatReader, img: ImageProxy): String? {
-    val plane = img.planes[0]
-    val w = img.width
-    val h = img.height
-    val stride = plane.rowStride
-    val buf = plane.buffer
-    buf.rewind()
-    val data = ByteArray(w * h)
-    for (y in 0 until h) {
-        buf.position(y * stride)
-        buf.get(data, y * w, w)
-    }
-    fun tryDecode(bytes: ByteArray, bw: Int, bh: Int): String? = try {
-        reader.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(bytes, bw, bh, 0, 0, bw, bh, false)))).text
-    } catch (_: Exception) {
-        null
-    } finally {
-        reader.reset()
-    }
-    tryDecode(data, w, h)?.let { return it }
-    val rot = ByteArray(w * h)
-    for (y in 0 until h) for (x in 0 until w) rot[x * h + (h - 1 - y)] = data[y * w + x]
-    return tryDecode(rot, h, w)
 }

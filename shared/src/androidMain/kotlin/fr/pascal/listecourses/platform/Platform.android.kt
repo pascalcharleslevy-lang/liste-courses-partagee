@@ -27,3 +27,17 @@ actual fun secureRandomBytes(n: Int): ByteArray = ByteArray(n).also { rnd.nextBy
 actual inline fun <T> locked(lock: Any, block: () -> T): T = synchronized(lock, block)
 
 actual typealias Synchronized = kotlin.jvm.Synchronized
+
+actual val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
+
+actual fun httpGetText(url: String, userAgent: String): String? = runCatching {
+    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+    c.setRequestProperty("User-Agent", userAgent)
+    c.connectTimeout = 6000
+    c.readTimeout = 8000
+    try {
+        if (c.responseCode != 200) null else c.inputStream.bufferedReader().readText()
+    } finally {
+        c.disconnect()
+    }
+}.getOrNull()

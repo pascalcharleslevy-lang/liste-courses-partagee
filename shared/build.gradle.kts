@@ -2,11 +2,14 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 /*
  * Cœur commun de SyncList, partagé entre Android et iPhone :
- * listes (journal d'opérations et fusion), fichiers locaux, protocole de synchro.
+ * listes (journal d'opérations et fusion), fichiers locaux, protocole de synchro, et tous les écrans
+ * (Compose Multiplatform : le même code dessine l'appli sur Android et sur iPhone).
  */
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.library)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
 }
 
 kotlin {
@@ -27,11 +30,21 @@ kotlin {
         commonMain.dependencies {
             api(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
+            api(compose.runtime)
+            api(compose.foundation)
+            api(compose.material3)
+            api(compose.materialIconsExtended)
+            api(compose.ui)
+            implementation(compose.components.resources)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "fr.pascal.listecourses.resources"
 }
 
 android {

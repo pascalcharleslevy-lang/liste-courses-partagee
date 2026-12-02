@@ -5,9 +5,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
+import fr.pascal.listecourses.json.JSONObject
+import fr.pascal.listecourses.platform.IoDispatcher
+import fr.pascal.listecourses.platform.httpGetText
 
 /**
  * Recherche d'un code-barres dans le cache partagé de la liste et dans toutes les bases gratuites :
@@ -34,8 +34,8 @@ object ProductLookup {
     suspend fun lookupAll(code: String, onBase: (String, Product?) -> kotlin.Unit = { _, _ -> }): List<Product> = coroutineScope {
         val cached = Repo.knownProduct(code)?.let { it.copy(source = it.source + " (déjà scanné)") }
         val jobs = OPEN_FACTS.map { (label, base) ->
-            async(Dispatchers.IO) { openFacts(label, base, code).also { r -> withContext(Dispatchers.Main) { onBase(label, r) } } }
-        } + async(Dispatchers.IO) { upcItemDb(code).also { r -> withContext(Dispatchers.Main) { onBase("UPCitemdb", r) } } }
+            async(IoDispatcher) { openFacts(label, base, code).also { r -> withContext(Dispatchers.Main) { onBase(label, r) } } }
+        } + async(IoDispatcher) { upcItemDb(code).also { r -> withContext(Dispatchers.Main) { onBase("UPCitemdb", r) } } }
         val found = listOfNotNull(cached) + jobs.awaitAll().filterNotNull()
         found.distinctBy { (it.name.trim() + "|" + it.brand.trim()).lowercase() }
     }
@@ -59,17 +59,7 @@ object ProductLookup {
         return Product(code, title, it.optString("brand").trim(), q, u, "UPCitemdb")
     }
 
-    private fun get(url: String): JSONObject? = runCatching {
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.setRequestProperty("User-Agent", UA)
-        c.connectTimeout = 6000
-        c.readTimeout = 8000
-        try {
-            if (c.responseCode != 200) null else JSONObject(c.inputStream.bufferedReader().readText())
-        } finally {
-            c.disconnect()
-        }
-    }.getOrNull()
+    private fun get(url: String): JSONObject? = runCatching { httpGetText(url, UA)?.let { JSONObject(it) } }.getOrNull()
 
     /** « 500 g », « 1,5 L », « 33 cl », « 6 x 1 L »… → quantité et unité de l'appli. */
     fun parseQty(s: String): Pair<Double, QtyUnit> {

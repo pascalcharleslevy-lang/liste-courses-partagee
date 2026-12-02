@@ -100,3 +100,9 @@ fun decimalFr(x: Double, decimals: Int = 3): String {
 @OptionalExpectation
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY_GETTER, AnnotationTarget.PROPERTY_SETTER)
 expect annotation class Synchronized()
+
+/** Fil d'exécution pour les tâches longues (fichiers, réseau). */
+expect val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher
+
+/** Lecture d'une page web (texte) ; null si erreur ou réponse autre que 200. Bloquant : à appeler sur [IoDispatcher]. */
+expect fun httpGetText(url: String, userAgent: String): String?

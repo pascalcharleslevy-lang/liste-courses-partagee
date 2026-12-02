@@ -16,6 +16,9 @@ import fr.pascal.listecourses.data.Repo
 import fr.pascal.listecourses.data.init
 import fr.pascal.listecourses.sync.Sync
 import fr.pascal.listecourses.ui.App
+import fr.pascal.listecourses.ui.AndroidPlatform
+import fr.pascal.listecourses.ui.LocalPlatform
+import androidx.compose.runtime.CompositionLocalProvider
 import fr.pascal.listecourses.ui.Incoming
 import fr.pascal.listecourses.ui.theme.ListeCoursesTheme
 
@@ -52,7 +55,8 @@ class MainActivity : ComponentActivity() {
         Repo.init(this)
         enableEdgeToEdge()
         handle(intent)
-        setContent { ListeCoursesTheme { App() } }
+        val platform = AndroidPlatform(this)
+        setContent { CompositionLocalProvider(LocalPlatform provides platform) { ListeCoursesTheme { App() } } }
         // au tout premier lancement, la synchro démarre dès que le prénom est saisi
         lifecycleScope.launch { Repo.name.collect { if (it.isNotBlank()) ensureSync() } }
     }
@@ -103,6 +107,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // nouvelle version : vérifiée à chaque retour dans l'appli (et l'installation reprend si on revient des réglages)
+        lifecycleScope.launch { fr.pascal.listecourses.data.UpdateCheck.check() }
+        fr.pascal.listecourses.data.UpdateCheck.resume(this, lifecycleScope)
         if (Repo.name.value.isNotBlank()) ensureSync()
     }
 

@@ -14,9 +14,6 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -106,7 +103,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,29 +115,22 @@ import fr.pascal.listecourses.data.QtyUnit
 import fr.pascal.listecourses.data.Repo
 import fr.pascal.listecourses.data.Status
 import fr.pascal.listecourses.data.formatQty
-import fr.pascal.listecourses.sync.Sync
 import fr.pascal.listecourses.sync.SyncHub
 import fr.pascal.listecourses.data.Product
 import fr.pascal.listecourses.data.ProductLookup
 import fr.pascal.listecourses.data.Ticket
-import fr.pascal.listecourses.data.UpdateCheck
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.net.Uri
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.core.content.FileProvider
-import kotlinx.coroutines.Dispatchers
+import fr.pascal.listecourses.platform.IoDispatcher
+import fr.pascal.listecourses.platform.nowMs
+import fr.pascal.listecourses.platform.todayUtcMs
+import fr.pascal.listecourses.platform.uriDecode
+import fr.pascal.listecourses.resources.Res
+import fr.pascal.listecourses.resources.logo_synclist
+import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.layout.WindowInsets
@@ -227,19 +216,11 @@ fun App() {
     LaunchedEffect(list == null, currentId) {
         if (currentId != null && list == null) { currentId = null; tabKey = Tab.LISTS.key }
     }
-    val update by UpdateCheck.newVersion.collectAsState()
-    // Nouvelle version : vérifiée au lancement, à chaque retour dans l'appli et toutes les 30 minutes.
-    LaunchedEffect(Unit) { while (true) { UpdateCheck.check(); kotlinx.coroutines.delay(30 * 60_000L) } }
-    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    val platform = LocalPlatform.current
+    val update by platform.newVersion.collectAsState()
+    // Nouvelle version : vérifiée au lancement et toutes les 30 minutes (et au retour dans l'appli, voir le système).
+    LaunchedEffect(Unit) { while (true) { platform.checkUpdate(); kotlinx.coroutines.delay(30 * 60_000L) } }
     val updScope = rememberCoroutineScope()
-    val appCtx = LocalContext.current
-    DisposableEffect(lifecycle) {
-        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) { updScope.launch { UpdateCheck.check() }; UpdateCheck.resume(appCtx, updScope) }
-        }
-        lifecycle.addObserver(obs)
-        onDispose { lifecycle.removeObserver(obs) }
-    }
     LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); fr.pascal.listecourses.data.ConnLog.tick() } }
     val pendingLayout by Repo.pendingLayout.collectAsState()
     pendingLayout?.let { (lid, o) ->
@@ -260,7 +241,7 @@ fun App() {
         Incoming.text.value = null
         val id = Repo.joinFromText(t)
         if (id != null) {
-            Sync.listsChanged()
+            platform.listsChanged()
             open(id)
             snackbar.showSnackbar("Liste rejointe.")
         } else snackbar.showSnackbar("Pas d’invitation dans ce message.")
@@ -269,7 +250,7 @@ fun App() {
     val offer by Incoming.offer.collectAsState()
     offer?.let { t ->
         val nm = Regex("rejoindre#[A-Za-z0-9-]+\\.[A-Za-z0-9]+\\.?(\\S*)").find(t)?.groupValues?.get(1)
-            ?.let { runCatching { Uri.decode(it) }.getOrNull() }?.takeIf { it.isNotBlank() }
+            ?.let { runCatching { uriDecode(it) }.getOrNull() }?.takeIf { it.isNotBlank() }
         AlertDialog(
             onDismissRequest = { Incoming.offer.value = null },
             title = { Text("Invitation copiée") },
@@ -291,7 +272,7 @@ fun App() {
             TopAppBar(
                 navigationIcon = {
                     Image(
-                        androidx.compose.ui.res.painterResource(fr.pascal.listecourses.R.drawable.logo_synclist), "SyncList",
+                        painterResource(Res.drawable.logo_synclist), "SyncList",
                         modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(34.dp).clip(RoundedCornerShape(9.dp)),
                     )
                 },
@@ -300,7 +281,7 @@ fun App() {
                     Column {
                         Text(if (home) "SyncList" else Repo.displayName(list!!), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
-                            if (home) fr.pascal.listecourses.BuildConfig.VERSION_NAME else tab.label(todo),
+                            if (home) platform.version else tab.label(todo),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                         )
                     }
@@ -382,15 +363,14 @@ fun App() {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             update?.let { v ->
-                val ctx = LocalContext.current
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF1FA)),
                     modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp).fillMaxWidth(),
                 ) {
-                    val prog by UpdateCheck.progress.collectAsState()
+                    val prog by platform.updateProgress.collectAsState()
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Nouvelle version $v disponible", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        if (prog == null) Button(onClick = { UpdateCheck.install(ctx, updScope) }) { Text("Mettre à jour") }
+                        if (prog == null) Button(onClick = { platform.installUpdate(updScope) }) { Text("Mettre à jour") }
                     }
                     prog?.let { p -> LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) }
                 }
@@ -418,7 +398,7 @@ private fun NameScreen() {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Spacer(Modifier.height(40.dp))
             Image(
-                androidx.compose.ui.res.painterResource(fr.pascal.listecourses.R.drawable.logo_synclist), "Logo SyncList",
+                painterResource(Res.drawable.logo_synclist), "Logo SyncList",
                 modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
             )
             Text("SyncList", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -431,7 +411,7 @@ private fun NameScreen() {
 
 @Composable
 private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit) {
-    val ctx = LocalContext.current
+    val platform = LocalPlatform.current
     val layout by Repo.listsLayout.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
     var grouping by rememberSaveable { mutableStateOf(false) }
@@ -600,7 +580,7 @@ private fun ListRow(
                 text = { Text(if (shared) "Elle disparaît de ce téléphone ; les autres participants la gardent." else "Elle sera effacée définitivement.") },
                 confirmButton = {
                     Button(
-                        onClick = { dialog = null; Repo.deleteList(l.id); Sync.listsChanged() },
+                        onClick = { dialog = null; Repo.deleteList(l.id); platform.listsChanged() },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
                     ) { Text("Supprimer") }
                 },
@@ -646,7 +626,7 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
             Button(enabled = kind != null, onClick = {
                 val k = kind ?: "shop"
                 val id = Repo.createList(name.ifBlank { if (k == "todo") "À faire" else "Courses" }.trim(), from, onlyLater, k)
-                Sync.listsChanged()
+                platform.listsChanged()
                 onDone()
                 onOpen(id)
             }) { Text("Créer") }
@@ -759,8 +739,8 @@ private fun CategoryDialog(
 /** Heure courante, rafraîchie toutes les 10 secondes (fin du surlignage des nouveaux produits). */
 @Composable
 private fun rememberNow(): Long {
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); now = System.currentTimeMillis() } }
+    var now by remember { mutableStateOf(nowMs()) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(10_000); now = nowMs() } }
     return now
 }
 
@@ -822,7 +802,7 @@ private fun UnitPicker(unit: QtyUnit, onPick: (QtyUnit) -> kotlin.Unit) {
 private fun detail(x: Item) = formatQty(x.qty, x.unit) + if (x.brand.isNotBlank()) " · " + x.brand.lineSequence().first() else ""
 
 /** Première lettre en majuscule dans les champs à remplir. */
-private fun cap(s: String) = s.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.FRANCE) else it.toString() }
+private fun cap(s: String) = s.replaceFirstChar { if (it.isLowerCase()) it.uppercase() else it.toString() }
 private val CapKb = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 
 @Composable
@@ -833,7 +813,7 @@ private fun FieldLabel(t: String) = Text(t, fontSize = 12.sp, color = MaterialTh
 private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) {
     val listId = list.id
     val todoMode = list.isTodo
-    val ctx = LocalContext.current
+    val platform = LocalPlatform.current
     var name by remember { mutableStateOf(item?.name ?: "") }
     var brand by remember { mutableStateOf(item?.brand ?: "") }
     var qty by remember { mutableStateOf(item?.let { formatQty(it.qty, it.unit).substringBefore(' ') } ?: "") }
@@ -854,14 +834,8 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     var due by remember { mutableStateOf(item?.due ?: 0L) }
     var datePick by remember { mutableStateOf(false) }
     // photos ajoutées dans cette fenêtre : enregistrées avec le produit
-    val pending = remember { mutableStateListOf<Uri>() }
-    var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = camUri
-        if (ok && u != null) pending.add(u)
-    }
-    val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { us -> pending.addAll(us) }
-    val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { us -> pending.addAll(us) }
+    val pending = remember { mutableStateListOf<Picked>() }
+    val attach = platform.rememberAttach(multiple = true) { ps, _ -> pending.addAll(ps) }
     fun fill(p: Product) {
         name = p.name; brand = p.brand; unit = p.unit
         qty = formatQty(p.qty, p.unit).substringBefore(' ')
@@ -879,7 +853,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     )
     if (picking) CategoryDialog("Catégorie", cat, cats, onPick = { c -> cat = c; picking = false }) { picking = false }
     if (datePick) {
-        val st = rememberDatePickerState(initialSelectedDateMillis = due.takeIf { it > 0 } ?: todayUtc())
+        val st = rememberDatePickerState(initialSelectedDateMillis = due.takeIf { it > 0 } ?: todayUtcMs())
         DatePickerDialog(
             onDismissRequest = { datePick = false },
             confirmButton = { TextButton(onClick = { st.selectedDateMillis?.let { due = it }; datePick = false }) { Text("OK") } },
@@ -965,22 +939,17 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                 FieldLabel("Photos et documents")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item?.let { list.photosOf(it.id) }.orEmpty().forEach { t -> PhotoThumb(t, Modifier.size(56.dp)) }
-                    pending.forEach { u -> UriThumb(u) }
+                    pending.forEach { u -> platform.PickedThumb(u, Modifier.size(56.dp)) }
                     Surface(
-                        onClick = {
-                            val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
-                            val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(dir, "photo-${System.currentTimeMillis()}.jpg"))
-                            camUri = u
-                            takePicture.launch(u)
-                        },
+                        onClick = { attach.takePhoto() },
                         shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PhotoCamera, "Prendre une photo", tint = CartBlue) } }
                     Surface(
-                        onClick = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onClick = { attach.pickImages() },
                         shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PhotoLibrary, "Choisir dans la galerie", tint = CartBlue) } }
                     Surface(
-                        onClick = { pickDocs.launch(arrayOf("*/*")) },
+                        onClick = { attach.pickDocs() },
                         shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AttachFile, "Joindre un document", tint = CartBlue) } }
                 }
@@ -1014,8 +983,8 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                     val c = cat
                     if (!todoMode && c != null && (item == null || c != Repo.categoryOf(item) || n != item.name)) Repo.setCategory(n, c)
                     if (pending.isNotEmpty()) {
-                        val us = pending.toList(); val app = ctx.applicationContext
-                        CoroutineScope(Dispatchers.IO).launch { us.forEach { importTicket(app, listId, it, "photo", id) } }
+                        val us = pending.toList()
+                        CoroutineScope(IoDispatcher).launch { us.forEach { platform.importPicked(listId, it, "photo", id) } }
                     }
                 }
                 onDone()
@@ -1029,7 +998,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
 
 @Composable
 private fun ShareScreen(list: ListState) {
-    val ctx = LocalContext.current
+    val platform = LocalPlatform.current
     val peers by SyncHub.connected.collectAsState()
     var confirm by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1057,10 +1026,7 @@ private fun ShareScreen(list: ListState) {
         }
         item {
             Button(onClick = {
-                val text = Repo.inviteText(list.id)
-                val wa = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).setPackage("com.whatsapp")
-                val any = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Inviter avec…")
-                runCatching { ctx.startActivity(wa) }.onFailure { ctx.startActivity(any) }
+                platform.shareInvite(Repo.inviteText(list.id))
             }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = CartBlue)) {
                 Text("Inviter par WhatsApp")
             }
@@ -1090,7 +1056,7 @@ private fun ConnJournal(list: ListState) {
     var open by rememberSaveable { mutableStateOf(false) }
     val names = list.members.associate { it.dev to it.name }
     val rows = log.filter { it.dev in names && it.dev != Repo.deviceId }.sortedByDescending { it.start }
-    val fmt = java.text.SimpleDateFormat("dd/MM 'à' HH'h'mm", java.util.Locale.FRANCE)
+    fun fmt(t: Long) = formatDate(t, "dd/MM 'à' HH'h'mm", utc = false)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 10.dp, horizontal = 4.dp),
@@ -1109,8 +1075,8 @@ private fun ConnJournal(list: ListState) {
                     Column(Modifier.weight(1f)) {
                         Text(names[e.dev] ?: e.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Text(
-                            if (e.open) "connecté depuis le ${fmt.format(java.util.Date(e.start))}"
-                            else "du ${fmt.format(java.util.Date(e.start))} au ${fmt.format(java.util.Date(e.end))}",
+                            if (e.open) "connecté depuis le ${fmt(e.start)}"
+                            else "du ${fmt(e.start)} au ${fmt(e.end)}",
                             fontSize = 13.sp,
                         )
                     }
@@ -1173,7 +1139,7 @@ private fun CatList(
     val ret by Repo.returned.collectAsState()
     val now = rememberNow()
     val hl = Repo.highlighted(arr, now)
-    val back = ret?.takeIf { System.currentTimeMillis() - it.second < 8_000 }?.first
+    val back = ret?.takeIf { nowMs() - it.second < 8_000 }?.first
     val groups = Repo.arrangeShop(list.id, rows, cats, pc, order, shop).groupBy { Repo.categoryOf(it, pc, cats) }
     val shown = groups.keys.toList()
     val curShown by rememberUpdatedState(shown)
@@ -1361,7 +1327,7 @@ private fun Avatar(name: String, color: Color, size: Dp = 28.dp) {
 
 /** Texte centré au pixel près dans sa bulle (sans la marge de police d'Android). */
 private val Centered = androidx.compose.ui.text.TextStyle(
-    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    platformStyle = NoFontPadding,
     lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
         androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
     ),
@@ -1382,42 +1348,30 @@ private fun NamePill(name: String, color: Color) {
 private fun dueBucket(due: Long, today: Long, lateMatters: Boolean): Pair<Long, String> {
     if (due <= 0) return (Long.MIN_VALUE + 2) to "Sans date"
     val day = 24L * 3600 * 1000
-    val utc = java.util.TimeZone.getTimeZone("UTC")
-    fun fmt(p: String, t: Long) = java.text.SimpleDateFormat(p, java.util.Locale.FRANCE).apply { timeZone = utc }.format(java.util.Date(t))
-        .replaceFirstChar { it.titlecase(java.util.Locale.FRANCE) }
-    val d = Math.floorDiv(due - today, day)
+    fun fmt(p: String, t: Long) = formatDate(t, p, utc = true).replaceFirstChar { it.uppercase() }
+    val d = (due - today).floorDiv(day)
     if (d < 0) return if (lateMatters) Long.MIN_VALUE to "En retard" else (Long.MIN_VALUE + 1) to "Date passée"
     if (d == 0L) return due to "Aujourd’hui"
     if (d == 1L) return due to "Demain"
     if (d < 7) return due to fmt("EEEE d MMMM", due)
-    val cal = java.util.Calendar.getInstance(utc, java.util.Locale.FRANCE).apply { timeInMillis = due }
     if (d < 35) {
-        cal.firstDayOfWeek = java.util.Calendar.MONDAY
-        cal.set(java.util.Calendar.DAY_OF_WEEK, java.util.Calendar.MONDAY)
-        val monday = maxOf(cal.timeInMillis, today + 7 * day)
-        return monday to "Semaine du " + fmt("d MMMM", cal.timeInMillis).replaceFirstChar { it.lowercase() }
+        val mon = mondayOf(due)
+        val monday = maxOf(mon, today + 7 * day)
+        return monday to "Semaine du " + fmt("d MMMM", mon).replaceFirstChar { it.lowercase() }
     }
     if (d < 365) {
-        cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
         val sameYear = fmt("yyyy", due) == fmt("yyyy", today)
-        return cal.timeInMillis to fmt(if (sameYear) "MMMM" else "MMMM yyyy", due)
+        return monthStartOf(due) to fmt(if (sameYear) "MMMM" else "MMMM yyyy", due)
     }
-    cal.set(java.util.Calendar.DAY_OF_YEAR, 1)
-    return cal.timeInMillis to fmt("yyyy", due)
+    return yearStartOf(due) to fmt("yyyy", due)
 }
 
 /** Date d'objectif : jour choisi, gardé à minuit UTC (comme le calendrier le donne). */
-private fun dayFmt(t: Long, pattern: String = "dd/MM") =
-    java.text.SimpleDateFormat(pattern, java.util.Locale.FRANCE).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(t))
+private fun dayFmt(t: Long, pattern: String = "dd/MM") = formatDate(t, pattern, utc = true)
 
-private fun todayUtc(): Long {
-    val c = java.util.Calendar.getInstance()
-    val u = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
-    u.clear(); u.set(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH))
-    return u.timeInMillis
-}
+private fun todayUtc(): Long = todayUtcMs()
 
-private fun localDay(t: Long) = java.text.SimpleDateFormat("dd/MM", java.util.Locale.FRANCE).format(java.util.Date(t))
+private fun localDay(t: Long) = formatDate(t, "dd/MM", utc = false)
 
 /** Priorité : Haute en rouge, Normale en orange, Basse en vert. */
 private fun prioColor(p: Int) = when (p) { 3 -> Color(0xFFD92D20); 1 -> Color(0xFF1F9A4A); else -> Color(0xFFE8730C) }
@@ -1452,7 +1406,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
         "prio" -> listOf(3 to "Haute", 2 to "Normale", 1 to "Basse").map { (p, l) -> l to mine.filter { it.prio.coerceIn(1, 3) == p } }.filter { it.second.isNotEmpty() }
         else -> mine.groupBy { assigneeOf(list, it) }.entries
             .map { (dev, xs) -> memberName(list, dev) to xs }
-            .sortedBy { it.first.lowercase(java.util.Locale.FRANCE) }
+            .sortedBy { it.first.lowercase() }
     }
     val groups = when {
         asc -> sorted
@@ -1549,44 +1503,34 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
     if (adding) EditDialog(list, null) { adding = false }
 }
 
-private fun hour(t: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(t))
+private fun hour(t: Long) = formatDate(t, "HH:mm", utc = false)
 
 // ---------------------------------------------------------------- 7 Photos
 
 @Composable
 private fun PhotosScreen(list: ListState) {
-    val ctx = LocalContext.current
+    val platform = LocalPlatform.current
     val scope = rememberCoroutineScope()
-    var camUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    fun importUri(u: Uri, source: String) {
-        scope.launch {
-            val msg = withContext(Dispatchers.IO) { importTicket(ctx, list.id, u, source) }
-            error = msg
+    val attach = platform.rememberAttach(multiple = false) { ps, source ->
+        ps.forEach { u ->
+            scope.launch {
+                val msg = withContext(IoDispatcher) { platform.importPicked(list.id, u, source) }
+                error = msg
+            }
         }
     }
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = camUri
-        if (ok && u != null) importUri(u, "camera")
-    }
-    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) importUri(u, "gallery") }
-    val openDoc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) importUri(u, "file") }
 
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            AddButton("Prendre une photo") {
-                val dir = File(ctx.cacheDir, "camera").apply { mkdirs() }
-                val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", File(dir, "photo-${System.currentTimeMillis()}.jpg"))
-                camUri = u
-                takePicture.launch(u)
-            }
+            AddButton("Prendre une photo") { attach.takePhoto() }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { attach.pickImages() }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galerie")
                 }
-                OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { attach.pickDocs() }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.AttachFile, null); Spacer(Modifier.width(6.dp)); Text("Document")
                 }
             }
@@ -1615,19 +1559,13 @@ private fun PhotosScreen(list: ListState) {
 /** Vignette d'une photo (ou d'un PDF) de la liste ; un appui l'ouvre en grand. */
 @Composable
 private fun PhotoThumb(t: Ticket, modifier: Modifier) {
-    val ctx = LocalContext.current
+    val platform = LocalPlatform.current
     val tick by Repo.ticketFiles.collectAsState()
     val file = remember(t.id, tick) { Repo.ticketFile(t.id) }
-    val thumb = remember(t.id, tick) {
-        if (file == null || !t.mime.startsWith("image")) null else runCatching {
-            BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
-        }.getOrNull()
-    }
+    val thumb = remember(t.id, tick) { if (file == null || !t.mime.startsWith("image")) null else platform.thumbnail(t) }
     Box(
         modifier.clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)).clickable(enabled = file != null) {
-            val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file!!.file)
-            val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, t.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            runCatching { ctx.startActivity(i) }
+            platform.openDocument(t)
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -1640,51 +1578,9 @@ private fun PhotoThumb(t: Ticket, modifier: Modifier) {
     }
 }
 
-/** Vignette d'une photo pas encore enregistrée (fenêtre Ajouter). */
-@Composable
-private fun UriThumb(u: Uri) {
-    val ctx = LocalContext.current
-    val bmp = remember(u) {
-        runCatching {
-            ctx.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 8 }) }?.asImageBitmap()
-        }.getOrNull()
-    }
-    Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)), contentAlignment = Alignment.Center) {
-        if (bmp != null) Image(bmp, "Nouvelle photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Icon(Icons.Filled.Description, "Document", tint = CartBlue)
-    }
-}
-
 /** Petite étiquette du type de document (PDF, DOCX…). */
 private fun docExt(name: String, mime: String) =
     name.substringAfterLast('.', "").takeIf { it.length in 1..5 }?.uppercase() ?: if (mime == "application/pdf") "PDF" else "DOC"
-
-/** Copie l'image (réduite) ou le PDF dans l'appli et l'ajoute à la liste (liée à [item] s'il est donné). Renvoie un message d'erreur, ou null. */
-private fun importTicket(ctx: Context, listId: String, u: Uri, source: String, item: String = ""): String? = runCatching {
-    val cr = ctx.contentResolver
-    val mime = cr.getType(u) ?: if (source == "file") "application/octet-stream" else "image/jpeg"
-    val image = mime.startsWith("image/") && mime != "image/gif" && mime != "image/svg+xml"
-    var fileName = if (image) "Photo" else "Document"
-    if (source == "file" || !image) cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) fileName = c.getString(0) ?: fileName
-    }
-    if (!image) {
-        val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
-        if (bytes.size > 10_000_000) return "Document trop gros (10 Mo maximum)."
-        Repo.addTicket(listId, source, mime, fileName, bytes, item)
-    } else {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-        val bmp = cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-            ?: return "Image illisible."
-        val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
-        Repo.addTicket(listId, source, "image/jpeg", if (source == "file") fileName.substringBeforeLast('.') else fileName, out.toByteArray(), item)
-    }
-    null
-}.getOrElse { "Import impossible : ${it.message}" }
 
 // ---------------------------------------------------------------- Questions et conflits
 
