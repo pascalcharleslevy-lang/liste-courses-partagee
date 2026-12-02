@@ -41,6 +41,11 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.3.2" to listOf(
+            "Courses et À faire : chaque ligne se lit poignée, texte, messagerie, reporter, valider.",
+            "Le « ? » est remplacé partout par l’icône de messagerie, celle d’en haut à droite.",
+            "Tous les boutons des lignes ont la même taille.",
+        ),
         "2.3.1" to listOf(
             "Les titres des produits et des tâches prennent à nouveau toute la largeur : l’étiquette « Nouveau » passe sur la ligne du dessous.",
         ),
