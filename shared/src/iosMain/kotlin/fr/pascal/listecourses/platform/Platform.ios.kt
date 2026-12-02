@@ -10,6 +10,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSString
 import platform.Foundation.create
 import platform.Foundation.dataWithContentsOfFile
+import platform.Foundation.dataWithContentsOfURL
 import platform.Foundation.decomposedStringWithCanonicalMapping
 import platform.Foundation.writeToFile
 import platform.Security.SecRandomCopyBytes
@@ -53,22 +54,11 @@ actual inline fun <T> locked(lock: Any, block: () -> T): T = block()
 actual val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
 
 actual fun httpGetText(url: String, userAgent: String): String? {
+    // Lecture simple et bloquante (appelée hors du fil de l'interface).
     val u = platform.Foundation.NSURL.URLWithString(url) ?: return null
-    val req = platform.Foundation.NSMutableURLRequest(uRL = u, cachePolicy = platform.Foundation.NSURLRequestUseProtocolCachePolicy, timeoutInterval = 8.0)
-    req.setValue(userAgent, forHTTPHeaderField = "User-Agent")
-    val done = platform.darwin.dispatch_semaphore_create(0)
-    var result: String? = null
-    val task = platform.Foundation.NSURLSession.sharedSession.dataTaskWithRequest(
-        req,
-        completionHandler = { data: platform.Foundation.NSData?, response: platform.Foundation.NSURLResponse?, error: platform.Foundation.NSError? ->
-            val code = (response as? platform.Foundation.NSHTTPURLResponse)?.statusCode?.toInt() ?: 0
-            if (error == null && code == 200 && data != null) {
-                result = platform.Foundation.NSString.create(data = data, encoding = platform.Foundation.NSUTF8StringEncoding)?.toString()
-            }
-            platform.darwin.dispatch_semaphore_signal(done)
-        },
-    )
-    task.resume()
-    platform.darwin.dispatch_semaphore_wait(done, platform.darwin.dispatch_time(platform.darwin.DISPATCH_TIME_NOW, 10_000_000_000L))
-    return result
+    val data = NSData.dataWithContentsOfURL(u) ?: return null
+    val n = data.length.toInt()
+    val out = ByteArray(n)
+    if (n > 0) out.usePinned { memcpy(it.addressOf(0), data.bytes, data.length) }
+    return out.decodeToString()
 }
