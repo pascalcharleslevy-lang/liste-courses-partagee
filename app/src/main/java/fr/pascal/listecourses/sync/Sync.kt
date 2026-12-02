@@ -10,6 +10,7 @@ object Sync {
     fun startInternet(ctx: Context) {
         if (!hubReady) { SyncHub.init(); hubReady = true }
         RemoteSync.start(ctx)
+        Blossom.start()
     }
 
     /** Synchro à proximité : demande Bluetooth / appareils à proximité / position. */

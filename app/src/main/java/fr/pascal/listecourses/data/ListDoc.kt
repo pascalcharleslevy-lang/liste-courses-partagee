@@ -79,7 +79,11 @@ data class Question(
 )
 
 /** Ticket de caisse : le fichier lui-même circule à part (voir SyncHub, getfile/file). */
-data class Ticket(val id: String, val who: String, val at: Long, val source: String, val mime: String, val fileName: String, val item: String = "")
+data class Ticket(
+    val id: String, val who: String, val at: Long, val source: String, val mime: String, val fileName: String, val item: String = "",
+    /** Téléphone qui l'a ajouté ; empreinte et serveurs de la copie chiffrée déposée par Internet (Blossom). */
+    val dev: String = "", val blob: String = "", val servers: List<String> = emptyList(),
+)
 
 /** Produit déjà scanné par un participant : cache partagé, consulté avant les bases en ligne. */
 data class Product(val code: String, val name: String, val brand: String, val qty: Double, val unit: QtyUnit, val source: String, val ray: String = "")
@@ -186,7 +190,12 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                 )
                 "ticket" -> if (i !in tickets) tickets[i] = Ticket(
                     i, who, at, op.optString("src"), op.optString("mime"), op.optString("file"), op.optString("item"),
+                    op.optString("dev"),
                 )
+                "blob" -> tickets[i]?.let { t ->
+                    val a = op.optJSONArray("srv")
+                    tickets[i] = t.copy(blob = op.optString("x"), servers = if (a == null) emptyList() else List(a.length()) { a.getString(it) })
+                }
                 "product" -> {
                     val (q, u) = QtyUnit.read(op, 1.0, QtyUnit.PIECE)
                     products[i] = Product(i, op.optString("name"), op.optString("brand"), q, u, op.optString("source"))

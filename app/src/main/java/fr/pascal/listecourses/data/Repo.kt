@@ -690,6 +690,11 @@ object Repo {
         op(listId, "ticket", id) { put("src", source); put("mime", mime); put("file", fileName); if (item.isNotEmpty()) put("item", item) }
     }
 
+    /** Copie chiffrée déposée sur des serveurs Blossom : les autres participants pourront la télécharger. */
+    fun blobUploaded(listId: String, ticketId: String, hash: String, servers: List<String>) {
+        op(listId, "blob", ticketId) { put("x", hash); put("srv", org.json.JSONArray(servers)) }
+    }
+
     fun ticketFile(id: String): File? = File(ticketDir, id).takeIf { it.exists() }
 
     fun ticketBytes(id: String): ByteArray? = ticketFile(id)?.readBytes()
