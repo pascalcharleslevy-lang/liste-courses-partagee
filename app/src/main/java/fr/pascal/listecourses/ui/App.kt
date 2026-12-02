@@ -713,7 +713,9 @@ private fun NewTag(by: String) {
     Text(
         "Nouveau" + if (by.isNotBlank() && by != Repo.name.value) " · $by" else "",
         fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8A6A00),
-        modifier = Modifier.padding(start = 6.dp).background(Color(0xFFFFE58A), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
+        // une seule ligne, largeur bornée : sinon, à court de place, l'étiquette s'écrit lettre par lettre en hauteur
+        maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(start = 6.dp).widthIn(max = 110.dp).background(Color(0xFFFFE58A), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
     )
 }
 
@@ -1289,7 +1291,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                 PhotoBadge(list, x)
                 Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
                         if (isNew && x.id != Repo.returned.value?.first) NewTag(x.addedBy)
                     }
                     Text(detail(x), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -1454,7 +1456,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                         PhotoBadge(list, x)
                         Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f, fill = false))
                                 if (isNew) NewTag(x.addedBy)
                             }
                             if (x.brand.isNotBlank()) Text(x.brand, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
