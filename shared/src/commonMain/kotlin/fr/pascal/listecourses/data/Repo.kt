@@ -758,7 +758,7 @@ object Repo {
         return "📋 *Inscription à la liste « ${st.name} »*\n" +
             "${_name.value} vous invite. Touchez ce lien :\n$link\n\n" +
             "📲 *Téléchargement de l’application*\n" +
-            "Si vous n’avez pas encore l’appli SyncList (Android) :\n$DOWNLOAD_PAGE"
+            "Si vous n’avez pas encore l’appli ListUp (Android) :\n$DOWNLOAD_PAGE"
     }
 
     /** Rejoint une liste à partir du texte d'invitation. Renvoie l'id de la liste, ou null. */

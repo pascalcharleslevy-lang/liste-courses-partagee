@@ -27,7 +27,7 @@ interface CameraPermission {
  * partager, ouvrir un document, choisir des photos, filmer un code-barres, mettre l'appli à jour.
  */
 interface AppPlatform {
-    /** Version installée, affichée sous « SyncList ». */
+    /** Version installée, affichée sous « ListUp ». */
     val version: String
 
     /** Nouvelle version disponible (Android : téléchargée depuis GitHub ; iPhone : jamais). */

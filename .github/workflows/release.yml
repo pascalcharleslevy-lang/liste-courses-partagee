@@ -60,7 +60,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease -PversionName="$V" -PversionCode="$CODE" --stacktrace
           # Nom avec la version : pas de doublon dans Téléchargements.
-          cp app/build/outputs/apk/release/app-release.apk "synclist-$V.apk"
+          cp app/build/outputs/apk/release/app-release.apk "listup-$V.apk"
       - name: Publier l'APK
         if: steps.v.outputs.skip != '1'
         env:
@@ -68,9 +68,9 @@ jobs:
           TAG: ${{ steps.v.outputs.tag }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "synclist-${TAG#v}.apk" --clobber
+            gh release upload "$TAG" "listup-${TAG#v}.apk" --clobber
           else
-            gh release create "$TAG" "synclist-${TAG#v}.apk" --target "$GITHUB_SHA" --latest \
-              --title "SyncList ${TAG#v}" \
-              --notes "Sur le téléphone Android : télécharger synclist-${TAG#v}.apk, l'ouvrir, autoriser l'installation. Les mises à jour s'installent par-dessus."
+            gh release create "$TAG" "listup-${TAG#v}.apk" --target "$GITHUB_SHA" --latest \
+              --title "ListUp ${TAG#v}" \
+              --notes "Sur le téléphone Android : télécharger listup-${TAG#v}.apk, l'ouvrir, autoriser l'installation. Les mises à jour s'installent par-dessus."
           fi

@@ -1,0 +1,116 @@
+package fr.pascal.listecourses.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import fr.pascal.listecourses.resources.Res
+import fr.pascal.listecourses.resources.wallpaper_listup
+import fr.pascal.listecourses.resources.qr_telechargement
+import org.jetbrains.compose.resources.painterResource
+
+/** Nouveautés de chaque version, la plus récente en premier. */
+object Changelog {
+    val notes: List<Pair<String, List<String>>> = listOf(
+        "2.3.0" to listOf(
+            "L’application s’appelle maintenant ListUp.",
+            "Touchez le logo de l’écran Listes pour voir la version et ses nouveautés. Touchez le gros logo pour revenir.",
+            "Le QR code de cette page mène à la page de téléchargement : faites-le flasher par un proche pour qu’il installe ListUp.",
+        ),
+    )
+
+    /** Nouveautés de [version], ou de la plus récente si elle n'est pas connue. */
+    fun of(version: String): Pair<String, List<String>> =
+        notes.firstOrNull { it.first == version } ?: notes.first()
+}
+
+/**
+ * Page « À propos » : le fond d'écran ListUp (logo + nom, remonté de 15 %), un petit QR code
+ * vers la page de téléchargement, la version, puis les nouveautés de cette version
+ * (défilement au doigt seulement).
+ * On la ferme en touchant le gros logo.
+ */
+@Composable
+fun AboutScreen(version: String, onClose: () -> Unit) {
+    val (v, lines) = Changelog.of(version)
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF020B24))) {
+        // image 1440 × 3200 calée sur la largeur, remontée de 15 % de sa hauteur (haut vide)
+        val w = maxWidth
+        val h = w * (3200f / 1440f)
+        val up = h * 0.15f
+        Image(
+            painterResource(Res.drawable.wallpaper_listup), null,
+            contentScale = ContentScale.FillWidth,
+            modifier = Modifier.offset(y = -up).width(w).height(h),
+        )
+        // le gros logo (environ 23 % → 77 % de la largeur, 25 % → 49 % de la hauteur de l'image) : ferme la page
+        Box(
+            Modifier.offset(x = w * 0.23f, y = h * 0.25f - up).size(w * 0.54f, h * 0.24f)
+                .clip(RoundedCornerShape(32.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+        )
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            Spacer(Modifier.height(h * 0.605f - up))
+            // QR code (le plus petit possible : version 4, 33 modules + 2 de marge) vers la page de téléchargement
+            Image(
+                painterResource(Res.drawable.qr_telechargement), "QR code de téléchargement",
+                modifier = Modifier.align(Alignment.CenterHorizontally).size(82.dp).clip(RoundedCornerShape(6.dp)),
+            )
+            Text(
+                "Télécharger ListUp", color = Color(0xFFB9C6EE), fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center,
+            )
+            Text(
+                version, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(28.dp))
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Text("Nouveautés de la version $v", color = Color(0xFF9FB6FF), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                Spacer(Modifier.height(8.dp))
+                lines.forEach { l ->
+                    Row(Modifier.padding(bottom = 8.dp)) {
+                        Text("•  ", color = Color(0xFFE6ECFF), fontSize = 15.sp)
+                        Text(l, color = Color(0xFFE6ECFF), fontSize = 15.sp, lineHeight = 21.sp)
+                    }
+                }
+            }
+        }
+    }
+}

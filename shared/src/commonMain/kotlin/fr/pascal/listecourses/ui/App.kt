@@ -264,6 +264,11 @@ fun App() {
         ChatScreen(list, chatItem, onClose = { chatOpen = false; chatItem = null })
         return
     }
+    var aboutOpen by remember { mutableStateOf(false) }
+    if (aboutOpen) {
+        AboutScreen(platform.version, onClose = { aboutOpen = false })
+        return
+    }
 
     val todo = list?.isTodo == true
     Scaffold(
@@ -271,15 +276,17 @@ fun App() {
         topBar = {
             TopAppBar(
                 navigationIcon = {
+                    val homeTab = tab == Tab.LISTS || list == null
                     Image(
-                        painterResource(Res.drawable.logo_synclist), "SyncList",
-                        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(34.dp).clip(RoundedCornerShape(9.dp)),
+                        painterResource(Res.drawable.logo_synclist), "ListUp",
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(34.dp).clip(RoundedCornerShape(9.dp))
+                            .then(if (homeTab) Modifier.clickable { aboutOpen = true } else Modifier),
                     )
                 },
                 title = {
                     val home = tab == Tab.LISTS || list == null
                     Column {
-                        Text(if (home) "SyncList" else Repo.displayName(list!!), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (home) "ListUp" else Repo.displayName(list!!), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             if (home) platform.version else tab.label(todo),
                             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
@@ -398,10 +405,10 @@ private fun NameScreen() {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Spacer(Modifier.height(40.dp))
             Image(
-                painterResource(Res.drawable.logo_synclist), "Logo SyncList",
+                painterResource(Res.drawable.logo_synclist), "Logo ListUp",
                 modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
             )
-            Text("SyncList", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("ListUp", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             OutlinedTextField(n, { n = cap(it) }, label = { Text("Votre prénom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
             Button(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
         }
@@ -1198,7 +1205,7 @@ private fun CatList(
     }
 }
 
-/** Coche dans l'esprit du logo SyncList : carré dégradé bleu, coche blanche (à droite de la ligne). */
+/** Coche dans l'esprit du logo ListUp : carré dégradé bleu, coche blanche (à droite de la ligne). */
 @Composable
 private fun CheckButton(desc: String, onClick: () -> kotlin.Unit) {
     Box(

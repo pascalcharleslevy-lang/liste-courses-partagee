@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 /*
- * Cœur commun de SyncList, partagé entre Android et iPhone :
+ * Cœur commun de ListUp, partagé entre Android et iPhone :
  * listes (journal d'opérations et fusion), fichiers locaux, protocole de synchro, et tous les écrans
  * (Compose Multiplatform : le même code dessine l'appli sur Android et sur iPhone).
  */
