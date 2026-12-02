@@ -93,6 +93,7 @@ object Repo {
         deviceId = prefs.optString("dev").ifEmpty { UUID.randomUUID().toString().take(12) }
         _name.value = prefs.optString("name")
         nostrPriv = prefs.optString("nostr")
+        examplesDone = prefs.optBoolean("examples")
         savePrefs()
         dir.listFiles()?.filter { it.name.endsWith(".json") }?.forEach { f ->
             runCatching { ListDoc.fromJson(JSONObject(f.readText())) }.getOrNull()?.let { docs[it.id] = it }
@@ -105,6 +106,7 @@ object Repo {
         layoutsFile = File(ctx.filesDir, "organisations.json")
         runCatching { val a = org.json.JSONArray(layoutsFile.readText()); handledLayouts.addAll(List(a.length()) { a.getString(it) }) }
         docs.keys.toList().forEach { checkLayouts(it) }
+        addExamples()
         // après une mise à jour, on annonce sa nouvelle version aux autres participants
         val ver = fr.pascal.listecourses.BuildConfig.VERSION_NAME
         _lists.value.forEach { st ->
@@ -113,7 +115,7 @@ object Repo {
     }
 
     private fun savePrefs() {
-        prefsFile.writeText(JSONObject().put("dev", deviceId).put("name", _name.value).put("nostr", nostrPriv).toString())
+        prefsFile.writeText(JSONObject().put("dev", deviceId).put("name", _name.value).put("nostr", nostrPriv).put("examples", examplesDone).toString())
     }
 
     /** Clé privée Nostr de ce téléphone (sert seulement à signer les messages de rendez-vous). */
@@ -466,6 +468,32 @@ object Repo {
     fun setName(n: String) {
         _name.value = n.trim()
         savePrefs()
+        addExamples()
+    }
+
+    private var examplesDone = false
+
+    /** Une liste d'exemple de chaque type, créée une seule fois sur ce téléphone (supprimable comme les autres). */
+    private fun addExamples() {
+        if (examplesDone || _name.value.isBlank()) return
+        examplesDone = true
+        savePrefs()
+        val s = createList("Exemple de courses")
+        addItem(s, "Pommes", 1.0, QtyUnit.KG, "Golden ou Gala")
+        addItem(s, "Lait", 2.0, QtyUnit.L, "Demi-écrémé")
+        addItem(s, "Baguette", 2.0, QtyUnit.PIECE)
+        addItem(s, "Pâtes", 1.0, QtyUnit.PIECE, "Spaghetti n°5")
+        addItem(s, "Dentifrice", 1.0, QtyUnit.PIECE)
+        val day = 24L * 3600 * 1000
+        val today = java.util.Calendar.getInstance().let { c ->
+            java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                clear(); set(c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH), c.get(java.util.Calendar.DAY_OF_MONTH))
+            }.timeInMillis
+        }
+        val t = createList("Exemple de choses à faire", kind = "todo")
+        addItem(t, "Réparer la fuite sous l’évier", 1.0, QtyUnit.PIECE, "Changer le joint du siphon", todo = TodoInfo(deviceId, 3, today + 2 * day))
+        addItem(t, "Appeler le plombier", 1.0, QtyUnit.PIECE, "Devis pour le chauffe-eau", todo = TodoInfo(deviceId, 2, today + 7 * day))
+        addItem(t, "Trier le grenier", 1.0, QtyUnit.PIECE, "", todo = TodoInfo(deviceId, 1, 0L))
     }
 
     @Synchronized

@@ -115,7 +115,7 @@ object SyncHub {
             "getfile" -> {
                 if (Repo.doc(listId) == null || removedFrom(listId, p.dev)) return
                 val bytes = Repo.ticketBytes(msg.optString("id")) ?: return
-                val parts = bytes.toList().chunked(CHUNK_FILE).map { it.toByteArray() }
+                val parts = (bytes.indices step CHUNK_FILE).map { bytes.copyOfRange(it, minOf(it + CHUNK_FILE, bytes.size)) }.ifEmpty { listOf(ByteArray(0)) }
                 parts.forEachIndexed { i, part ->
                     p.send(
                         JSONObject().put("t", "file").put("l", listId).put("id", msg.optString("id"))

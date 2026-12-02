@@ -144,6 +144,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Delete
@@ -369,7 +372,7 @@ private fun NameScreen() {
                 modifier = Modifier.size(120.dp).clip(RoundedCornerShape(28.dp)),
             )
             Text("SyncList", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            OutlinedTextField(n, { n = it }, label = { Text("Votre prénom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(n, { n = cap(it) }, label = { Text("Votre prénom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
             Button(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
         }
     }
@@ -526,7 +529,7 @@ private fun ListRow(
             onDismissRequest = { dialog = null },
             title = { Text(if (dialog == "rename") "Renommer la liste" else "Nouveau groupe") },
             text = {
-                OutlinedTextField(text, { text = it }, singleLine = true, placeholder = { if (dialog == "group") Text("Vacances") })
+                OutlinedTextField(text, { text = cap(it) }, singleLine = true, keyboardOptions = CapKb, placeholder = { if (dialog == "group") Text("Vacances") })
             },
             confirmButton = {
                 Button(enabled = text.isNotBlank(), onClick = {
@@ -566,7 +569,7 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
         title = { Text("Nouvelle liste") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
                 TypeChoice("shop", kind == "shop") { kind = "shop"; from = null }
                 TypeChoice("todo", kind == "todo") { kind = "todo"; from = null }
                 val same = lists.filter { (if (it.isTodo) "todo" else "shop") == kind }
@@ -633,7 +636,7 @@ private fun GroupDialog(lists: List<ListState>, onDone: () -> kotlin.Unit) {
         title = { Text("Nouveau groupe") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Nom du groupe") }, placeholder = { Text("Vacances") }, singleLine = true)
+                OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom du groupe") }, keyboardOptions = CapKb, placeholder = { Text("Vacances") }, singleLine = true)
                 Text("Listes à y ranger", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     lists.forEach { l ->
@@ -689,7 +692,7 @@ private fun CategoryDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(free, { free = it }, placeholder = { Text("Autre nom") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(free, { free = cap(it) }, keyboardOptions = CapKb, placeholder = { Text("Autre nom") }, singleLine = true, modifier = Modifier.weight(1f))
                     TextButton(onClick = { if (free.isNotBlank()) onPick(free.trim()) }) { Text("Créer") }
                 }
             }
@@ -763,6 +766,10 @@ private fun UnitPicker(unit: QtyUnit, onPick: (QtyUnit) -> kotlin.Unit) {
 
 private fun detail(x: Item) = formatQty(x.qty, x.unit) + if (x.brand.isNotBlank()) " · " + x.brand.lineSequence().first() else ""
 
+/** Première lettre en majuscule dans les champs à remplir. */
+private fun cap(s: String) = s.replaceFirstChar { if (it.isLowerCase()) it.titlecase(java.util.Locale.FRANCE) else it.toString() }
+private val CapKb = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+
 @Composable
 private fun FieldLabel(t: String) = Text(t, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -799,6 +806,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
         if (ok && u != null) pending.add(u)
     }
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { us -> pending.addAll(us) }
+    val pickDocs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { us -> pending.addAll(us) }
     fun fill(p: Product) {
         name = p.name; brand = p.brand; unit = p.unit
         qty = formatQty(p.qty, p.unit).substringBefore(' ')
@@ -829,11 +837,11 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    name, { name = it; query = it }, label = { Text(if (todoMode) "Item" else "Produit") },
+                    name, { name = cap(it); query = it }, keyboardOptions = CapKb, label = { Text(if (todoMode) "Item" else "Produit") },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    brand, { brand = it; query = it }, label = { Text("Description") },
+                    brand, { brand = cap(it); query = it }, keyboardOptions = CapKb, label = { Text("Description") },
                     minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
                 )
                 // produits déjà utilisés : un appui remplit tout (modifiable ensuite)
@@ -869,9 +877,18 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         }
                     }
                     FieldLabel("Priorité")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(1 to "! Basse", 2 to "!! Normale", 3 to "!!! Haute").forEach { (p, l) ->
-                            FilterChip(selected = prio == p, onClick = { prio = p }, label = { Text(l) })
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(3, 2, 1).forEach { p ->
+                            val c = prioColor(p); val on = prio == p
+                            Surface(
+                                onClick = { prio = p }, shape = RoundedCornerShape(10.dp),
+                                color = if (on) c else MaterialTheme.colorScheme.surface, border = BorderStroke(1.5.dp, c),
+                                modifier = Modifier.weight(1f).height(38.dp),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(prioName(p), color = if (on) Color.White else c, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                                }
+                            }
                         }
                     }
                     FieldLabel("Date d’objectif")
@@ -890,7 +907,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         CategoryChip(cat ?: "Automatique") { picking = true }
                     }
                 }
-                FieldLabel("Photos")
+                FieldLabel("Photos et documents")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item?.let { list.photosOf(it.id) }.orEmpty().forEach { t -> PhotoThumb(t, Modifier.size(56.dp)) }
                     pending.forEach { u -> UriThumb(u) }
@@ -907,6 +924,10 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         onClick = { pickImages.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.PhotoLibrary, "Choisir dans la galerie", tint = CartBlue) } }
+                    Surface(
+                        onClick = { pickDocs.launch(arrayOf("*/*")) },
+                        shape = RoundedCornerShape(8.dp), border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(56.dp),
+                    ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AttachFile, "Joindre un document", tint = CartBlue) } }
                 }
                 if (item == null && !todoMode) {
                     OutlinedButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
@@ -1296,15 +1317,14 @@ private fun todayUtc(): Long {
 
 private fun localDay(t: Long) = java.text.SimpleDateFormat("dd/MM", java.util.Locale.FRANCE).format(java.util.Date(t))
 
+/** Priorité : Haute en rouge, Normale en orange, Basse en vert. */
+private fun prioColor(p: Int) = when (p) { 3 -> Color(0xFFD92D20); 1 -> Color(0xFF1F9A4A); else -> Color(0xFFE8730C) }
+private fun prioName(p: Int) = when (p) { 3 -> "Haute"; 1 -> "Basse"; else -> "Normale" }
+
 @Composable
 private fun PrioTag(p: Int) {
-    val (txt, bg, fg) = when (p) {
-        3 -> Triple("!!!", Color(0xFFFDE2E1), Color(0xFFB42318))
-        1 -> Triple("!", Color(0xFFEEF0F4), Color(0xFF6B7280))
-        else -> Triple("!!", Color(0xFFFDF1E4), LaterOrange)
-    }
-    Text(txt, color = fg, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp,
-        modifier = Modifier.background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp))
+    Text(prioName(p), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+        modifier = Modifier.background(prioColor(p), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp))
 }
 
 @Composable
@@ -1456,7 +1476,9 @@ private fun PhotosScreen(list: ListState) {
                 OutlinedButton(onClick = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galerie")
                 }
-                OutlinedButton(onClick = { openDoc.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.weight(1f)) { Text("Image ou PDF") }
+                OutlinedButton(onClick = { openDoc.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Filled.AttachFile, null); Spacer(Modifier.width(6.dp)); Text("Document")
+                }
             }
         }
         error?.let { e -> item { Text(e, color = LaterOrange, fontSize = 12.sp) } }
@@ -1500,7 +1522,10 @@ private fun PhotoThumb(t: Ticket, modifier: Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         if (thumb != null) Image(thumb, "Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else if (t.mime == "application/pdf") Text("PDF", color = Color(0xFFB42318), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        else if (!t.mime.startsWith("image")) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Filled.Description, null, tint = CartBlue)
+            Text(docExt(t.fileName, t.mime), color = CartBlue, fontWeight = FontWeight.Bold, fontSize = 10.sp, maxLines = 1)
+        }
         else Text("…", color = CartBlue, fontWeight = FontWeight.Bold)
     }
 }
@@ -1516,21 +1541,26 @@ private fun UriThumb(u: Uri) {
     }
     Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)), contentAlignment = Alignment.Center) {
         if (bmp != null) Image(bmp, "Nouvelle photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        else Icon(Icons.Filled.PhotoCamera, null, tint = CartBlue)
+        else Icon(Icons.Filled.Description, "Document", tint = CartBlue)
     }
 }
+
+/** Petite étiquette du type de document (PDF, DOCX…). */
+private fun docExt(name: String, mime: String) =
+    name.substringAfterLast('.', "").takeIf { it.length in 1..5 }?.uppercase() ?: if (mime == "application/pdf") "PDF" else "DOC"
 
 /** Copie l'image (réduite) ou le PDF dans l'appli et l'ajoute à la liste (liée à [item] s'il est donné). Renvoie un message d'erreur, ou null. */
 private fun importTicket(ctx: Context, listId: String, u: Uri, source: String, item: String = ""): String? = runCatching {
     val cr = ctx.contentResolver
-    val mime = cr.getType(u) ?: if (source == "file") "application/pdf" else "image/jpeg"
-    var fileName = "Photo"
-    if (source == "file") cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+    val mime = cr.getType(u) ?: if (source == "file") "application/octet-stream" else "image/jpeg"
+    val image = mime.startsWith("image/") && mime != "image/gif" && mime != "image/svg+xml"
+    var fileName = if (image) "Photo" else "Document"
+    if (source == "file" || !image) cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
         if (c.moveToFirst()) fileName = c.getString(0) ?: fileName
     }
-    if (mime == "application/pdf") {
+    if (!image) {
         val bytes = cr.openInputStream(u)!!.use { it.readBytes() }
-        if (bytes.size > 5_000_000) return "PDF trop gros (5 Mo maximum)."
+        if (bytes.size > 10_000_000) return "Document trop gros (10 Mo maximum)."
         Repo.addTicket(listId, source, mime, fileName, bytes, item)
     } else {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1541,7 +1571,7 @@ private fun importTicket(ctx: Context, listId: String, u: Uri, source: String, i
             ?: return "Image illisible."
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
-        Repo.addTicket(listId, source, "image/jpeg", fileName, out.toByteArray(), item)
+        Repo.addTicket(listId, source, "image/jpeg", if (source == "file") fileName.substringBeforeLast('.') else fileName, out.toByteArray(), item)
     }
     null
 }.getOrElse { "Import impossible : ${it.message}" }
@@ -1641,7 +1671,7 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
                                 Text("↳ ${if (a.who == Repo.name.value) "Vous" else a.who} : ${a.text}", fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
                             }
                             if (replyTo == q.id) Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(reply, { reply = it }, placeholder = { Text("Votre réponse") }, modifier = Modifier.weight(1f))
+                                OutlinedTextField(reply, { reply = cap(it) }, keyboardOptions = CapKb, placeholder = { Text("Votre réponse") }, modifier = Modifier.weight(1f))
                                 TextButton(onClick = {
                                     if (reply.isNotBlank()) Repo.answer(list.id, q.id, reply.trim())
                                     reply = ""; replyTo = null
@@ -1653,7 +1683,7 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
             }
             HorizontalDivider()
             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(text, { text = it }, placeholder = { Text("Votre question à tous") }, modifier = Modifier.weight(1f))
+                OutlinedTextField(text, { text = it.copy(text = cap(it.text)) }, keyboardOptions = CapKb, placeholder = { Text("Votre question à tous") }, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
                 Button(onClick = {
                     if (text.text.isNotBlank() && text.text.trim() != prefix.trim()) {
