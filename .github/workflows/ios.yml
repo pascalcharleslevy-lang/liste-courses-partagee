@@ -6,6 +6,9 @@ on:
     paths: ["shared/**", "gradle/**", "*.gradle.kts", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
@@ -58,6 +61,15 @@ jobs:
           mkdir -p captures
           xcrun simctl io "$UDID" screenshot captures/iphone-listes.png
           xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "SyncList"' --style compact > captures/journal.txt || true
+      - name: Publier les captures (version « apercu-iphone »)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd iosApp/build/Build/Products/Debug-iphonesimulator && zip -qry ../../../../../captures/SyncList-simulateur.app.zip SyncList.app; cd -
+          gh release delete apercu-iphone --yes --cleanup-tag || true
+          gh release create apercu-iphone captures/* --prerelease --target "$GITHUB_SHA" \
+            --title "Aperçu iPhone (${GITHUB_SHA::7})" --notes "Captures de l'appli iPhone sur simulateur et appli pour simulateur (pas pour un vrai iPhone)."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
