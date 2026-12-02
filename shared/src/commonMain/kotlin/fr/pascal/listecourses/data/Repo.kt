@@ -656,6 +656,29 @@ object Repo {
         return true
     }
 
+    /** Supprime un groupe (vide ou non) : ses listes sont gardées et en sortent. Renvoie leurs ids. */
+    fun deleteGroup(group: String): List<String> {
+        val l = _listsLayout.value
+        val freed = l.groupOf.filterValues { it == group }.keys.toList()
+        _listsLayout.value = l.copy(groups = l.groups - group, groupOf = l.groupOf - freed.toSet(), closed = l.closed - group)
+        saveListsLayout()
+        return freed
+    }
+
+    /** Renomme un groupe (ses listes suivent). Refusé si le nom est vide ou déjà pris. */
+    fun renameGroup(old: String, new: String): Boolean {
+        val n = new.trim()
+        val l = _listsLayout.value
+        if (n.isEmpty() || n == old || n in l.groups || old !in l.groups) return false
+        _listsLayout.value = l.copy(
+            groups = l.groups.map { if (it == old) n else it },
+            groupOf = l.groupOf.mapValues { (_, g) -> if (g == old) n else g },
+            closed = if (old in l.closed) l.closed - old + n else l.closed,
+        )
+        saveListsLayout()
+        return true
+    }
+
     fun setTodoFirst(v: Boolean) {
         _listsLayout.value = _listsLayout.value.copy(todoFirst = v)
         saveListsLayout()

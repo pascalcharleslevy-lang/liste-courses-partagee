@@ -46,6 +46,8 @@ object Changelog {
             "Les 3 boutons de tri prennent toute la ligne, en parts égales.",
             "Poignées à 3 traits.",
             "Espacements, icônes et tailles de texte harmonisés sur tous les écrans.",
+            "Groupes de listes : menu ⋮ pour renommer ou supprimer un groupe (ses listes sont gardées), groupes vides supprimables depuis « + Groupe ».",
+            "Les listes d’un groupe sont décalées vers la droite ; glissez-en une hors du groupe pour l’en sortir.",
         ),
         "2.3.2" to listOf(
             "Courses et À faire : chaque ligne se lit poignée, texte, messagerie, reporter, valider.",

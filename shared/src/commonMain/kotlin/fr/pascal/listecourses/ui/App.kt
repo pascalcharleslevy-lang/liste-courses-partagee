@@ -131,6 +131,7 @@ import fr.pascal.listecourses.platform.uriDecode
 import fr.pascal.listecourses.resources.Res
 import fr.pascal.listecourses.resources.logo_synclist
 import org.jetbrains.compose.resources.painterResource
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -429,6 +430,13 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     val gap = with(LocalDensity.current) { 8.dp.toPx() }
     val arranged = Repo.arrangeLists(lists, layout)
     val all by rememberUpdatedState(lists)
+    // listes qui viennent de sortir d'un groupe : surlignées quelques minutes
+    var flash by remember { mutableStateOf(mapOf<String, Long>()) }
+    LaunchedEffect(flash) { if (flash.isNotEmpty()) { delay(5 * 60_000L); flash = flash.filterValues { nowMs() - it < 5 * 60_000L } } }
+    fun freed(ids: List<String>) { val t = nowMs(); flash = flash + ids.associateWith { t } }
+    var groupMenu by remember { mutableStateOf<String?>(null) }
+    var groupDialog by remember { mutableStateOf<Pair<String, String>?>(null) } // (action, groupe) : rename / delete
+    var groupText by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize()) {
     // Les deux premières lignes restent toujours visibles ; seules les listes défilent.
@@ -436,10 +444,10 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
         AddButton("Nouvelle liste") { creating = true }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
-                onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(44.dp),
+                onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(RowBtn),
                 border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
             ) { Text("+ Groupe", color = CartBlue, fontWeight = FontWeight.SemiBold) }
-            Row(Modifier.weight(1.3f).height(44.dp).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
+            Row(Modifier.weight(1.3f).height(RowBtn).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
                 listOf(false to "Shopping", true to "To do").forEach { (t, l) ->
                     val on = layout.todoFirst == t
                     Box(
@@ -466,7 +474,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             val loose = ofKind.filter { layout.groupOf[it.id] !in layout.groups }
             val looseIds = loose.map { it.id }
             items(loose, key = { it.id }) { l ->
-                ListRow(l, l.id == current?.id, drag, gap, layout, onOpen) { d -> Repo.moveList(all, looseIds, l.id, d) }
+                ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash) { d -> Repo.moveList(all, looseIds, l.id, d) }
             }
             val groupsHere = layout.groups.filter { g -> ofKind.any { layout.groupOf[it.id] == g } }
             groupsHere.forEach { g ->
@@ -496,9 +504,31 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                                     if (shut) "Déplier $g" else "Replier $g", tint = CartBlue,
                                 )
                             }
+                            Box {
+                                IconButton(onClick = { groupMenu = g }, modifier = Modifier.size(RowBtn)) {
+                                    Icon(Icons.Filled.MoreVert, "Gérer le groupe $g", modifier = Modifier.size(RowIcon))
+                                }
+                                DropdownMenu(expanded = groupMenu == g, onDismissRequest = { groupMenu = null }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Renommer") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                        onClick = { groupMenu = null; groupText = g; groupDialog = "rename" to g },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Supprimer le groupe", color = Color(0xFFB42318)) },
+                                        leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Color(0xFFB42318)) },
+                                        onClick = { groupMenu = null; groupDialog = "delete" to g },
+                                    )
+                                }
+                            }
                         }
+                        // listes du groupe décalées vers la droite ; glisser la première vers le haut
+                        // ou la dernière vers le bas la sort du groupe
                         if (!shut) inside.forEach { l -> key(l.id) {
-                            ListRow(l, l.id == current?.id, drag, gap, layout, onOpen) { d -> Repo.moveList(all, ids, l.id, d) }
+                            Box(Modifier.padding(start = 24.dp)) {
+                                ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash) { d ->
+                                    Repo.moveList(all, ids, l.id, d) || run { Repo.setListGroup(l.id, null); freed(listOf(l.id)); drag.id = null; drag.y = 0f; false }
+                                }
+                            }
                         } }
                     }
                 }
@@ -508,13 +538,43 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     }
     }
     if (creating) NewListDialog(lists, onDone = { creating = false }, onOpen = onOpen)
-    if (grouping) GroupDialog(arranged) { grouping = false }
+    if (grouping) GroupDialog(arranged, onDelete = { g -> groupDialog = "delete" to g }) { grouping = false }
+    groupDialog?.let { (action, g) ->
+        val inside = arranged.filter { layout.groupOf[it.id] == g }
+        if (action == "delete") AlertDialog(
+            onDismissRequest = { groupDialog = null },
+            title = { Text("Supprimer « $g » ?") },
+            text = {
+                Text(
+                    if (inside.isEmpty()) "Ce groupe est vide."
+                    else (if (inside.size > 1) "Les ${inside.size} listes du groupe" else "La liste du groupe") +
+                        " (" + inside.joinToString(", ") { Repo.displayName(it) } + ") " +
+                        (if (inside.size > 1) "sont gardées : elles sortent du groupe." else "est gardée : elle sort du groupe."),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { groupDialog = null; freed(Repo.deleteGroup(g)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                ) { Text("Supprimer") }
+            },
+            dismissButton = { TextButton(onClick = { groupDialog = null }) { Text("Annuler") } },
+        ) else AlertDialog(
+            onDismissRequest = { groupDialog = null },
+            title = { Text("Renommer le groupe") },
+            text = { OutlinedTextField(groupText, { groupText = cap(it) }, singleLine = true, keyboardOptions = CapKb) },
+            confirmButton = {
+                Button(enabled = groupText.isNotBlank(), onClick = { Repo.renameGroup(g, groupText); groupDialog = null }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { groupDialog = null }) { Text("Annuler") } },
+        )
+    }
 }
 
 @Composable
 private fun ListRow(
     l: ListState, on: Boolean, drag: DragState, gap: Float, layout: Repo.ListsLayout,
-    onOpen: (String) -> kotlin.Unit, move: (Int) -> Boolean,
+    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, move: (Int) -> Boolean,
 ) {
     val platform = LocalPlatform.current
     var menu by remember { mutableStateOf(false) }
@@ -523,7 +583,8 @@ private fun ListRow(
     val nm = Repo.displayName(l)
     val group = layout.groupOf[l.id]?.takeIf { it in layout.groups }
     Card(
-        colors = CardDefaults.cardColors(containerColor = if (on) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = if (flash) NewBg else if (on) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surfaceVariant),
+        border = if (flash) BorderStroke(1.dp, Color(0xFFF2C200)) else null,
         modifier = Modifier.fillMaxWidth().dragRow(drag, l.id),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -672,12 +733,13 @@ private fun TypeChoice(kind: String, selected: Boolean, onClick: () -> kotlin.Un
 
 /** « + Groupe » : un nom, et les listes à y ranger (un groupe sans liste disparaît de lui-même). */
 @Composable
-private fun GroupDialog(lists: List<ListState>, onDone: () -> kotlin.Unit) {
+private fun GroupDialog(lists: List<ListState>, onDelete: (String) -> kotlin.Unit, onDone: () -> kotlin.Unit) {
     var name by remember { mutableStateOf("") }
     var pick by remember { mutableStateOf(setOf<String>()) }
+    val layout by Repo.listsLayout.collectAsState()
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Nouveau groupe") },
+        title = { Text("Groupes") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom du groupe") }, keyboardOptions = CapKb, placeholder = { Text("Vacances") }, singleLine = true)
@@ -687,12 +749,28 @@ private fun GroupDialog(lists: List<ListState>, onDone: () -> kotlin.Unit) {
                         FilterChip(selected = l.id in pick, onClick = { pick = if (l.id in pick) pick - l.id else pick + l.id }, label = { Text(Repo.displayName(l)) })
                     }
                 }
+                // tous les groupes, vides ou non, chacun avec sa corbeille
+                if (layout.groups.isNotEmpty()) {
+                    Text("Groupes existants", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    layout.groups.forEach { g ->
+                        val n = lists.count { layout.groupOf[it.id] == g }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(g, fontWeight = FontWeight.SemiBold)
+                                Text(if (n == 0) "vide" else if (n == 1) "1 liste" else "$n listes", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Surface(onClick = { onDelete(g) }, shape = RowBtnShape, color = Color(0xFFFDECEA), modifier = Modifier.size(RowBtn)) {
+                                Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Delete, "Supprimer le groupe $g", tint = Color(0xFFB42318), modifier = Modifier.size(RowIcon)) }
+                            }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {
             Button(enabled = name.isNotBlank() && pick.isNotEmpty(), onClick = { pick.forEach { Repo.setListGroup(it, name.trim()) }; onDone() }) { Text("Créer") }
         },
-        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Fermer") } },
     )
 }
 
