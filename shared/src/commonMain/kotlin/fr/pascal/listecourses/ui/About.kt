@@ -41,6 +41,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.3.4" to listOf(
+            "Onglets Courses / À faire, Reportés et Pris / Faits : toutes les lignes ont la même hauteur, on en voit 6 à la fois.",
+            "Boutons empilés à droite : reporter, messagerie, valider (messagerie et remettre dans Reportés et Pris / Faits).",
+            "Un texte trop long défile au doigt dans sa ligne.",
+            "Un nouvel élément est signalé par un point rouge au-dessus de sa poignée.",
+        ),
         "2.3.3" to listOf(
             "Fenêtre Modifier : la personne choisie est remplie de sa couleur avec une coche, les autres en gris pâle.",
             "Les 3 boutons de tri prennent toute la ligne, en parts égales.",

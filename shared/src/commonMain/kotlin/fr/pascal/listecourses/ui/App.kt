@@ -20,6 +20,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -1299,31 +1301,83 @@ private fun CatList(
 private val RowBtn = 46.dp
 private val RowBtnShape = RoundedCornerShape(13.dp)
 private val RowIcon = 24.dp
+/** Boutons empilés à droite des lignes (onglets 3, 4, 5) : 26 dp pour voir 6 lignes à l'écran. */
+private val StackBtn = 26.dp
+private val StackShape = RoundedCornerShape(8.dp)
+private val StackIcon = 18.dp
+/** Hauteur commune de toutes les lignes des onglets 3, 4, 5. */
+private val ItemH = 88.dp
+private fun btnSize(small: Boolean) = if (small) StackBtn else RowBtn
+private fun btnShape(small: Boolean) = if (small) StackShape else RowBtnShape
+private fun btnIcon(small: Boolean) = if (small) StackIcon else RowIcon
 
 /** Coche dans l'esprit du logo ListUp : carré dégradé bleu, coche blanche (à droite de la ligne). */
 @Composable
-private fun CheckButton(desc: String, onClick: () -> kotlin.Unit) {
+private fun CheckButton(desc: String, small: Boolean = false, onClick: () -> kotlin.Unit) {
     Box(
-        Modifier.size(RowBtn).clip(RowBtnShape)
+        Modifier.size(btnSize(small)).clip(btnShape(small))
             .background(Brush.linearGradient(listOf(Color(0xFF5B9BFF), Color(0xFF2A4BC8), Color(0xFF0B1F6E))))
             .clickable(onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.Check, desc, tint = Color.White, modifier = Modifier.size(RowIcon)) }
+    ) { Icon(Icons.Filled.Check, desc, tint = Color.White, modifier = Modifier.size(btnIcon(small))) }
 }
 
 /** Bouton « reporter », juste avant la coche. */
 @Composable
-private fun LaterButton(desc: String, onClick: () -> kotlin.Unit) {
-    Surface(onClick = onClick, shape = RowBtnShape, color = LaterBg, modifier = Modifier.size(RowBtn)) {
-        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, desc, tint = LaterOrange, modifier = Modifier.size(RowIcon)) }
+private fun LaterButton(desc: String, small: Boolean = false, onClick: () -> kotlin.Unit) {
+    Surface(onClick = onClick, shape = btnShape(small), color = LaterBg, modifier = Modifier.size(btnSize(small))) {
+        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Schedule, desc, tint = LaterOrange, modifier = Modifier.size(btnIcon(small))) }
     }
 }
 
 /** Bouton « remettre » (flèche demi-tour), même taille que les autres. */
 @Composable
-private fun BackButton(desc: String, color: Color, onClick: () -> kotlin.Unit) {
-    Surface(onClick = onClick, shape = RowBtnShape, color = color.copy(alpha = 0.12f), modifier = Modifier.size(RowBtn)) {
-        Box(contentAlignment = Alignment.Center) { Icon(UTurnRight, desc, tint = color, modifier = Modifier.size(RowIcon)) }
+private fun BackButton(desc: String, color: Color, small: Boolean = false, onClick: () -> kotlin.Unit) {
+    Surface(onClick = onClick, shape = btnShape(small), color = color.copy(alpha = 0.12f), modifier = Modifier.size(btnSize(small))) {
+        Box(contentAlignment = Alignment.Center) { Icon(UTurnRight, desc, tint = color, modifier = Modifier.size(btnIcon(small))) }
+    }
+}
+
+/**
+ * Ligne des onglets 3, 4, 5 : toujours la même hauteur. À gauche la poignée (point rouge au-dessus si l'élément est
+ * nouveau, sans changer la couleur de la ligne) ; au milieu le texte, qui défile au doigt s'il ne tient pas
+ * (comme les nouveautés de la page À propos) ; à droite les boutons empilés.
+ */
+@Composable
+private fun ItemCard(
+    isNew: Boolean, handle: @Composable () -> kotlin.Unit, onOpen: () -> kotlin.Unit,
+    modifier: Modifier = Modifier, lead: @Composable () -> kotlin.Unit = {},
+    buttonsArrangement: Arrangement.Vertical = Arrangement.SpaceBetween,
+    text: @Composable ColumnScope.() -> kotlin.Unit, buttons: @Composable ColumnScope.() -> kotlin.Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth().height(ItemH),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, Color(0xFFE3E6DF)),
+    ) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.width(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isNew) Box(Modifier.size(8.dp).background(Color(0xFFD93025), CircleShape))
+                handle()
+            }
+            lead()
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                val st = rememberScrollState()
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(st).clickable(onClick = onOpen).padding(start = 4.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp), content = text,
+                )
+                // un léger dégradé en bas signale qu'il reste du texte à faire défiler
+                if (st.value < st.maxValue) Box(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(18.dp)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surface))),
+                )
+            }
+            Column(
+                Modifier.fillMaxHeight().padding(4.dp), verticalArrangement = buttonsArrangement,
+                horizontalAlignment = Alignment.CenterHorizontally, content = buttons,
+            )
+        }
     }
 }
 
@@ -1357,29 +1411,18 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
             item { OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ Nouvelle catégorie") } }
         },
     ) { x, handle, isNew ->
-        Card(
-            colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
+        ItemCard(
+            isNew && x.id != Repo.returned.value?.first, handle, onOpen = { editing = x },
+            lead = { WarnButton(x, conflicts, list, small = true); PhotoBadge(list, x) },
+            text = {
+                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(detail(x), fontSize = 13.sp)
+            },
         ) {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Reporter tout à gauche, coche tout à droite : jamais côte à côte.
-                handle()
-                PhotoBadge(list, x)
-                Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp)) {
-                    // titre sur toute la largeur ; l'étiquette « Nouveau » va sur la ligne du dessous
-                    Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    if (isNew && x.id != Repo.returned.value?.first) NewTag(x.addedBy, Modifier.padding(vertical = 2.dp))
-                    Text(detail(x), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-                // poignée, texte, puis messagerie, reporter, (espace) valider : boutons de même taille, régulièrement espacés
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WarnButton(x, conflicts, list)
-                    AskButton(x, list) { ask(x) }
-                    LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
-                    Spacer(Modifier.width(8.dp)) // espace double avant « valider »
-                    CheckButton("Cocher ${x.name} (pris)") { Repo.setStatus(list.id, x.id, Status.CART) }
-                }
-            }
+            // de haut en bas : reporter, messagerie, valider
+            LaterButton("Reporter ${x.name}", small = true) { Repo.setStatus(list.id, x.id, Status.LATER) }
+            AskButton(x, list, small = true) { ask(x) }
+            CheckButton("Cocher ${x.name} (pris)", small = true) { Repo.setStatus(list.id, x.id, Status.CART) }
         }
     }
     editing?.let { EditDialog(list, it) { editing = null } }
@@ -1396,26 +1439,20 @@ private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: 
     CatList(
         list, if (kind == Status.CART) "cart" else "later", rows,
         header = { if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Rien de pris pour l’instant." else "Aucun produit reporté.") } },
-    ) { x, handle, _ ->
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, Color(0xFFE3E6DF)),
+    ) { x, handle, isNew ->
+        ItemCard(
+            isNew, handle, onOpen = { editing = x },
+            lead = { WarnButton(x, conflicts, list, small = true); PhotoBadge(list, x) },
+            buttonsArrangement = Arrangement.SpaceAround,
+            text = {
+                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                Text(detail(x), fontSize = 13.sp)
+                val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
+                Text((if (kind == Status.CART) "Pris par " else "Reporté par ") + by + " · " + hour(x.statusAt), fontSize = 13.sp, color = color)
+            },
         ) {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                handle()
-                PhotoBadge(list, x)
-                Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp)) {
-                    Text(x.name, fontWeight = FontWeight.SemiBold)
-                    Text(detail(x), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
-                    Text((if (kind == Status.CART) "Pris par " else "Reporté par ") + by + " · " + hour(x.statusAt), fontSize = 13.sp, color = color)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    WarnButton(x, conflicts, list)
-                    AskButton(x, list) { ask(x) }
-                    BackButton((if (kind == Status.CART) "Décocher " else "Remettre à prendre ") + x.name, color) { Repo.setStatus(list.id, x.id, Status.TODO) }
-                }
-            }
+            AskButton(x, list, small = true) { ask(x) }
+            BackButton((if (kind == Status.CART) "Décocher " else "Remettre à prendre ") + x.name, color, small = true) { Repo.setStatus(list.id, x.id, Status.TODO) }
         }
     }
     editing?.let { EditDialog(list, it) { editing = null } }
@@ -1574,49 +1611,46 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
             }
             items(xs, key = { it.id }) { x ->
                 val isNew = x.id in hl
-                Card(
-                    modifier = Modifier.dragRow(drag, x.id),
-                    colors = CardDefaults.cardColors(containerColor = if (isNew) NewBg else MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, if (isNew) Color(0xFFF2C200) else Color(0xFFE3E6DF)),
-                ) {
-                    Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // poignée tout à gauche, puis « reporter »
+                ItemCard(
+                    isNew,
+                    handle = {
                         if (canMove) DragHandle(drag, x.id, x.name, gap) { d -> val l = cur; Repo.move(l.id, l.items, xs, x.id, d) }
                         else Spacer(Modifier.width(8.dp))
-                        PhotoBadge(list, x)
-                        Column(Modifier.weight(1f).clickable { editing = x }.padding(horizontal = 6.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            // titre sur toute la largeur ; l'étiquette « Nouveau » va sur la ligne du dessous
-                            Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                            if (x.brand.isNotBlank()) Text(x.brand, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                if (isNew) NewTag(x.addedBy, Modifier.align(Alignment.CenterVertically))
-                                val dev = assigneeOf(list, x)
-                                NamePill(memberName(list, dev), memberColor(list, dev))
-                                PrioTag(x.prio)
-                                if (x.due > 0) {
-                                    val late = status != Status.CART && x.due < today
-                                    Text(
-                                        if (late) "en retard · ${dayFmt(x.due)}" else "avant le ${dayFmt(x.due)}", fontSize = 13.sp,
-                                        color = if (late) Color(0xFFB42318) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = if (late) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                }
-                                if (status != Status.TODO) {
-                                    val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
-                                    Text((if (status == Status.CART) "fait par " else "reporté par ") + by + " le " + localDay(x.statusAt), fontSize = 13.sp,
-                                        color = if (status == Status.CART) CartBlue else LaterOrange)
-                                }
+                    },
+                    onOpen = { editing = x }, modifier = Modifier.dragRow(drag, x.id),
+                    lead = { WarnButton(x, conflicts, list, small = true); PhotoBadge(list, x) },
+                    buttonsArrangement = if (status == Status.TODO) Arrangement.SpaceBetween else Arrangement.SpaceAround,
+                    text = {
+                        Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        if (x.brand.isNotBlank()) Text(x.brand, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val dev = assigneeOf(list, x)
+                            NamePill(memberName(list, dev), memberColor(list, dev))
+                            PrioTag(x.prio)
+                            if (x.due > 0) {
+                                val late = status != Status.CART && x.due < today
+                                Text(
+                                    if (late) "en retard · ${dayFmt(x.due)}" else "avant le ${dayFmt(x.due)}", fontSize = 13.sp,
+                                    color = if (late) Color(0xFFB42318) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (late) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                            if (status != Status.TODO) {
+                                val by = if (x.statusBy == Repo.name.value) "vous" else x.statusBy
+                                Text((if (status == Status.CART) "fait par " else "reporté par ") + by + " le " + localDay(x.statusAt), fontSize = 13.sp,
+                                    color = if (status == Status.CART) CartBlue else LaterOrange)
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            WarnButton(x, conflicts, list)
-                            AskButton(x, list) { ask(x) }
-                            if (status == Status.TODO) {
-                                LaterButton("Reporter ${x.name}") { Repo.setStatus(list.id, x.id, Status.LATER) }
-                                Spacer(Modifier.width(8.dp)) // espace double avant « valider »
-                                CheckButton("Marquer ${x.name} comme fait") { Repo.setStatus(list.id, x.id, Status.CART) }
-                            } else BackButton("Remettre ${x.name} à faire", if (status == Status.CART) CartBlue else LaterOrange) { Repo.setStatus(list.id, x.id, Status.TODO) }
-                        }
+                    },
+                ) {
+                    if (status == Status.TODO) {
+                        // de haut en bas : reporter, messagerie, valider
+                        LaterButton("Reporter ${x.name}", small = true) { Repo.setStatus(list.id, x.id, Status.LATER) }
+                        AskButton(x, list, small = true) { ask(x) }
+                        CheckButton("Marquer ${x.name} comme fait", small = true) { Repo.setStatus(list.id, x.id, Status.CART) }
+                    } else {
+                        AskButton(x, list, small = true) { ask(x) }
+                        BackButton("Remettre ${x.name} à faire", if (status == Status.CART) CartBlue else LaterOrange, small = true) { Repo.setStatus(list.id, x.id, Status.TODO) }
                     }
                 }
             }
@@ -1708,23 +1742,23 @@ private fun docExt(name: String, mime: String) =
 // ---------------------------------------------------------------- Questions et conflits
 
 @Composable
-private fun AskButton(x: Item, list: ListState, onClick: () -> kotlin.Unit) {
+private fun AskButton(x: Item, list: ListState, small: Boolean = false, onClick: () -> kotlin.Unit) {
     val seenNow by Repo.seen.collectAsState()
     val any = list.questions.any { it.itemId == x.id }
     val n = Repo.unread(list, seenNow).count { it.second == x.id } // seulement les nouveaux messages
     Box(contentAlignment = Alignment.TopEnd) {
         // même icône que la messagerie du haut ; fond plus soutenu s'il y a déjà des messages
         Surface(
-            onClick = onClick, shape = RowBtnShape,
-            color = if (any) Color(0xFFD3DDFB) else Color(0xFFEEF2FD), modifier = Modifier.size(RowBtn),
-        ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.QuestionAnswer, "Messages sur ${x.name}", tint = CartBlue, modifier = Modifier.size(RowIcon)) } }
+            onClick = onClick, shape = btnShape(small),
+            color = if (any) Color(0xFFD3DDFB) else Color(0xFFEEF2FD), modifier = Modifier.size(btnSize(small)),
+        ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.QuestionAnswer, "Messages sur ${x.name}", tint = CartBlue, modifier = Modifier.size(btnIcon(small))) } }
         if (n > 0) Badge(containerColor = Color(0xFFD93025), modifier = Modifier.offset(x = 4.dp, y = (-4).dp)) { Text("$n", color = Color.White) }
     }
 }
 
 /** Petit ⚠ sur la ligne d'un produit en double ou touché par deux personnes pendant une coupure : Garder ou Retirer. */
 @Composable
-private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState) {
+private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState, small: Boolean = false) {
     val ok by Repo.okAlerts.collectAsState()
     val c = conflicts.firstOrNull { it.itemId == x.id }
     val dups = Repo.duplicates(x, list, ok)
@@ -1732,8 +1766,8 @@ private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState) {
     val msg = c?.text ?: "En double : ${(listOf(x) + dups).map { it.addedBy.ifBlank { "?" } }.distinct().joinToString(" et ")} l’ont ajouté."
     var show by remember { mutableStateOf(false) }
     Box {
-        Surface(onClick = { show = true }, shape = RowBtnShape, color = WarnBg, modifier = Modifier.size(RowBtn)) {
-            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Warning, "Alerte sur ${x.name}", tint = Color(0xFFC2410C), modifier = Modifier.size(RowIcon)) }
+        Surface(onClick = { show = true }, shape = btnShape(small), color = WarnBg, modifier = Modifier.size(btnSize(small))) {
+            Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Warning, "Alerte sur ${x.name}", tint = Color(0xFFC2410C), modifier = Modifier.size(btnIcon(small))) }
         }
         DropdownMenu(expanded = show, onDismissRequest = { show = false }) {
             Column(Modifier.widthIn(max = 260.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
