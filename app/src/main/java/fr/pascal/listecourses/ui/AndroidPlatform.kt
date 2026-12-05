@@ -240,7 +240,7 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
             val bmp = runCatching {
                 val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
                 c.connectTimeout = 8000; c.readTimeout = 8000; c.instanceFollowRedirects = true
-                c.setRequestProperty("User-Agent", "ListUp")
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ListUp")
                 try {
                     if (c.responseCode != 200) null
                     else c.inputStream.use { BitmapFactory.decodeStream(it) }
