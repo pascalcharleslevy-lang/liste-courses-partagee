@@ -38,9 +38,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AssignmentInd
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.ArrowBack
@@ -134,6 +138,8 @@ import fr.pascal.listecourses.resources.Res
 import fr.pascal.listecourses.resources.logo_synclist
 import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.delay
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.isoDayNumber
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -153,10 +159,7 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.Dp
@@ -336,7 +339,7 @@ fun App() {
                                 val n = unread[l.id] ?: 0
                                 DropdownMenuItem(
                                     text = { Text(Repo.displayName(l) + if (n > 0) "  ·  $n non lu" + (if (n > 1) "s" else "") else "", fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal) },
-                                    leadingIcon = { Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue) },
+                                    leadingIcon = { Icon(kindIcon(l.kindKey), null, tint = CartBlue) },
                                     onClick = { pick = false; currentId = l.id; chatItem = null; chatOpen = true },
                                 )
                             }
@@ -466,27 +469,28 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
             ) { Text("+ Groupe", color = CartBlue, fontWeight = FontWeight.SemiBold) }
             Row(Modifier.weight(1.3f).height(RowBtn).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
-                listOf(false to "Shopping", true to "To do").forEach { (t, l) ->
-                    val on = layout.todoFirst == t
+                // type touché = section en tête ; les deux autres suivent
+                KINDS.forEach { k ->
+                    val on = layout.first == k
                     Box(
                         Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(9.dp)).background(if (on) CartBlue else Color.Transparent)
-                            .clickable { Repo.setTodoFirst(t) },
+                            .clickable { Repo.setFirstKind(k) },
                         contentAlignment = Alignment.Center,
-                    ) { Text(l, color = if (on) Color.White else CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
+                    ) { Icon(kindIcon(k), kindTitle(k) + " en premier", tint = if (on) Color.White else CartBlue, modifier = Modifier.size(RowIcon)) }
                 }
             }
         }
     }
     HorizontalDivider(color = Color(0xFFE1E5EE))
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (kind in if (layout.todoFirst) listOf("todo", "shop") else listOf("shop", "todo")) {
-            val ofKind = arranged.filter { (if (it.isTodo) "todo" else "shop") == kind }
+        for (kind in listOf(layout.first) + KINDS.filter { it != layout.first }) {
+            val ofKind = arranged.filter { it.kindKey == kind }
             if (ofKind.isEmpty()) continue
             item(key = "sec:$kind") {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (kind == "todo") Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(18.dp))
+                    Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (kind == "todo") "TO DO" else "SHOPPING", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue)
+                    Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue)
                 }
             }
             val loose = ofKind.filter { layout.groupOf[it.id] !in layout.groups }
@@ -608,7 +612,7 @@ private fun ListRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             DragHandle(drag, l.id, nm, gap, move = move)
             Box(Modifier.size(RowBtn).background(Color(0xFFDCE3F8), RowBtnShape), contentAlignment = Alignment.Center) {
-                Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(RowIcon))
+                Icon(kindIcon(l.kindKey), null, tint = CartBlue, modifier = Modifier.size(RowIcon))
             }
             Column(Modifier.weight(1f).clickable { onOpen(l.id) }.padding(horizontal = 10.dp, vertical = 12.dp)) {
                 Text(nm, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -695,7 +699,8 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
                 OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
                 TypeChoice("shop", kind == "shop") { kind = "shop"; from = null }
                 TypeChoice("todo", kind == "todo") { kind = "todo"; from = null }
-                val same = lists.filter { (if (it.isTodo) "todo" else "shop") == kind }
+                TypeChoice("action", kind == "action") { kind = "action"; from = null }
+                val same = lists.filter { it.kindKey == kind }
                 if (kind != null && same.isNotEmpty()) {
                     Text("Repartir d’une liste (facultatif)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -715,7 +720,7 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
         confirmButton = {
             Button(enabled = kind != null, onClick = {
                 val k = kind ?: "shop"
-                val id = Repo.createList(name.ifBlank { if (k == "todo") "À faire" else "Courses" }.trim(), from, onlyLater, k)
+                val id = Repo.createList(name.ifBlank { when (k) { "todo" -> "À faire"; "action" -> "Actions"; else -> "Courses" } }.trim(), from, onlyLater, k)
                 platform.listsChanged()
                 onDone()
                 onOpen(id)
@@ -727,7 +732,6 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
 
 @Composable
 private fun TypeChoice(kind: String, selected: Boolean, onClick: () -> kotlin.Unit) {
-    val todo = kind == "todo"
     Surface(
         onClick = onClick, shape = RoundedCornerShape(14.dp),
         border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) CartBlue else Color(0xFFD5DAE5)),
@@ -735,13 +739,17 @@ private fun TypeChoice(kind: String, selected: Boolean, onClick: () -> kotlin.Un
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).background(CartBlue, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                Icon(if (todo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = Color.White)
+                Icon(kindIcon(kind), null, tint = Color.White)
             }
             Spacer(Modifier.width(10.dp))
             Column {
-                Text(if (todo) "To do list" else "Shopping list", fontWeight = FontWeight.SemiBold)
+                Text(when (kind) { "todo" -> "To do list"; "action" -> "Action liste"; else -> "Shopping list" }, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (todo) "Tâches, personne, priorité, date d’objectif." else "Produits, quantités, catégories, code-barres.",
+                    when (kind) {
+                        "todo" -> "Tâches, personne, priorité, date d’objectif."
+                        "action" -> "Actions, responsable au choix, priorité, date."
+                        else -> "Produits, quantités, catégories, code-barres."
+                    },
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -950,6 +958,8 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     // To do list : personne, priorité, date d'objectif
     val active = list.members.filter { it.active }
     var who by remember { mutableStateOf(item?.assignee?.ifEmpty { null } ?: list.creator.ifEmpty { Repo.deviceId }) }
+    // Action liste : responsable saisi librement (vide = créateur de la liste)
+    var resp by remember { mutableStateOf(item?.assignee ?: "") }
     var prio by remember { mutableStateOf(item?.prio ?: 2) }
     var due by remember { mutableStateOf(item?.due ?: 0L) }
     var datePick by remember { mutableStateOf(false) }
@@ -972,14 +982,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
         onCancel = { scanning = false },
     )
     if (picking) CategoryDialog("Catégorie", cat, cats, onPick = { c -> cat = c; picking = false }) { picking = false }
-    if (datePick) {
-        val st = rememberDatePickerState(initialSelectedDateMillis = due.takeIf { it > 0 } ?: todayUtcMs())
-        DatePickerDialog(
-            onDismissRequest = { datePick = false },
-            confirmButton = { TextButton(onClick = { st.selectedDateMillis?.let { due = it }; datePick = false }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { datePick = false }) { Text("Annuler") } },
-        ) { DatePicker(st) }
-    }
+    if (datePick) MonthCalendarDialog(due, onPick = { due = it; datePick = false }) { datePick = false }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(if (item == null) "Ajouter" else "Modifier") },
@@ -1015,7 +1018,30 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         }
                     }
                 }
-                if (todoMode) {
+                if (list.isAction) {
+                    FieldLabel("Responsable")
+                    OutlinedTextField(
+                        resp, { resp = cap(it) }, keyboardOptions = CapKb, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(memberName(list, list.creator)) },
+                    )
+                    // noms déjà utilisés dans la liste et participants, filtrés par les premières lettres
+                    val typed = resp.trim()
+                    val names = (list.items.map { it.assignee.trim() } + list.members.filter { it.active }.map { it.name })
+                        .filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+                        .filter { n -> typed.isEmpty() || n.split(' ', '(', '-').any { it.startsWith(typed, true) } || n.startsWith(typed, true) }
+                        .filterNot { it.equals(typed, true) }.sortedBy { it.lowercase() }.take(6)
+                    if (names.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        names.forEach { n ->
+                            Surface(onClick = { resp = n }, shape = RoundedCornerShape(50), color = Color(0xFFE4E9FA)) {
+                                Row(Modifier.height(36.dp).padding(start = 10.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.History, null, tint = CartBlue, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(n, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                } else if (todoMode) {
                     FieldLabel("Pour")
                     // la personne choisie est remplie de sa couleur avec une coche ; les autres gris pâle, sans cadre
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1032,6 +1058,8 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                             }
                         }
                     }
+                }
+                if (todoMode) {
                     FieldLabel("Priorité")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(3, 2, 1).forEach { p ->
@@ -1048,12 +1076,13 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         }
                     }
                     FieldLabel("Date d’objectif")
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = { datePick = true }) {
-                            Icon(Icons.Filled.Event, null); Spacer(Modifier.width(6.dp))
-                            Text(if (due == 0L) "Choisir" else dayFmt(due, "dd/MM/yyyy"))
-                        }
-                        if (due != 0L) TextButton(onClick = { due = 0L }) { Text("Aucune") }
+                    OutlinedButton(
+                        onClick = { datePick = true }, modifier = Modifier.fillMaxWidth().height(RowBtn),
+                        border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Icon(Icons.Filled.Event, null, tint = CartBlue); Spacer(Modifier.width(8.dp))
+                        Text(if (due == 0L) "Choisir une date" else longDay(due), color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Spacer(Modifier.weight(1f))
                     }
                 } else {
                     OutlinedTextField(qty, { qty = it }, label = { Text("Quantité") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
@@ -1096,7 +1125,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                 val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
                 val n = name.trim(); val d = brand.trim()
                 if (n.isNotEmpty()) {
-                    val info = if (todoMode) Repo.TodoInfo(who, prio, due) else null
+                    val info = if (todoMode) Repo.TodoInfo(if (list.isAction) resp.trim() else who, prio, due) else null
                     val id = if (item == null) {
                         if (todoMode) Repo.addItem(listId, n, 1.0, QtyUnit.PIECE, d, todo = info)
                         else Repo.addItem(listId, n, q, unit, d, code, ray).also {
@@ -1514,6 +1543,23 @@ private fun memberColor(list: ListState, dev: String) =
 
 private fun assigneeOf(list: ListState, x: Item) = x.assignee.ifEmpty { list.creator }
 
+/** Nom du responsable : participant (To do list) ou nom libre (Action liste ; vide = créateur de la liste). */
+private fun respName(list: ListState, x: Item): String =
+    if (list.isAction) x.assignee.trim().ifEmpty { memberName(list, list.creator) } else memberName(list, assigneeOf(list, x))
+
+/** Couleur du responsable : celle du participant de même nom, sinon une couleur fixe tirée du nom. */
+private fun respColor(list: ListState, x: Item): Color {
+    if (!list.isAction) return memberColor(list, assigneeOf(list, x))
+    val n = respName(list, x)
+    list.members.firstOrNull { it.active && it.name.equals(n, true) }?.let { return memberColor(list, it.dev) }
+    return AvatarColors[(n.lowercase().hashCode() and 0x7fffffff) % AvatarColors.size]
+}
+
+/** Les 3 types de listes, dans l'ordre par défaut de l'écran Listes. */
+private val KINDS = listOf("shop", "todo", "action")
+private fun kindIcon(k: String) = when (k) { "todo" -> Icons.Filled.Checklist; "action" -> Icons.Filled.AssignmentInd; else -> Icons.Filled.ShoppingCart }
+private fun kindTitle(k: String) = when (k) { "todo" -> "To do"; "action" -> "Action"; else -> "Shopping" }
+
 private fun memberName(list: ListState, dev: String) = list.members.firstOrNull { it.dev == dev }?.name ?: "?"
 
 @Composable
@@ -1602,8 +1648,8 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
             .groupBy { dueBucket(it.due, today, status != Status.CART) }.entries
             .sortedBy { it.key.first }.map { it.key.second to it.value }
         "prio" -> listOf(3 to "Haute", 2 to "Normale", 1 to "Basse").map { (p, l) -> l to mine.filter { it.prio.coerceIn(1, 3) == p } }.filter { it.second.isNotEmpty() }
-        else -> mine.groupBy { assigneeOf(list, it) }.entries
-            .map { (dev, xs) -> memberName(list, dev) to xs }
+        else -> mine.groupBy { respName(list, it).lowercase() }.values
+            .map { xs -> respName(list, xs.first()) to xs }
             .sortedBy { it.first.lowercase() }
     }
     val groups = when {
@@ -1671,8 +1717,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                         Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         if (x.brand.isNotBlank()) Text(x.brand, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            val dev = assigneeOf(list, x)
-                            NamePill(memberName(list, dev), memberColor(list, dev))
+                            NamePill(respName(list, x), respColor(list, x))
                             PrioTag(x.prio)
                             if (x.due > 0) {
                                 val late = status != Status.CART && x.due < today
@@ -1837,7 +1882,7 @@ private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState, smal
 
 /** Rappel du produit ou de l'item en tête d'une question : selon le type de liste. */
 private fun aboutLine(list: ListState, x: Item): String =
-    if (list.isTodo) "À propos de « ${x.name} » · " + memberName(list, assigneeOf(list, x)) + (if (x.due > 0) " · avant le ${dayFmt(x.due)}" else "")
+    if (list.isTodo) "À propos de « ${x.name} » · " + respName(list, x) + (if (x.due > 0) " · avant le ${dayFmt(x.due)}" else "")
     else "Pour ${x.name} · ${formatQty(x.qty, x.unit)}"
 
 @Composable
@@ -1947,4 +1992,98 @@ private fun ConnBubble(vias: List<String>, self: Boolean = false) {
     Box(Modifier.width(88.dp).height(26.dp).background(bg, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
         Text(txt, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
+}
+
+// ---------------------------------------------------------------- Calendrier par mois (dates d'objectif)
+
+private val MOIS_CAL = listOf("Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre")
+
+/** « Vendredi 18 décembre » (année ajoutée si ce n'est pas l'année en cours). */
+private fun longDay(t: Long): String {
+    val s = dayFmt(t, if (dayFmt(t, "yyyy") == dayFmt(todayUtc(), "yyyy")) "EEEE d MMMM" else "EEEE d MMMM yyyy")
+    return s.replaceFirstChar { it.uppercase() }
+}
+
+/**
+ * Choix d'une date dans un calendrier d'un mois (lundi en premier), ‹ › pour changer de mois.
+ * [initial] et la date rendue sont à minuit UTC ; 0 = aucune date.
+ */
+@Composable
+private fun MonthCalendarDialog(initial: Long, onPick: (Long) -> kotlin.Unit, onDismiss: () -> kotlin.Unit) {
+    val today = todayUtc()
+    val day = 24L * 3600 * 1000
+    var sel by remember { mutableStateOf(initial) }
+    var month by remember { mutableStateOf(monthStartOf(if (initial > 0) initial else today)) }
+    val d0 = dateTime(month, true)
+    val y = d0.year; val m = d0.monthNumber
+    val nextMonth = kotlinx.datetime.LocalDate(if (m == 12) y + 1 else y, if (m == 12) 1 else m + 1, 1)
+        .atStartOfDayIn(kotlinx.datetime.TimeZone.UTC).toEpochMilliseconds()
+    val days = ((nextMonth - month) / day).toInt()
+    val offset = d0.dayOfWeek.isoDayNumber - 1
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(onClick = { month = monthStartOf(month - day) }, shape = RowBtnShape, color = Color(0xFFEEF2FD), modifier = Modifier.size(RowBtn)) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChevronLeft, "Mois précédent", tint = CartBlue, modifier = Modifier.size(RowIcon)) }
+                    }
+                    Text(
+                        "${MOIS_CAL[m - 1]} $y", fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f),
+                    )
+                    Surface(onClick = { month = nextMonth }, shape = RowBtnShape, color = Color(0xFFEEF2FD), modifier = Modifier.size(RowBtn)) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.ChevronRight, "Mois suivant", tint = CartBlue, modifier = Modifier.size(RowIcon)) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    listOf("L", "M", "M", "J", "V", "S", "D").forEach {
+                        Text(it, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = OffInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.weight(1f))
+                    }
+                }
+                val cells = offset + days
+                for (r in 0 until (cells + 6) / 7) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for (c in 0 until 7) {
+                            val n = r * 7 + c - offset + 1
+                            Box(Modifier.weight(1f).height(40.dp), contentAlignment = Alignment.Center) {
+                                if (n in 1..days) {
+                                    val t = month + (n - 1) * day
+                                    val isSel = t == sel
+                                    val isToday = t == today
+                                    Box(
+                                        Modifier.size(38.dp).clip(CircleShape)
+                                            .then(if (isSel) Modifier.background(BlueGradient) else Modifier)
+                                            .then(if (isToday && !isSel) Modifier.border(1.5.dp, CartBlue, CircleShape) else Modifier)
+                                            .clickable { sel = t },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "$n", fontSize = 16.sp, style = Centered,
+                                            fontWeight = if (isSel || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = when { isSel -> Color.White; isToday -> CartBlue; t < today -> Color(0xFFB5BBC9); else -> MaterialTheme.colorScheme.onSurface },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Aujourd’hui" to today, "Demain" to today + day, "Aucune" to 0L).forEach { (l, t) ->
+                        Surface(
+                            onClick = { sel = t; if (t > 0) month = monthStartOf(t) }, shape = RoundedCornerShape(50),
+                            color = if (sel == t) CartBlue else OffBg, modifier = Modifier.weight(1f).height(36.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(l, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (sel == t) Color.White else OffInk, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { GradientButton(onClick = { onPick(sel) }, modifier = Modifier) { Text("OK", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
 }

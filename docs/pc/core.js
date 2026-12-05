@@ -187,7 +187,8 @@
       }
     }
     const st = {
-      id: L.id, name, kind, creator, isTodo: kind === "todo",
+      id: L.id, name, kind, creator, isTodo: kind === "todo" || kind === "action", isAction: kind === "action",
+      kindKey: kind === "todo" || kind === "action" ? kind : "shop",
       items: [...items.values()].sort((a, b) => a.order - b.order),
       members: [...members.values()].map(m => Object.assign(m, { ver: vers[m.dev] || "" })),
       questions: [...questions.values()], tickets: [...tickets.values()],

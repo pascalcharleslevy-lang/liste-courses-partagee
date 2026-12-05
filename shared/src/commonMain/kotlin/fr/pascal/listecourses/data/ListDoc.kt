@@ -60,7 +60,7 @@ data class Item(
     val addedBy: String = "",
     val addedDev: String = "",
     val ray: String = "",
-    /** To do list : personne chargée (téléphone), priorité 1 basse / 2 normale / 3 haute, date d'objectif (ms, 0 = aucune). */
+    /** To do list : personne chargée (téléphone ; nom libre dans une Action liste), priorité 1 basse / 2 normale / 3 haute, date d'objectif (ms, 0 = aucune). */
     val assignee: String = "",
     val prio: Int = 2,
     val due: Long = 0L,
@@ -97,12 +97,17 @@ data class ListState(
     val questions: List<Question>,
     val tickets: List<Ticket> = emptyList(),
     val products: Map<String, Product> = emptyMap(),
-    /** « shop » (Shopping list) ou « todo » (To do list). */
+    /** « shop » (Shopping list), « todo » (To do list) ou « action » (Action liste : To do dont le responsable est un nom libre). */
     val kind: String = "shop",
     /** Téléphone qui a créé la liste (responsable par défaut des items d'une To do list). */
     val creator: String = "",
 ) {
-    val isTodo get() = kind == "todo"
+    /** To do list ou Action liste : mêmes écrans (personne, priorité, date). */
+    val isTodo get() = kind == "todo" || kind == "action"
+    /** Action liste : le responsable de chaque item est un nom saisi librement (champ "to"), pas un téléphone. */
+    val isAction get() = kind == "action"
+    /** Type pour l'écran Listes : shop, todo ou action (un type inconnu est rangé avec les Shopping lists). */
+    val kindKey get() = if (kind == "todo" || kind == "action") kind else "shop"
     fun photosOf(itemId: String) = tickets.filter { it.item == itemId }
     val todo get() = items.filter { it.status == Status.TODO }
     val cart get() = items.filter { it.status == Status.CART }

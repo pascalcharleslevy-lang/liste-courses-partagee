@@ -9,6 +9,10 @@
   const P = {
     msg: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
     later: "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z",
+    act: "M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm0 4c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm6 12H6v-1.4c0-2 4-3.1 6-3.1s6 1.1 6 3.1V19z",
+    cal: "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM9 14H7v-2h2v2zm4 0h-2v-2h2v2zm4 0h-2v-2h2v2z",
+    chevl: "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z",
+    chevr: "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
     ok: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
     back: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
     drag: "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z",
@@ -111,6 +115,18 @@
   const memberColor = (st, dev) => COLORS[Math.max(0, st.members.findIndex(m => m.dev === dev)) % COLORS.length];
   const memberName = (st, dev) => (st.members.find(m => m.dev === dev) || {}).name || "?";
   const assigneeOf = (st, x) => x.to || st.creator;
+  // responsable : participant (To do list) ou nom libre (Action liste ; vide = créateur)
+  const respName = (st, x) => st.isAction ? ((x.to || "").trim() || memberName(st, st.creator)) : memberName(st, assigneeOf(st, x));
+  const hashStr = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h & 0x7fffffff; };
+  const respColor = (st, x) => {
+    if (!st.isAction) return memberColor(st, assigneeOf(st, x));
+    const n = respName(st, x), m = st.members.find(m => m.active && m.name.toLowerCase() === n.toLowerCase());
+    return m ? memberColor(st, m.dev) : COLORS[hashStr(n.toLowerCase()) % COLORS.length];
+  };
+  const KINDS = [["shop", "cartic", "Shopping"], ["todo", "shop", "To do"], ["action", "act", "Action"]];
+  const firstKind = () => S().first || (S().todoFirst ? "todo" : "shop");
+  const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+  const longDue = t => { const s = fmtUtc(t, new Date(t).getUTCFullYear() === new Date().getFullYear() ? { weekday: "long", day: "numeric", month: "long" } : { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return capF(s); };
   const PRIO = { 3: ["Haute", "#D92D20"], 2: ["Normale", "#E8730C"], 1: ["Basse", "#1F9A4A"] };
   const prio = p => PRIO[Math.min(3, Math.max(1, p || 2))];
 
@@ -161,18 +177,18 @@
 
   function sidebar(ls, st) {
     const unreadAll = ls.reduce((a, l) => a + LU.unread(l).length, 0);
-    const order = S().todoFirst ? ["todo", "shop"] : ["shop", "todo"];
+    const fk = firstKind(), order = [fk, ...KINDS.map(k => k[0]).filter(k => k !== fk)];
     let html = `<aside>
       <div class="head"><img src="logo.png" alt="Logo ListUp"><div><b>ListUp</b><small>${LU.VERSION}</small></div>
         <button class="icon-btn" style="margin-left:auto" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
       <button class="btn-grad" data-act="newlist">+ Nouvelle liste</button>
       <div style="display:flex;gap:8px"><div class="seg">
-        <button class="${S().todoFirst ? "" : "on"}" data-act="order" data-v="0">Shopping</button>
-        <button class="${S().todoFirst ? "on" : ""}" data-act="order" data-v="1">To do</button></div></div>`;
+        ${KINDS.map(([k, i, l]) => `<button class="${fk === k ? "on" : ""}" data-act="order" data-v="${k}" title="${l} en premier" aria-label="${l} en premier">${ic(i, fk === k ? "#fff" : BLUE, 20)}</button>`).join("")}</div></div>`;
     for (const kind of order) {
-      const of = ls.filter(l => (l.isTodo ? "todo" : "shop") === kind);
+      const of = ls.filter(l => l.kindKey === kind);
       if (!of.length) continue;
-      html += `<div class="sec">${ic(kind === "todo" ? "shop" : "cartic", BLUE, 18)}${kind === "todo" ? "TO DO" : "SHOPPING"}</div>`;
+      const K = KINDS.find(k => k[0] === kind);
+      html += `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
       for (const l of of) {
         const n = LU.unread(l).length;
         html += `<div class="lrow ${st && l.id === st.id ? "on" : ""}" data-act="open" data-id="${l.id}"><span class="nm">${esc(displayName(l))}</span>${n ? `<span class="dot" title="${n} message(s) non lu(s)"></span>` : ""}
@@ -262,8 +278,8 @@
       groups = [3, 2, 1].map(p => [prio(p)[0], m.filter(x => Math.min(3, Math.max(1, x.prio || 2)) === p)]).filter(g => g[1].length);
     } else {
       const map = new Map();
-      for (const x of m) { const d = assigneeOf(st, x); if (!map.has(d)) map.set(d, []); map.get(d).push(x); }
-      groups = [...map.entries()].map(([d, xs]) => [memberName(st, d), xs]).sort((a, b) => a[0].toLowerCase() < b[0].toLowerCase() ? -1 : 1);
+      for (const x of m) { const d = respName(st, x).toLowerCase(); if (!map.has(d)) map.set(d, []); map.get(d).push(x); }
+      groups = [...map.values()].map(xs => [respName(st, xs[0]), xs]).sort((a, b) => a[0].toLowerCase() < b[0].toLowerCase() ? -1 : 1);
     }
     if (!so.asc) {
       if (so.k === "date") { const head = ["En retard", "Date passée", "Sans date"]; groups = groups.filter(g => head.includes(g[0])).concat(groups.filter(g => !head.includes(g[0])).reverse().map(([t, xs]) => [t, xs.slice().reverse()])); }
@@ -278,8 +294,8 @@
     for (const [t, xs] of groups) {
       html += `<section class="cat"><div class="ch">${esc(t.toUpperCase())} · ${xs.length}</div>`;
       html += xs.map(x => {
-        const who = assigneeOf(st, x), [pn, pc] = prio(x.prio);
-        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills"><span class="pill" style="background:${memberColor(st, who)}">${esc(memberName(st, who))}</span><span class="pill" style="background:${pc}">${pn}</span>${x.due ? `<small>${esc(shortDue(x.due))}</small>` : ""}</div>`;
+        const [pn, pc] = prio(x.prio);
+        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills"><span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${x.due ? `<small>${esc(shortDue(x.due))}</small>` : ""}</div>`;
         return row(x, st, status, hl, extra);
       }).join("");
       html += `</section>`;
@@ -341,7 +357,7 @@
   function newListDialog() {
     let kind = "shop";
     const d = dialog(`<h2>Nouvelle liste</h2><label>Nom<input type="text" id="nm" maxlength="80"></label>
-      <div class="chips" id="kind"><button class="on" data-k="shop">Shopping list</button><button data-k="todo">To do list</button></div>
+      <div class="chips" id="kind"><button class="on" data-k="shop">Shopping list</button><button data-k="todo">To do list</button><button data-k="action">Action liste</button></div>
       <div class="acts"><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Créer</button></div>`);
     capInput(d.querySelector("#nm"));
     d.addEventListener("click", e => {
@@ -355,26 +371,46 @@
 
   function itemDialog(st, x) {
     const todo = st.isTodo, isNew = !x;
-    x = x || { name: "", qty: 1, unit: "piece", brand: "", to: S().ident.dev, prio: 2, due: 0 };
+    x = x || { name: "", qty: 1, unit: "piece", brand: "", to: st.isAction ? "" : S().ident.dev, prio: 2, due: 0 };
+    let due = x.due || 0;
+    const respNames = [...new Set([...st.items.map(i => (i.to || "").trim()), ...st.members.filter(m => m.active).map(m => m.name)].filter(Boolean))];
     let unit = x.unit, pr = Math.min(3, Math.max(1, x.prio || 2));
     const curCat = isNew ? "" : categoryOf(x);
     const known = [...new Set(Object.values(S().lists).flatMap(L => LU.state(L).items.map(i => i.name)))].slice(0, 400);
     const members = st.members.filter(m => m.active);
     const assignee = x.to || st.creator || S().ident.dev;
-    const dueStr = x.due ? new Date(x.due).toISOString().slice(0, 10) : "";
     const d = dialog(`<h2>${isNew ? (todo ? "Nouvelle tâche" : "Nouveau produit") : (todo ? "Tâche" : "Produit")}</h2>
       <label>${todo ? "Titre" : "Nom"}<input type="text" id="nm" list="known" value="${esc(x.name)}" maxlength="120"></label>
       <datalist id="known">${known.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
       ${todo ? `
-        <label>Responsable<select id="to">${members.map(m => `<option value="${esc(m.dev)}" ${m.dev === assignee ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
+        ${st.isAction ? `<label>Responsable<input type="text" id="to" list="resps" value="${esc(x.to || "")}" maxlength="80" placeholder="${esc(memberName(st, st.creator))}"></label>
+        <datalist id="resps">${respNames.map(n => `<option value="${esc(n)}">`).join("")}</datalist>`
+        : `<label>Responsable<select id="to">${members.map(m => `<option value="${esc(m.dev)}" ${m.dev === assignee ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`}
         <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
-        <label>Date d’objectif<input type="date" id="due" value="${dueStr}"></label>` : `
+        <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Date d’objectif</div><button class="btn-line datebtn" data-x="date">${ic("cal", BLUE, 20)}<span id="dueTxt"></span></button><div id="calbox"></div></div>` : `
         <div style="display:flex;gap:12px;align-items:flex-end"><label style="width:120px">Quantité<input type="number" id="qty" min="0" step="any" value="${esc(num(x.qty).replace(",", "."))}"></label>
         <div class="chips" id="unit">${[["piece", "Pièces"], ["kg", "Kg"], ["l", "L"]].map(([u, l]) => `<button data-u="${u}" class="${u === unit ? "on" : ""}">${l}</button>`).join("")}</div></div>
         <label>Catégorie<select id="cat"><option value="">${isNew ? "Automatique" : ""}</option>${cats().map(c => `<option ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="+new">+ Nouvelle catégorie…</option></select></label>`}
       <label>Description<textarea id="brand">${esc(x.brand)}</textarea></label>
       <div class="acts">${isNew ? "" : `<button class="btn-red" data-x="del">Supprimer</button>`}<span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
+    if (st.isAction) capInput(d.querySelector("#to"));
+    // calendrier par mois (lundi en premier), ouvert sous le bouton de date
+    let calMonth = 0;
+    const showDue = () => { const t = d.querySelector("#dueTxt"); if (t) t.textContent = due ? longDue(due) : "Choisir une date"; };
+    const drawCal = () => {
+      const box = d.querySelector("#calbox"); if (!box) return;
+      if (!calMonth) { box.innerHTML = ""; return; }
+      const m0 = new Date(calMonth), y = m0.getUTCFullYear(), mo = m0.getUTCMonth();
+      const n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(), off = (m0.getUTCDay() + 6) % 7;
+      const now = new Date(), today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+      let h = `<div class="cal"><div class="cal-h"><button data-c="prev" aria-label="Mois précédent">${ic("chevl", BLUE)}</button><b>${capF(MOIS[mo])} ${y}</b><button data-c="next" aria-label="Mois suivant">${ic("chevr", BLUE)}</button></div><div class="cal-g">`;
+      h += ["L", "M", "M", "J", "V", "S", "D"].map(w => `<span class="wd">${w}</span>`).join("") + "<span></span>".repeat(off);
+      for (let i = 1; i <= n; i++) { const t = Date.UTC(y, mo, i); h += `<button data-day="${t}" class="${t === due ? "sel" : ""} ${t === today ? "td" : ""} ${t < today ? "past" : ""}">${i}</button>`; }
+      h += `</div><div class="cal-q"><button data-q="0">Aujourd’hui</button><button data-q="1">Demain</button><button data-q="-1">Aucune</button></div></div>`;
+      box.innerHTML = h;
+    };
+    showDue();
     const sel = d.querySelector("#cat");
     if (sel) sel.addEventListener("change", () => {
       if (sel.value !== "+new") return;
@@ -387,14 +423,17 @@
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.u) { unit = b.dataset.u; d.querySelectorAll("#unit button").forEach(y => y.classList.toggle("on", y === b)); }
       if (b.dataset.p) { pr = +b.dataset.p; d.querySelectorAll("#prio button").forEach(y => { const on = y === b; y.classList.toggle("on", on); y.style.background = on ? prio(+y.dataset.p)[1] : ""; y.style.borderColor = on ? prio(+y.dataset.p)[1] : ""; }); }
+      if (b.dataset.x === "date") { const t = due || Date.now(); const dt = new Date(t); calMonth = calMonth ? 0 : Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), 1); drawCal(); }
+      if (b.dataset.c) { const dt = new Date(calMonth); calMonth = Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + (b.dataset.c === "next" ? 1 : -1), 1); drawCal(); }
+      if (b.dataset.day) { due = +b.dataset.day; calMonth = 0; showDue(); drawCal(); }
+      if (b.dataset.q) { const now = new Date(); due = b.dataset.q === "-1" ? 0 : Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + +b.dataset.q); calMonth = 0; showDue(); drawCal(); }
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "del") { if (confirm(`Supprimer « ${x.name} » ?`)) { LU.deleteItem(st.id, x.id); close(); } }
       if (b.dataset.x === "ok") {
         const name = d.querySelector("#nm").value.trim(); if (!name) return;
         const f = { name, brand: d.querySelector("#brand").value.trim(), qty: 1, unit: "piece" };
         if (todo) {
-          const ds = d.querySelector("#due").value;
-          f.todo = { to: d.querySelector("#to").value, prio: pr, due: ds ? Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7) - 1, +ds.slice(8, 10)) : 0 };
+          f.todo = { to: d.querySelector("#to").value.trim(), prio: pr, due };
           if (!isNew) { f.qty = x.qty; f.unit = x.unit; }
         } else {
           const q = parseFloat(String(d.querySelector("#qty").value).replace(",", "."));
@@ -481,7 +520,7 @@
         break;
       }
       case "newlist": newListDialog(); break;
-      case "order": S().todoFirst = v === "1"; LU.save(); render(); break;
+      case "order": S().first = v; S().todoFirst = v === "todo"; LU.save(); render(); break;
       case "allmsg": {
         const ls = lists().filter(l => l.questions.length).sort((a, b) => LU.unread(b).length - LU.unread(a).length);
         menu(el, ls.length ? ls.map(l => { const n = LU.unread(l).length; return { label: displayName(l) + (n ? `  ·  ${n} non lu${n > 1 ? "s" : ""}` : ""), run: () => { ui.cur = l.id; saveUi(); render(); chatDialog(l.id, null); } }; }) : [{ label: "Aucun message pour l’instant", off: true }]);

@@ -592,7 +592,7 @@ object Repo {
         op(id, "member") { put("target", deviceId); put("name", _name.value); put("state", "active") }
         val src = from?.let { docs[it]?.state() }
         src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach {
-            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due).takeIf { kind == "todo" })
+            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due).takeIf { kind != "shop" })
         }
         return id
     }
@@ -642,7 +642,8 @@ object Repo {
         val groupOf: Map<String, String> = emptyMap(),
         val closed: Set<String> = emptySet(),
         /** Page Listes : les To do lists avant les Shopping lists. */
-        val todoFirst: Boolean = false,
+        /** Type de listes affiché en premier sur l'écran Listes : shop, todo ou action. */
+        val first: String = "shop",
     )
     private lateinit var listsFile: PFile
     private val _listsLayout = MutableStateFlow(ListsLayout())
@@ -654,7 +655,8 @@ object Repo {
             val o = JSONObject(f.readText())
             fun arr(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
             val g = o.optJSONObject("groupOf") ?: JSONObject()
-            _listsLayout.value = ListsLayout(arr("order"), arr("groups"), g.keys().asSequence().associateWith { g.getString(it) }, arr("closed").toSet(), o.optBoolean("todoFirst"))
+            _listsLayout.value = ListsLayout(arr("order"), arr("groups"), g.keys().asSequence().associateWith { g.getString(it) }, arr("closed").toSet(),
+                o.optString("first", "").ifEmpty { if (o.optBoolean("todoFirst")) "todo" else "shop" })
         }
     }
 
@@ -663,7 +665,7 @@ object Repo {
         val g = JSONObject(); l.groupOf.forEach { (k, v) -> g.put(k, v) }
         listsFile.writeText(
             JSONObject().put("order", JSONArray(l.order)).put("groups", JSONArray(l.groups))
-                .put("groupOf", g).put("closed", JSONArray(l.closed.toList())).put("todoFirst", l.todoFirst).toString()
+                .put("groupOf", g).put("closed", JSONArray(l.closed.toList())).put("first", l.first).put("todoFirst", l.first == "todo").toString()
         )
     }
 
@@ -732,8 +734,8 @@ object Repo {
         return true
     }
 
-    fun setTodoFirst(v: Boolean) {
-        _listsLayout.value = _listsLayout.value.copy(todoFirst = v)
+    fun setFirstKind(k: String) {
+        _listsLayout.value = _listsLayout.value.copy(first = k)
         saveListsLayout()
     }
 
