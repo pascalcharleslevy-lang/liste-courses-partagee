@@ -873,6 +873,8 @@ private fun Modifier.dragRow(d: DragState, id: String): Modifier = this
 private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step: ((Int) -> Float)? = null, move: (Int) -> Boolean) {
     val mv by rememberUpdatedState(move)
     val st by rememberUpdatedState(step)
+    // la ligne peut changer de place dans l'écran (produit passé dans une autre catégorie) : fin du glisser
+    DisposableEffect(id) { onDispose { if (d.id == id) { d.id = null; d.y = 0f } } }
     Box(
         Modifier.size(width = 32.dp, height = 48.dp).pointerInput(id) {
             detectDragGestures(
@@ -1278,7 +1280,8 @@ private fun CatList(
     val hl = Repo.highlighted(arr, now)
     val back = ret?.takeIf { nowMs() - it.second < 8_000 }?.first
     val groups = Repo.arrangeShop(list.id, rows, cats, pc, order, shop).groupBy { Repo.categoryOf(it, pc, cats) }
-    val shown = groups.keys.toList()
+    // dans Courses, une catégorie créée reste visible même vide (on peut y glisser des produits, ou la supprimer)
+    val shown = if (tab == "shop") Repo.shopCats(cats, shop).filter { it in groups || Repo.isOwnCategory(it) } else groups.keys.toList()
     val curShown by rememberUpdatedState(shown)
     val cur by rememberUpdatedState(list)
     val curRows by rememberUpdatedState(rows)
@@ -1287,7 +1290,7 @@ private fun CatList(
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
     LaunchedEffect(ret) { if (ret != null) { kotlinx.coroutines.delay(8_500); if (Repo.returned.value == ret) Repo.returned.value = null } }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item { CountBar(rows.size, shown.size, shown.map { "$tab|$it" }, shown) }
+        item { CountBar(rows.size, groups.size, shown.map { "$tab|$it" }, shown) }
         header()
         shown.forEach { cat ->
             val xs = groups[cat].orEmpty()
@@ -1310,6 +1313,9 @@ private fun CatList(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(cat.uppercase() + " · " + xs.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
+                            if (xs.isEmpty()) IconButton(onClick = { Repo.removeCategory(cat) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Filled.Delete, "Supprimer la catégorie $cat", tint = Color(0xFF8A9286), modifier = Modifier.size(20.dp))
+                            }
                             Icon(
                                 if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
                                 if (shut) "Déplier $cat" else "Replier $cat", tint = CartBlue,
@@ -1321,7 +1327,12 @@ private fun CatList(
                             row(x, {
                                 DragHandle(drag, x.id, x.name, gap) { d ->
                                     val l = cur
-                                    Repo.moveShop(l.id, l.items, curRows.filter { Repo.categoryOf(it) == cat }, x.id, d)
+                                    Repo.moveShop(l.id, l.items, curRows.filter { Repo.categoryOf(it) == cat }, x.id, d) || run {
+                                        // au bord de sa catégorie : le produit passe dans la catégorie voisine
+                                        val sh = curShown
+                                        val next = sh.getOrNull(sh.indexOf(Repo.categoryOf(x)) + d) ?: return@run false
+                                        Repo.moveShopToCategory(l.id, l.items, x.id, next, atStart = d > 0, tab = tab)
+                                    }
                                 }
                             }, x.id in hl || x.id == back)
                         }

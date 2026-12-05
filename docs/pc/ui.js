@@ -57,11 +57,26 @@
     return cats().includes(c) ? c : OTHER;
   }
   const catIndex = c => { const l = cats(); const i = l.indexOf(c); return i >= 0 ? i : (l.indexOf(OTHER) >= 0 ? l.indexOf(OTHER) : l.length); };
+  // ajoute une catégorie (avant « Autre ») ; renvoie son nom tel qu'enregistré (« bio » → « Bio » s'il existe)
+  function addCategory(cat) {
+    const c = String(cat || "").trim(); if (!c) return null;
+    const found = cats().find(x => x.toLowerCase() === c.toLowerCase()); if (found) return found;
+    const l = cats().slice(); const i = l.indexOf(OTHER); l.splice(i < 0 ? l.length : i, 0, c); S().cats = l; LU.save();
+    return c;
+  }
   function setCategory(name, cat) {
-    const c = cat.trim(); if (!c) return;
-    if (!cats().some(x => x.toLowerCase() === c.toLowerCase())) { const l = cats().slice(); const i = l.indexOf(OTHER); l.splice(i < 0 ? l.length : i, 0, c); S().cats = l; }
+    const c = addCategory(cat); if (!c) return;
     S().prod[normalize(name)] = c; LU.save();
   }
+  const ownCat = c => !DEFAULTS.includes(c);
+  function removeCategory(c) {
+    if (!ownCat(c)) return;
+    S().cats = cats().filter(x => x !== c);
+    for (const k of Object.keys(S().prod)) if (S().prod[k] === c) delete S().prod[k];
+    S().closed = S().closed.filter(k => k.slice(k.indexOf("|") + 1) !== c);
+    LU.save();
+  }
+  function newCategory() { const n = prompt("Nouvelle catégorie"); return n && n.trim() ? addCategory(cap(n.trim())) : null; }
   function mine(listId, items) {
     const ord = S().order[listId]; if (!ord) return items;
     const pos = new Map(ord.map((id, i) => [id, i]));
@@ -210,17 +225,18 @@
     const hl = highlighted();
     const byCat = new Map();
     for (const x of mine(st.id, rows)) { const c = categoryOf(x); if (!byCat.has(c)) byCat.set(c, []); byCat.get(c).push(x); }
-    const cs = [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
+    // dans « À prendre », une catégorie créée reste visible même vide (on peut y glisser des produits, ou la supprimer)
+    const cs = status === "todo" ? cats().filter(c => byCat.has(c) || ownCat(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
     const keys = cs.map(c => ui.tab + "|" + c);
-    const label = `<b>${rows.length}</b> produit${rows.length > 1 ? "s" : ""} dans <b>${cs.length}</b> catégorie${cs.length > 1 ? "s" : ""}`;
-    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-grad right" data-act="add">+ Ajouter un produit</button>` : "");
-    if (!rows.length) return html + `<div class="empty">${status === "todo" ? "Rien à prendre." : status === "later" ? "Rien de reporté." : "Rien dans le caddie."}</div>`;
+    const label = `<b>${rows.length}</b> produit${rows.length > 1 ? "s" : ""} dans <b>${byCat.size}</b> catégorie${byCat.size > 1 ? "s" : ""}`;
+    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-line" data-act="newcat">+ Nouvelle catégorie</button><button class="btn-grad right" data-act="add">+ Ajouter un produit</button>` : "");
+    if (!cs.length) return html + `<div class="empty">${status === "todo" ? "Rien à prendre." : status === "later" ? "Rien de reporté." : "Rien dans le caddie."}</div>`;
     const closed = new Set(S().closed);
     html += `<div class="grid">`;
     for (const c of cs) {
-      const xs = byCat.get(c), k = ui.tab + "|" + c, shut = closed.has(k);
+      const xs = byCat.get(c) || [], k = ui.tab + "|" + c, shut = closed.has(k);
       const hasNew = xs.some(x => hl.has(x.id));
-      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}</div>`;
+      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}${xs.length ? "" : `<button class="btn-line" style="margin-left:auto;height:28px" data-act="delcat" data-v="${esc(c)}" aria-label="Supprimer la catégorie ${esc(c)}">Supprimer</button>`}</div>`;
       if (!shut) html += xs.map(x => row(x, st, status, hl, `<span>${esc(detail(x))}</span>`)).join("");
       html += `</section>`;
     }
@@ -355,10 +371,18 @@
         <label>Date d’objectif<input type="date" id="due" value="${dueStr}"></label>` : `
         <div style="display:flex;gap:12px;align-items:flex-end"><label style="width:120px">Quantité<input type="number" id="qty" min="0" step="any" value="${esc(num(x.qty).replace(",", "."))}"></label>
         <div class="chips" id="unit">${[["piece", "Pièces"], ["kg", "Kg"], ["l", "L"]].map(([u, l]) => `<button data-u="${u}" class="${u === unit ? "on" : ""}">${l}</button>`).join("")}</div></div>
-        <label>Catégorie<select id="cat"><option value="">${isNew ? "Automatique" : ""}</option>${cats().map(c => `<option ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>`}
+        <label>Catégorie<select id="cat"><option value="">${isNew ? "Automatique" : ""}</option>${cats().map(c => `<option ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="+new">+ Nouvelle catégorie…</option></select></label>`}
       <label>Description<textarea id="brand">${esc(x.brand)}</textarea></label>
       <div class="acts">${isNew ? "" : `<button class="btn-red" data-x="del">Supprimer</button>`}<span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
+    const sel = d.querySelector("#cat");
+    if (sel) sel.addEventListener("change", () => {
+      if (sel.value !== "+new") return;
+      const c = newCategory();
+      if (!c) { sel.value = curCat; return; }
+      if (![...sel.options].some(o => o.value === c)) sel.add(new Option(c, c), sel.options[sel.options.length - 1]);
+      sel.value = c;
+    });
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.u) { unit = b.dataset.u; d.querySelectorAll("#unit button").forEach(y => y.classList.toggle("on", y === b)); }
@@ -470,6 +494,8 @@
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
+      case "newcat": { if (newCategory()) render(); break; }
+      case "delcat": { e.stopPropagation(); removeCategory(v); render(); break; }
       case "foldall": { const keys = JSON.parse(el.dataset.keys); const c = new Set(S().closed); keys.forEach(k => v === "1" ? c.add(k) : c.delete(k)); S().closed = [...c]; LU.save(); render(); break; }
       case "sort": { const status = ui.tab === "shop" ? "todo" : ui.tab; const so = ui.sort[status] || { k: "person", asc: true }; ui.sort[status] = so.k === v ? { k: v, asc: !so.asc } : { k: v, asc: true }; saveUi(); render(); break; }
       case "remove": {

@@ -41,6 +41,11 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.4.1" to listOf(
+            "Catégories : en glissant un produit par sa poignée ≡ au-delà du bord de sa catégorie, il passe dans la catégorie voisine.",
+            "« + Nouvelle catégorie » : la catégorie apparaît tout de suite, même vide, pour y glisser des produits ; une catégorie créée et vide se supprime avec la corbeille.",
+            "Sur PC : bouton « + Nouvelle catégorie », et « Nouvelle catégorie… » dans le choix de catégorie d’un produit.",
+        ),
         "2.4.0" to listOf(
             "ListUp sur PC, dans le navigateur, sans rien installer : touchez l’icône PC en haut de l’écran Listes et suivez les 2 étapes.",
             "Le PC est relié à votre téléphone : c’est vous, avec votre nom et toutes vos listes, pas un participant de plus.",

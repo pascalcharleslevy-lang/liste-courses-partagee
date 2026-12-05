@@ -192,19 +192,36 @@ object Repo {
 
     /** Range un produit dans une catégorie ; retenu pour ce nom de produit, dans toutes les listes. */
     fun setCategory(productName: String, cat: String) {
-        addCategory(cat)
-        _prodCat.value = _prodCat.value + (Categories.normalize(productName) to cat.trim())
+        // nom exact de la catégorie (« bio » saisi alors que « Bio » existe : c'est « Bio »)
+        val c = addCategory(cat) ?: return
+        _prodCat.value = _prodCat.value + (Categories.normalize(productName) to c)
         saveLayout()
     }
 
-    fun addCategory(cat: String) {
+    /** Ajoute une catégorie (avant « Autre ») ; renvoie son nom tel qu'enregistré, ou null si le nom est vide. */
+    fun addCategory(cat: String): String? {
         val c = cat.trim()
-        if (c.isEmpty() || _cats.value.any { it.equals(c, ignoreCase = true) }) return
+        if (c.isEmpty()) return null
+        _cats.value.firstOrNull { it.equals(c, ignoreCase = true) }?.let { return it }
         val l = _cats.value.toMutableList()
         val i = l.indexOf(Categories.OTHER).let { if (it < 0) l.size else it }
         l.add(i, c)
         _cats.value = l
         saveLayout()
+        return c
+    }
+
+    /** Catégorie créée sur ce téléphone (pas une de départ) : affichée même vide, et supprimable quand elle est vide. */
+    fun isOwnCategory(cat: String) = cat !in Categories.DEFAULTS
+
+    /** Supprime une catégorie créée ; les produits qui y étaient rangés retournent à leur catégorie automatique. */
+    fun removeCategory(cat: String) {
+        if (!isOwnCategory(cat)) return
+        _cats.value = _cats.value - cat
+        _prodCat.value = _prodCat.value.filterValues { it != cat }
+        _closed.value = _closed.value.filterNot { it.substringAfter('|') == cat }.toSet()
+        saveLayout()
+        _shop.value.cats?.let { if (cat in it) { _shop.value = _shop.value.copy(cats = it - cat); saveShop() } }
     }
 
     /** Fait monter (-1) ou descendre (+1) une catégorie parmi celles affichées. */
@@ -279,6 +296,24 @@ object Repo {
         val sl = _shop.value
         _shop.value = sl.copy(order = sl.order + (listId to (sl.order[listId].orEmpty() + (cat to full))))
         saveShop()
+        return true
+    }
+
+    /**
+     * Le produit glissé passe le bord de sa catégorie : il entre dans la catégorie voisine [target],
+     * en tête (en descendant) ou en dernier (en montant), et cette catégorie se déplie dans l'onglet [tab].
+     */
+    fun moveShopToCategory(listId: String, all: List<Item>, itemId: String, target: String, atStart: Boolean, tab: String): Boolean {
+        val x = all.firstOrNull { it.id == itemId } ?: return false
+        if (categoryOf(x) == target) return false
+        setCategory(x.name, target)
+        val t = categoryOf(x)
+        val full = arrangeShop(listId, all.filter { it.id != itemId && categoryOf(it) == t }).map { it.id }.toMutableList()
+        if (atStart) full.add(0, itemId) else full.add(itemId)
+        val sl = _shop.value
+        _shop.value = sl.copy(order = sl.order + (listId to (sl.order[listId].orEmpty() + (t to full))))
+        saveShop()
+        if ("$tab|$t" in _closed.value) { _closed.value = _closed.value - "$tab|$t"; saveLayout() }
         return true
     }
 
