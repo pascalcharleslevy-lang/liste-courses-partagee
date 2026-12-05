@@ -73,7 +73,7 @@ object Repo {
         shopFile = base.child("shop-order.json")
         ConnLog.init(base.child("connlog.json"))
         PcLink.init(base.child("pc.json"))
-        Cards.init(base.child("cards.json"), base.child("cards").apply { mkdirs() })
+        Cards.init(base.child("cards.json"), base.child("cards").apply { mkdirs() }, base.child("logos").apply { mkdirs() })
         loadListsLayout(base.child("listes.json"))
         runCatching {
             val o = JSONObject(shopFile.readText())

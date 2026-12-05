@@ -98,6 +98,8 @@ class IosPlatform : AppPlatform {
 
     override fun savePhoto(p: Picked, path: String): Boolean = false
 
+    override fun fetchLogo(domain: String, path: String): Boolean = false
+
     override fun loadImage(path: String): ImageBitmap? = runCatching {
         Image.makeFromEncoded(fr.pascal.listecourses.platform.PFile(path).readBytes()).toComposeImageBitmap()
     }.getOrNull()

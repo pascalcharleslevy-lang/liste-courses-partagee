@@ -89,6 +89,9 @@ import fr.pascal.listecourses.data.Cards
 import fr.pascal.listecourses.data.ListState
 import fr.pascal.listecourses.data.LoyaltyCard
 import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.data.Stores
+import fr.pascal.listecourses.platform.nowMs
+import androidx.compose.ui.unit.Dp
 import fr.pascal.listecourses.platform.IoDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,6 +105,41 @@ private val Muted = Color(0xFF5D6680)
 private val Pale = Color(0xFFEEF2FD)
 
 private fun cardColor(c: LoyaltyCard) = Color(c.color)
+
+/** Logos d'enseignes : version qui change à chaque logo récupéré, et récupérations en cours. */
+private object Logos {
+    val version = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val pending = HashSet<String>()
+}
+
+/**
+ * Logo de l'enseigne [store] (base [Stores]) dans un carré de [size] : le vrai logo s'il a été récupéré,
+ * sinon ses initiales sur sa couleur. Magasin inconnu : [fallback].
+ */
+@Composable
+fun StoreLogo(store: String, size: Dp, fallback: @Composable () -> Unit) {
+    val chain = Stores.find(store)
+    if (chain == null) { fallback(); return }
+    val platform = LocalPlatform.current
+    val ver by Logos.version.collectAsState()
+    val domain = chain.domain
+    val img = remember(domain, ver) {
+        if (domain.isEmpty()) null else Cards.logoFile(domain).takeIf { it.exists() }?.let { platform.loadImage(it.path) }
+    }
+    LaunchedEffect(domain) {
+        if (domain.isEmpty() || Cards.logoFile(domain).exists()) return@LaunchedEffect
+        val fail = Cards.logoFailFile(domain)
+        val last = if (fail.exists()) fail.readText().toLongOrNull() ?: 0L else 0L
+        if (nowMs() - last < 24 * 3600_000L || !Logos.pending.add(domain)) return@LaunchedEffect
+        val ok = withContext(IoDispatcher) { runCatching { platform.fetchLogo(domain, Cards.logoFile(domain).path) }.getOrDefault(false) }
+        Logos.pending.remove(domain)
+        if (ok) Logos.version.value++ else runCatching { fail.writeText(nowMs().toString()) }
+    }
+    if (img != null) Image(img, chain.name, contentScale = ContentScale.Fit, modifier = Modifier.size(size).clip(RoundedCornerShape(size / 5)))
+    else Box(Modifier.size(size).background(Color(chain.color), RoundedCornerShape(size / 5)), contentAlignment = Alignment.Center) {
+        Text(Stores.initials(chain.name), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.34f).sp, maxLines = 1)
+    }
+}
 
 /** Pastille du magasin sous le nom de la liste (couleur de sa carte, sinon bleu roi). */
 @Composable
@@ -118,21 +156,41 @@ fun StorePill(store: String) {
     }
 }
 
-/** Champ « Magasin » avec les magasins déjà utilisés en puces. */
+/** Champ « Magasin » : enseignes connues proposées dès les premières lettres, magasins déjà utilisés en puces. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StoreField(value: String, onChange: (String) -> Unit) {
     val lists by Repo.lists.collectAsState()
     val cards by Cards.cards.collectAsState()
     val known = Cards.knownStores(lists, cards).take(6)
+    var typed by remember { mutableStateOf(false) }
+    val sugg = if (typed) Stores.suggest(value) else emptyList()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            value, { onChange(cap(it)) }, label = { Text("Magasin") }, singleLine = true, keyboardOptions = CapKb,
-            leadingIcon = { Icon(Icons.Filled.Storefront, null, tint = CartBlue) }, modifier = Modifier.fillMaxWidth(),
+            value, { onChange(cap(it)); typed = true }, label = { Text("Magasin") }, singleLine = true, keyboardOptions = CapKb,
+            leadingIcon = {
+                if (Stores.find(value) != null) StoreLogo(value, 24.dp) {} else Icon(Icons.Filled.Storefront, null, tint = CartBlue)
+            },
+            modifier = Modifier.fillMaxWidth(),
         )
-        if (known.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (sugg.isNotEmpty()) Column(
+            Modifier.fillMaxWidth().border(1.dp, Color(0xFFD5DAE5), RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)),
+        ) {
+            sugg.forEach { c ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onChange(c.name); typed = false }.padding(horizontal = 8.dp, vertical = 4.dp).height(38.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StoreLogo(c.name, 30.dp) {}
+                    Spacer(Modifier.width(10.dp))
+                    Text(c.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.kind, fontSize = 11.sp, color = Muted)
+                }
+            }
+        }
+        else if (known.isNotEmpty() && value.isBlank()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             known.forEach { s ->
-                FilterChip(selected = Cards.sameStore(s, value), onClick = { onChange(if (Cards.sameStore(s, value)) "" else s) }, label = { Text(s) })
+                FilterChip(selected = false, onClick = { onChange(s) }, label = { Text(s) })
             }
         }
     }
@@ -328,6 +386,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(verticalAlignment = Alignment.Top) {
+                                    if (Stores.find(c.store) != null) { StoreLogo(c.store, 26.dp) {}; Spacer(Modifier.width(6.dp)) }
                                     Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Box(
                                         Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).clickable { detail = c.id },
@@ -432,6 +491,8 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, onDone: () -> U
     var pay by remember { mutableStateOf(initial.payCode) }
     var payShown by remember { mutableStateOf(false) }
     var color by remember { mutableStateOf(initial.color) }
+    var colorPicked by remember { mutableStateOf(!isNew) }
+    LaunchedEffect(store) { if (!colorPicked) Stores.find(store)?.let { color = it.color } }
     var confirmDel by remember { mutableStateOf(false) }
     val cancel = { if (isNew && initial.photo) Cards.photoFile(initial.id).delete(); onDone() }
     AlertDialog(
@@ -459,11 +520,11 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, onDone: () -> U
                 )
                 Text("Couleur", fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Cards.COLORS.forEach { col ->
+                    (listOfNotNull(Stores.find(store)?.color) + Cards.COLORS).distinct().forEach { col ->
                         Box(
                             Modifier.size(36.dp).clip(CircleShape).background(Color(col))
                                 .then(if (col == color) Modifier.border(3.dp, Color.White, CircleShape).border(5.dp, CartBlue, CircleShape) else Modifier)
-                                .clickable { color = col },
+                                .clickable { color = col; colorPicked = true },
                         )
                     }
                 }

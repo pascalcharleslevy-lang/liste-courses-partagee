@@ -36,12 +36,14 @@ object Cards {
 
     private lateinit var file: PFile
     private lateinit var photoDir: PFile
+    private lateinit var logoDir: PFile
     private val _cards = MutableStateFlow<List<LoyaltyCard>>(emptyList())
     val cards: StateFlow<List<LoyaltyCard>> = _cards
 
-    fun init(f: PFile, dir: PFile) {
+    fun init(f: PFile, dir: PFile, logos: PFile) {
         file = f
         photoDir = dir
+        logoDir = logos
         _cards.value = runCatching {
             val a = JSONArray(f.readText())
             List(a.length()) { i ->
@@ -79,6 +81,12 @@ object Cards {
     }
 
     fun photoFile(id: String): PFile = photoDir.child("$id.jpg")
+
+    /** Logo d'une enseigne, récupéré une fois sur son site (fichier logos/<domaine>.png). */
+    fun logoFile(domain: String): PFile = logoDir.child(domain.replace(Regex("[^a-z0-9.-]"), "_") + ".png")
+
+    /** Échec récent de récupération du logo (on réessaie le lendemain). */
+    fun logoFailFile(domain: String): PFile = logoDir.child(domain.replace(Regex("[^a-z0-9.-]"), "_") + ".fail")
 
     private fun norm(s: String) = Categories.normalize(s).replace(Regex("[^a-z0-9]"), "")
 

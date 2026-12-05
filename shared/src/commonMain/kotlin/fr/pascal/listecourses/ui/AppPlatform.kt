@@ -93,6 +93,9 @@ interface AppPlatform {
     /** Enregistre la photo choisie (réduite) dans le fichier [path]. */
     fun savePhoto(p: Picked, path: String): Boolean
 
+    /** Récupère le logo de l'enseigne sur son site et l'enregistre en PNG dans [path]. Bloquant (réseau). */
+    fun fetchLogo(domain: String, path: String): Boolean
+
     /** Image d'un fichier local, ou null. */
     fun loadImage(path: String): ImageBitmap?
 }

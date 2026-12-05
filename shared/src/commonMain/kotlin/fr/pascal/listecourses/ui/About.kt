@@ -43,6 +43,7 @@ object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
         "2.5.0" to listOf(
             "Magasin d’une Shopping list : à la création de la liste ou par le menu ⋮ « Magasin… », affiché en pastille sous le nom.",
+            "Le champ Magasin propose les enseignes connues dès les premières lettres ; le logo de l’enseigne remplace le caddie de la liste.",
             "Portefeuille « Mes cartes » (bouton carte de l’écran Listes) : cartes de fidélité scannées, saisies ou en photo, avec un code de paiement facultatif.",
             "En caisse : l’icône carte en haut de Courses, Reportés et Pris ouvre la carte du magasin en plein écran, luminosité au maximum.",
             "Les cartes restent sur ce téléphone : rien n’est envoyé en ligne, ni aux participants, ni dans la sauvegarde Google.",

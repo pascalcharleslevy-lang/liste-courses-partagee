@@ -230,5 +230,27 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
         true
     }.getOrDefault(false)
 
+    override fun fetchLogo(domain: String, path: String): Boolean {
+        val urls = listOf(
+            "https://www.$domain/apple-touch-icon.png",
+            "https://$domain/apple-touch-icon.png",
+            "https://icons.duckduckgo.com/ip3/$domain.ico",
+        )
+        for (u in urls) {
+            val bmp = runCatching {
+                val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000; c.readTimeout = 8000; c.instanceFollowRedirects = true
+                c.setRequestProperty("User-Agent", "ListUp")
+                try {
+                    if (c.responseCode != 200) null
+                    else c.inputStream.use { BitmapFactory.decodeStream(it) }
+                } finally { c.disconnect() }
+            }.getOrNull() ?: continue
+            if (bmp.width < 32 || bmp.height < 32) continue
+            return runCatching { File(path).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }; true }.getOrDefault(false)
+        }
+        return false
+    }
+
     override fun loadImage(path: String): ImageBitmap? = runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
 }

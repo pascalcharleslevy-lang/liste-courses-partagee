@@ -16,6 +16,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,6 +119,7 @@ import fr.pascal.listecourses.data.Item
 import fr.pascal.listecourses.data.ListState
 import fr.pascal.listecourses.data.QtyUnit
 import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.data.Stores
 import fr.pascal.listecourses.data.Status
 import fr.pascal.listecourses.data.formatQty
 import fr.pascal.listecourses.sync.SyncHub
@@ -624,8 +626,15 @@ private fun ListRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DragHandle(drag, l.id, nm, gap, move = move)
-            Box(Modifier.size(RowBtn).background(Color(0xFFDCE3F8), RowBtnShape), contentAlignment = Alignment.Center) {
-                Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(RowIcon))
+            val logo = !l.isTodo && Stores.find(l.store) != null
+            Box(
+                Modifier.size(RowBtn).background(if (logo) Color.White else Color(0xFFDCE3F8), RowBtnShape)
+                    .then(if (logo) Modifier.border(1.dp, Color(0xFFE3E6DF), RowBtnShape) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                // logo du magasin à la place du caddie (Shopping list avec une enseigne connue)
+                if (logo) StoreLogo(l.store, 34.dp) {}
+                else Icon(if (l.isTodo) Icons.Filled.Checklist else Icons.Filled.ShoppingCart, null, tint = CartBlue, modifier = Modifier.size(RowIcon))
             }
             Column(Modifier.weight(1f).clickable { onOpen(l.id) }.padding(horizontal = 10.dp, vertical = 12.dp)) {
                 Text(nm, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
