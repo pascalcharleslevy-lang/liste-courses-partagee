@@ -18,7 +18,7 @@ import fr.pascal.listecourses.platform.decimalFr
  *   c    horloge de Lamport
  *   dev  identifiant du téléphone auteur
  *   who  prénom de l'auteur
- *   t    type : name | add | edit | del | status | member | ask | answer | ticket | product
+ *   t    type : name | kind | store | add | edit | del | status | member | ask | answer | ticket | product
  *   i    produit ou question concerné (selon le type)
  *   ...  champs propres au type
  */
@@ -101,6 +101,8 @@ data class ListState(
     val kind: String = "shop",
     /** Téléphone qui a créé la liste (responsable par défaut des items d'une To do list). */
     val creator: String = "",
+    /** Magasin de la Shopping list (vide si aucun). */
+    val store: String = "",
 ) {
     /** To do list ou Action liste : mêmes écrans (personne, priorité, date). */
     val isTodo get() = kind == "todo" || kind == "action"
@@ -144,6 +146,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         var name = fallbackName
         var kind = "shop"
         var creator = ""
+        var store = ""
         val items = LinkedHashMap<String, Item>()
         val deleted = HashSet<String>()
         val members = LinkedHashMap<String, Member>()
@@ -160,6 +163,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
             when (op.optString("t")) {
                 "name" -> { name = op.optString("name", name); if (creator.isEmpty()) creator = op.optString("dev") }
                 "kind" -> kind = op.optString("kind", kind)
+                "store" -> store = op.optString("store").trim()
                 "add" -> if (i !in items && i !in deleted) {
                     val (q, u) = QtyUnit.read(op, 1.0, QtyUnit.PIECE)
                     items[i] = Item(
@@ -213,7 +217,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         }
         return ListState(
             id, name, items.values.sortedBy { it.order }, members.values.map { it.copy(ver = vers[it.dev].orEmpty()) }, questions.values.toList(),
-            tickets.values.toList(), products, kind, creator,
+            tickets.values.toList(), products, kind, creator, store,
         )
     }
 

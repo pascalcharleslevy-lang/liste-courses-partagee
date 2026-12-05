@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 et avant : les cartes de fidélité ne partent jamais dans la sauvegarde Google. -->
+<full-backup-content>
+    <exclude domain="file" path="cards.json" />
+    <exclude domain="file" path="cards/" />
+</full-backup-content>

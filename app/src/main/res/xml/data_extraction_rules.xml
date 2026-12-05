@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 et après : les cartes de fidélité ne partent jamais dans la sauvegarde en ligne.
+     Elles suivent seulement un transfert direct vers un nouveau téléphone (câble ou Wi-Fi, sans Internet). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="cards.json" />
+        <exclude domain="file" path="cards/" />
+    </cloud-backup>
+</data-extraction-rules>
