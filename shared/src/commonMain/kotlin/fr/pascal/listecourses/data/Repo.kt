@@ -72,6 +72,7 @@ object Repo {
         layoutFile = base.child("categories.json")
         shopFile = base.child("shop-order.json")
         ConnLog.init(base.child("connlog.json"))
+        PcLink.init(base.child("pc.json"))
         loadListsLayout(base.child("listes.json"))
         runCatching {
             val o = JSONObject(shopFile.readText())
@@ -568,7 +569,24 @@ object Repo {
             docs.remove(listId)
             dir.child("$listId.json").delete()
         }
+        PcLink.noteGone(listId)
         publish()
+    }
+
+    /** Liste créée ou rejointe sur un PC relié : on l'ajoute vide, son contenu arrive par la synchro. */
+    fun addKnown(id: String, key: String, name: String) {
+        if (docs[id] != null) return
+        val doc = ListDoc(id, key)
+        locked(this) { docs[id] = doc }
+        save(doc)
+        if (name.isNotBlank()) pendingNames[id] = name
+        publish()
+    }
+
+    /** Quand ce téléphone a rejoint (ou créé) la liste : dernière op « member » active le concernant. */
+    fun joinedAt(listId: String): Long = locked(this) {
+        docs[listId]?.ops?.filter { it.optString("t") == "member" && it.optString("target") == deviceId && it.optString("state") == "active" }
+            ?.maxOfOrNull { it.optLong("at") } ?: 0L
     }
 
     /** Supprime la liste de ce téléphone : se désinscrit si d'autres la partagent, sinon l'efface. */
@@ -788,6 +806,7 @@ object Repo {
     fun joinFromText(text: String): String? {
         val frag = Regex("rejoindre#([A-Za-z0-9-]+)\\.([A-Za-z0-9]+)\\.?(\\S*)").find(text) ?: return null
         val (id, key, enc) = frag.destructured
+        PcLink.unGone(id)
         if (docs[id] == null) {
             val doc = ListDoc(id, key)
             locked(this) { docs[id] = doc }

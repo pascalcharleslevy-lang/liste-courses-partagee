@@ -41,6 +41,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.4.0" to listOf(
+            "ListUp sur PC, dans le navigateur, sans rien installer : touchez l’icône PC en haut de l’écran Listes et suivez les 2 étapes.",
+            "Le PC est relié à votre téléphone : c’est vous, avec votre nom et toutes vos listes, pas un participant de plus.",
+            "Partager : chaque personne avec ses appareils (téléphone, PC), leur état et leur version.",
+            "Gros boutons en dégradé bleu.",
+        ),
         "2.3.4" to listOf(
             "Onglets Courses / À faire, Reportés et Pris / Faits : toutes les lignes ont la même hauteur, on en voit 6 à la fois.",
             "Boutons empilés à droite : reporter, messagerie, valider (messagerie et remettre dans Reportés et Pris / Faits).",

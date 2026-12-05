@@ -84,7 +84,7 @@ internal object Torch {
 }
 
 @Composable
-internal fun CameraView(active: Boolean, onCode: (String) -> Unit) {
+internal fun CameraView(active: Boolean, onCode: (String) -> Unit, qr: Boolean = false) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
@@ -92,7 +92,7 @@ internal fun CameraView(active: Boolean, onCode: (String) -> Unit) {
         MultiFormatReader().apply {
             setHints(
                 mapOf(
-                    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E),
+                    DecodeHintType.POSSIBLE_FORMATS to if (qr) listOf(BarcodeFormat.QR_CODE) else listOf(BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E),
                     DecodeHintType.TRY_HARDER to true,
                 ),
             )

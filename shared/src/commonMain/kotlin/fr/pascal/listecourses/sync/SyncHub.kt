@@ -37,6 +37,15 @@ object SyncHub {
     private val _connected = MutableStateFlow<List<PeerInfo>>(emptyList())
     val connected: StateFlow<List<PeerInfo>> = _connected
 
+    /** PC reliés vus sur les relais (ListUp dans le navigateur) : transport -> (téléphone de la personne, version). */
+    private val _pcOwners = MutableStateFlow<Map<String, Pair<String, String>>>(emptyMap())
+    val pcOwners: StateFlow<Map<String, Pair<String, String>>> = _pcOwners
+
+    fun notePc(tid: String, of: String, ver: String) {
+        val v = of to ver
+        if (_pcOwners.value[tid] != v) _pcOwners.value = _pcOwners.value + (tid to v)
+    }
+
     fun init() {
         Repo.onLocalOp = { listId, op -> broadcast(listId, JSONObject().put("t", "op").put("l", listId).put("op", op)) }
     }

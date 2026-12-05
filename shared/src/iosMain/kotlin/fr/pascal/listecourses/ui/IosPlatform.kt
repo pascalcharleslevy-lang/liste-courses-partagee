@@ -82,6 +82,11 @@ class IosPlatform : AppPlatform {
     @Composable
     override fun BarcodeCamera(active: Boolean, onCode: (String) -> Unit) {}
 
+    @Composable
+    override fun QrCamera(active: Boolean, onCode: (String) -> Unit) {}
+
+    override fun shareText(text: String) = present(listOf(text))
+
     override fun toggleTorch() {}
 }
 

@@ -66,6 +66,13 @@ interface AppPlatform {
     @Composable
     fun BarcodeCamera(active: Boolean, onCode: (String) -> Unit)
 
+    /** Image de l'appareil photo ; [onCode] reçoit chaque QR code lu tant que [active] (liaison d'un PC). */
+    @Composable
+    fun QrCamera(active: Boolean, onCode: (String) -> Unit)
+
+    /** Partage un texte au choix de l'utilisateur (mail, message…). */
+    fun shareText(text: String)
+
     fun toggleTorch()
 }
 

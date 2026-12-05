@@ -9,6 +9,7 @@ object Sync {
     /** Synchro par Internet : ne demande aucune autorisation particulière. */
     fun startInternet(ctx: Context) {
         if (!hubReady) { SyncHub.init(); hubReady = true }
+        fr.pascal.listecourses.data.PcLink.onListsChanged = { listsChanged() }
         RemoteSync.start(ctx)
         Blossom.start()
     }

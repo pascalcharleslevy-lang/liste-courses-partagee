@@ -2,6 +2,7 @@ package fr.pascal.listecourses.sync
 
 import android.content.Context
 import android.util.Log
+import fr.pascal.listecourses.data.PcLink
 import fr.pascal.listecourses.data.Repo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,7 +69,8 @@ object RemoteSync {
 
     private val relayed = HashMap<String, Relayed>()
     private val lastList = HashMap<String, String>() // dev -> une liste commune (pour chiffrer)
-    private val outbox = kotlinx.coroutines.channels.Channel<Pair<String, JSONObject>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    /** Messages à publier : (liste ou canal personnel d'un PC, clé, contenu). */
+    private val outbox = kotlinx.coroutines.channels.Channel<Triple<String, String, JSONObject>>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private const val PIECE = 16_000
 
     fun start(ctx: Context) {
@@ -79,8 +81,10 @@ object RemoteSync {
         priv = Repo.nostrKey()
         pub = Nostr.publicKey(priv)
         RELAYS.forEach { connectRelay(it) }
+        // PC reliés : leur canal personnel passe par les mêmes relais
+        PcLink.send = { ch, key, payload -> outbox.trySend(Triple(ch, key, JSONObject(payload.toString()))) }
         // envois espacés pour ne pas être limité par les relais
-        scope.launch { for ((l, p) in outbox) { runCatching { publish(l, p) }; delay(150) } }
+        scope.launch { for ((l, k, p) in outbox) { runCatching { publishWith(l, k, p) }; delay(150) } }
         scope.launch {
             while (isActive) {
                 runCatching { tick() }.onFailure { Log.w(TAG, "tick", it) }
@@ -124,8 +128,13 @@ object RemoteSync {
         Repo.doc(id)?.let { Nostr.topic(id, it.key) to id }
     }.toMap()
 
+    /** Sujets des canaux personnels des PC reliés : sujet -> (pid, clé). */
+    private fun selfTopics(): Map<String, Pair<String, String>> = PcLink.channels().associate { (ch, key) ->
+        Nostr.topic(ch, key) to (ch.removePrefix("self:") to key)
+    }
+
     private fun subscribe(ws: WebSocket) {
-        val t = topics().keys
+        val t = topics().keys + selfTopics().keys
         if (t.isEmpty()) return
         val filter = JSONObject().put("kinds", JSONArray(listOf(KIND))).put("#t", JSONArray(t.toList()))
             .put("since", System.currentTimeMillis() / 1000 - 60)
@@ -138,8 +147,12 @@ object RemoteSync {
 
     private fun publish(listId: String, payload: JSONObject) {
         val doc = Repo.doc(listId) ?: return
-        val topic = Nostr.topic(listId, doc.key)
-        val content = Nostr.encrypt(doc.key, payload.toString())
+        publishWith(listId, doc.key, payload)
+    }
+
+    private fun publishWith(id: String, key: String, payload: JSONObject) {
+        val topic = Nostr.topic(id, key)
+        val content = Nostr.encrypt(key, payload.toString())
         val created = System.currentTimeMillis() / 1000
         // sérialisation exacte NIP-01 (aucun caractère à échapper : hex et base64url uniquement)
         val ser = "[0,\"$pub\",$created,$KIND,[[\"t\",\"$topic\"]],\"$content\"]"
@@ -168,12 +181,19 @@ object RemoteSync {
             val t = tags.optJSONArray(i) ?: continue
             if (t.optString(0) == "t") topic = t.optString(1)
         }
+        selfTopics()[topic]?.let { (pid, key) ->
+            val plain = Nostr.decrypt(key, ev.optString("content")) ?: return
+            runCatching { PcLink.onMessage(pid, fr.pascal.listecourses.json.JSONObject(plain)) }.onFailure { Log.w(TAG, "pc", it) }
+            return
+        }
         val listId = topics()[topic] ?: return
         val doc = Repo.doc(listId) ?: return
         val plain = Nostr.decrypt(doc.key, ev.optString("content")) ?: return
         val m = JSONObject(plain)
         val from = m.optString("dev")
         if (from == Repo.deviceId) return
+        // PC relié à un participant (ListUp dans le navigateur) : « of » = le téléphone de cette personne
+        if (m.optString("of").isNotEmpty()) SyncHub.notePc(from, m.optString("of"), m.optString("ver"))
         if (doc.state().members.any { it.dev == from && !it.active }) return
         synchronized(relayed) {
             lastList[from] = listId
@@ -202,12 +222,13 @@ object RemoteSync {
     private fun sendRelayed(r: Relayed, text: String) {
         val t = runCatching { JSONObject(text).optString("t") }.getOrDefault("")
         if (t == "file" || t == "getfile") return // photos trop lourdes pour les relais
+        val key = Repo.doc(r.listId)?.key ?: return
         val seq = synchronized(relayed) { r.outSeq++ }
         val n = java.util.UUID.randomUUID().toString().take(8)
         val pieces = text.chunked(PIECE).ifEmpty { listOf("") }
         pieces.forEachIndexed { i, d ->
-            outbox.trySend(r.listId to JSONObject().put("k", "m").put("dev", Repo.deviceId).put("name", Repo.name.value)
-                .put("to", r.dev).put("s", seq).put("n", n).put("i", i).put("c", pieces.size).put("d", d))
+            outbox.trySend(Triple(r.listId, key, JSONObject().put("k", "m").put("dev", Repo.deviceId).put("name", Repo.name.value)
+                .put("to", r.dev).put("s", seq).put("n", n).put("i", i).put("c", pieces.size).put("d", d)))
         }
     }
 

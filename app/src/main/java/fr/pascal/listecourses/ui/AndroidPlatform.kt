@@ -178,5 +178,13 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
     @Composable
     override fun BarcodeCamera(active: Boolean, onCode: (String) -> Unit) = CameraView(active, onCode)
 
+    @Composable
+    override fun QrCamera(active: Boolean, onCode: (String) -> Unit) = CameraView(active, onCode, qr = true)
+
+    override fun shareText(text: String) {
+        val i = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Envoyer l’adresse avec…")
+        runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     override fun toggleTorch() = Torch.toggle()
 }

@@ -146,6 +146,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Event
@@ -274,6 +275,15 @@ fun App() {
         AboutScreen(platform.version, onClose = { aboutOpen = false })
         return
     }
+    var pcOpen by rememberSaveable { mutableStateOf(false) }
+    val pcLinked by fr.pascal.listecourses.data.PcLink.linked.collectAsState()
+    LaunchedEffect(pcLinked) {
+        pcLinked?.let { fr.pascal.listecourses.data.PcLink.linked.value = null; snackbar.showSnackbar("PC relié ($it).") }
+    }
+    if (pcOpen) {
+        PcScreen(onClose = { pcOpen = false })
+        return
+    }
 
     val todo = list?.isTodo == true
     Scaffold(
@@ -305,7 +315,10 @@ fun App() {
                         BadgedBox(badge = { if (unreadN > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$unreadN", color = Color.White) } }) {
                             Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
                         }
-                    } else if (lists.isNotEmpty()) Box {
+                    } else Row {
+                        // page Listes : relier un PC (ListUp dans le navigateur)
+                        IconButton(onClick = { pcOpen = true }) { Icon(Icons.Filled.Computer, "Relier un PC", tint = CartBlue) }
+                        if (lists.isNotEmpty()) Box {
                         // page Listes : messages non lus de toutes les listes, puis choix de la liste
                         var pick by remember { mutableStateOf(false) }
                         val unread = lists.associate { it.id to Repo.unread(it, seenNow).size }
@@ -328,6 +341,7 @@ fun App() {
                                 )
                             }
                         }
+                    }
                     }
                 },
             )
@@ -415,7 +429,9 @@ private fun NameScreen() {
             )
             Text("ListUp", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(n, { n = cap(it) }, label = { Text("Votre prénom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Continuer") }
+            GradientButton(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth().height(46.dp)) {
+                Text("Continuer", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
         }
     }
 }
@@ -876,15 +892,23 @@ private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step:
     ) { Icon(Icons.Filled.Menu, "Déplacer $name", tint = Color(0xFF8A9286)) }
 }
 
-/** Gros bouton bleu « Ajouter » / « Nouvelle liste ». */
+/** Gros bouton « Ajouter » / « Nouvelle liste », en dégradé bleu (comme ListUp sur PC). */
 @Composable
 private fun AddButton(label: String, onClick: () -> kotlin.Unit) {
-    Button(
-        onClick = onClick, modifier = Modifier.fillMaxWidth().height(52.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = CartBlue),
-    ) {
-        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(8.dp)); Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+    GradientButton(onClick, Modifier.fillMaxWidth().height(52.dp)) {
+        Icon(Icons.Filled.Add, null, tint = Color.White); Spacer(Modifier.width(8.dp)); Text(label, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = Color.White)
     }
+}
+
+/** Bouton principal en dégradé bleu (pâle en haut à gauche, nuit en bas à droite). */
+@Composable
+private fun GradientButton(onClick: () -> kotlin.Unit, modifier: Modifier, enabled: Boolean = true, content: @Composable () -> kotlin.Unit) {
+    Box(
+        modifier.clip(RoundedCornerShape(12.dp))
+            .background(if (enabled) BlueGradient else Brush.linearGradient(listOf(Color(0xFFC9D0E3), Color(0xFFC9D0E3))))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Row(verticalAlignment = Alignment.CenterVertically) { content() } }
 }
 @Composable
 private fun UnitPicker(unit: QtyUnit, onPick: (QtyUnit) -> kotlin.Unit) {
@@ -1101,11 +1125,14 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
 private fun ShareScreen(list: ListState) {
     val platform = LocalPlatform.current
     val peers by SyncHub.connected.collectAsState()
+    val pcOwners by SyncHub.pcOwners.collectAsState()
+    val myPcs by fr.pascal.listecourses.data.PcLink.pcs.collectAsState()
     var confirm by remember { mutableStateOf<String?>(null) }
     LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val active = list.members.filter { it.active }
         items(active, key = { it.dev }) { m ->
             val self = m.dev == Repo.deviceId
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).background(CartBlue, CircleShape), contentAlignment = Alignment.Center) {
                     Text(m.name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -1113,9 +1140,7 @@ private fun ShareScreen(list: ListState) {
                 Spacer(Modifier.width(10.dp))
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
                     Text(m.name + if (self) " (vous)" else "", fontWeight = FontWeight.SemiBold)
-                    if (!self && m.ver.isNotEmpty()) Text("  v${m.ver}", fontSize = 11.sp, color = Color.Gray)
                 }
-                if (!self) { ConnBubble(peers.filter { it.dev == m.dev }.map { it.via }); Spacer(Modifier.width(8.dp)) }
                 val alone = self && active.size <= 1 // un participant seul ne peut pas se désinscrire
                 if (alone) Spacer(Modifier.width(0.dp))
                 else if (confirm == m.dev) {
@@ -1124,12 +1149,23 @@ private fun ShareScreen(list: ListState) {
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text(if (self) "Se désinscrire" else "Retirer") }
                 } else OutlinedButton(onClick = { confirm = m.dev }) { Text(if (self) "Se désinscrire" else "Retirer") }
             }
+            // une personne, ses appareils : son téléphone et ses PC reliés (ListUp dans le navigateur)
+            if (self) {
+                DeviceRow("Téléphone", { ConnBubble(emptyList(), self = true) }, platform.version)
+                myPcs.forEach { pc -> DeviceRow("PC", { ConnBubble(peers.filter { it.dev == pc.tid }.map { it.via }) }, pc.ver) }
+            } else {
+                DeviceRow("Téléphone", { ConnBubble(peers.filter { it.dev == m.dev }.map { it.via }) }, m.ver)
+                pcOwners.filter { it.value.first == m.dev }.forEach { (tid, v) ->
+                    if (peers.any { it.dev == tid }) DeviceRow("PC", { ConnBubble(peers.filter { it.dev == tid }.map { it.via }) }, v.second)
+                }
+            }
+            }
         }
         item {
-            Button(onClick = {
+            GradientButton(onClick = {
                 platform.shareInvite(Repo.inviteText(list.id))
-            }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = CartBlue)) {
-                Text("Inviter par WhatsApp")
+            }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+                Text("Inviter par WhatsApp", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
         val others = active.filter { it.dev != Repo.deviceId }
@@ -1878,10 +1914,21 @@ private val UTurnRight: ImageVector by lazy {
     }.build()
 }
 
+/** Un appareil d'un participant (onglet Partager) : « Téléphone » ou « PC », son état et sa version. */
+@Composable
+private fun DeviceRow(kind: String, bubble: @Composable () -> kotlin.Unit, ver: String) {
+    Row(Modifier.padding(start = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(kind, fontSize = 13.sp, modifier = Modifier.width(90.dp))
+        bubble()
+        if (ver.isNotEmpty()) Text("  $ver", fontSize = 11.sp, color = Color.Gray)
+    }
+}
+
 /** Bulle d'état de connexion (onglet Partager) : même taille, seuls le texte et la couleur changent. */
 @Composable
-private fun ConnBubble(vias: List<String>) {
+private fun ConnBubble(vias: List<String>, self: Boolean = false) {
     val (txt, bg, fg) = when {
+        self -> Triple("Celui-ci", Color(0xFF4169E1), Color.White)
         "à proximité" in vias -> Triple("Proximité", Color(0xFFE8730C), Color.White)
         "par Internet" in vias -> Triple("Internet", Color(0xFF1F9A4A), Color.White)
         else -> Triple("Hors ligne", Color(0xFFEEF0EC), Color(0xFF6B7368))
