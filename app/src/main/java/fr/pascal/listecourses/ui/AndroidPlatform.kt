@@ -1,6 +1,11 @@
 package fr.pascal.listecourses.ui
 
 import android.Manifest
+import android.app.Activity
+import android.view.WindowManager
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -187,4 +192,43 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
     }
 
     override fun toggleTorch() = Torch.toggle()
+
+    @Composable
+    override fun CardCamera(active: Boolean, onCode: (String, String) -> Unit) =
+        CameraView(active, qr = false, all = true) { onCode(it.text, it.barcodeFormat.name) }
+
+    override fun barcode(code: String, format: String): BarcodeBits? = runCatching {
+        val f = BarcodeFormat.valueOf(format)
+        val hints = mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.CHARACTER_SET to "UTF-8")
+        val m = MultiFormatWriter().encode(code, f, 0, 0, hints)
+        val w = m.width
+        // codes 1D : une seule ligne suffit
+        val oneD = f !in setOf(BarcodeFormat.QR_CODE, BarcodeFormat.AZTEC, BarcodeFormat.DATA_MATRIX, BarcodeFormat.PDF_417)
+        val h = if (oneD) 1 else m.height
+        BarcodeBits(w, h, BooleanArray(w * h) { m[it % w, if (oneD) 0 else it / w] })
+    }.getOrNull()
+
+    override fun fullBrightness(on: Boolean) {
+        val a = ctx as? Activity ?: return
+        val lp = a.window.attributes
+        lp.screenBrightness = if (on) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        a.window.attributes = lp
+        if (on) a.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else a.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    override fun savePhoto(p: Picked, path: String): Boolean = runCatching {
+        val u = (p as UriPicked).uri
+        val cr = app.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+        val bmp = cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+            ?: return false
+        File(path).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        true
+    }.getOrDefault(false)
+
+    override fun loadImage(path: String): ImageBitmap? = runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
 }

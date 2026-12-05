@@ -1,0 +1,527 @@
+package fr.pascal.listecourses.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WbSunny
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import fr.pascal.listecourses.data.Cards
+import fr.pascal.listecourses.data.ListState
+import fr.pascal.listecourses.data.LoyaltyCard
+import fr.pascal.listecourses.data.Repo
+import fr.pascal.listecourses.platform.IoDispatcher
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/*
+ * Magasin des Shopping lists et portefeuille de cartes de fidélité.
+ * Les cartes restent sur ce téléphone (voir data/Cards.kt) : rien n'est envoyé en ligne.
+ */
+
+private val Muted = Color(0xFF5D6680)
+private val Pale = Color(0xFFEEF2FD)
+
+private fun cardColor(c: LoyaltyCard) = Color(c.color)
+
+/** Pastille du magasin sous le nom de la liste (couleur de sa carte, sinon bleu roi). */
+@Composable
+fun StorePill(store: String) {
+    val cards by Cards.cards.collectAsState()
+    val col = Cards.colorOf(store, cards)?.let { Color(it) } ?: CartBlue
+    Row(
+        Modifier.background(col, RoundedCornerShape(999.dp)).padding(start = 6.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Storefront, null, tint = Color.White, modifier = Modifier.size(12.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(store, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = MaterialTheme.typography.bodySmall.copy(platformStyle = NoFontPadding))
+    }
+}
+
+/** Champ « Magasin » avec les magasins déjà utilisés en puces. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun StoreField(value: String, onChange: (String) -> Unit) {
+    val lists by Repo.lists.collectAsState()
+    val cards by Cards.cards.collectAsState()
+    val known = Cards.knownStores(lists, cards).take(6)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value, { onChange(cap(it)) }, label = { Text("Magasin") }, singleLine = true, keyboardOptions = CapKb,
+            leadingIcon = { Icon(Icons.Filled.Storefront, null, tint = CartBlue) }, modifier = Modifier.fillMaxWidth(),
+        )
+        if (known.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            known.forEach { s ->
+                FilterChip(selected = Cards.sameStore(s, value), onClick = { onChange(if (Cards.sameStore(s, value)) "" else s) }, label = { Text(s) })
+            }
+        }
+    }
+}
+
+/** Carte de ce téléphone reliée au magasin (petit rappel dans la fenêtre Nouvelle liste / Magasin). */
+@Composable
+fun LinkedCardHint(store: String) {
+    val cards by Cards.cards.collectAsState()
+    val c = Cards.forStore(store, cards).firstOrNull() ?: return
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFFF7F8FC), RoundedCornerShape(12.dp)).border(1.dp, Color(0xFFE3E6DF), RoundedCornerShape(12.dp)).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width = 46.dp, height = 30.dp).background(cardColor(c), RoundedCornerShape(6.dp)))
+        Spacer(Modifier.width(8.dp))
+        Text("Carte ${c.store} reliée", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+    }
+}
+
+/** Menu ⋮ d'une liste → « Magasin… ». */
+@Composable
+fun StoreDialog(list: ListState, onDone: () -> Unit) {
+    var s by remember { mutableStateOf(list.store) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Magasin") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { StoreField(s) { s = it }; LinkedCardHint(s) } },
+        confirmButton = { Button(onClick = { Repo.setStore(list.id, s); onDone() }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
+}
+
+/** Bouton carte en haut de Courses / Reportés / Pris (seulement si une carte existe pour le magasin de la liste). */
+@Composable
+fun StoreCardButton(list: ListState, onShow: (String) -> Unit) {
+    val cards by Cards.cards.collectAsState()
+    val mine = Cards.forStore(list.store, cards)
+    if (list.isTodo || mine.isEmpty()) return
+    var pick by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.padding(horizontal = 4.dp).size(RowBtn).clip(RowBtnShape).background(cardColor(mine.first()))
+                .clickable(onClickLabel = "Carte ${list.store}") { if (mine.size == 1) onShow(mine.first().id) else pick = true },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.CreditCard, "Carte ${list.store}", tint = Color.White, modifier = Modifier.size(RowIcon)) }
+        DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
+            mine.forEach { c ->
+                DropdownMenuItem(
+                    text = { Text(c.store + if (c.code.isNotEmpty()) " · …" + c.code.takeLast(4) else "") },
+                    leadingIcon = { Box(Modifier.size(width = 30.dp, height = 20.dp).background(cardColor(c), RoundedCornerShape(4.dp))) },
+                    onClick = { pick = false; onShow(c.id) },
+                )
+            }
+        }
+    }
+}
+
+/** Le code-barres redessiné (net même si la carte est abîmée). */
+@Composable
+fun BarcodeView(c: LoyaltyCard, modifier: Modifier = Modifier) {
+    val platform = LocalPlatform.current
+    val bits = remember(c.code, c.format) { if (c.code.isEmpty()) null else platform.barcode(c.code, c.format) }
+    if (bits == null) return
+    val twoD = bits.height > 1
+    Canvas(modifier.then(if (twoD) Modifier.aspectRatio(bits.width.toFloat() / bits.height) else Modifier)) {
+        val mw = size.width / bits.width
+        val mh = if (twoD) size.height / bits.height else size.height
+        for (y in 0 until bits.height) {
+            var x = 0
+            while (x < bits.width) {
+                if (bits[x, y]) {
+                    var e = x
+                    while (e < bits.width && bits[e, y]) e++
+                    drawRect(Color.Black, Offset(x * mw, y * mh), Size((e - x) * mw + 0.5f, mh + if (twoD) 0.5f else 0f))
+                    x = e
+                } else x++
+            }
+        }
+    }
+}
+
+/** Code de paiement caché par des points ; l'œil l'affiche, [copy] le copie. */
+@Composable
+private fun PayCodeRow(code: String, copy: Boolean, big: Boolean = false) {
+    var shown by remember { mutableStateOf(false) }
+    val clip = LocalClipboardManager.current
+    Row(
+        Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).border(1.dp, Color(0xFFE3E6DF), RoundedCornerShape(12.dp))
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Code de paiement", fontSize = 13.sp, color = Muted)
+            Text(
+                if (shown) code else "•".repeat(code.length), fontSize = if (big) 20.sp else 16.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = if (big) 6.sp else 3.sp, fontFamily = FontFamily.Monospace,
+            )
+        }
+        Box(
+            Modifier.size(RowBtn).clip(RowBtnShape).background(Pale).clickable { shown = !shown },
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (shown) "Cacher le code" else "Afficher le code", tint = CartBlue, modifier = Modifier.size(RowIcon)) }
+        if (copy) Box(
+            Modifier.size(RowBtn).clip(RowBtnShape).background(Pale).clickable { clip.setText(AnnotatedString(code)) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.ContentCopy, "Copier le code", tint = CartBlue, modifier = Modifier.size(RowIcon)) }
+    }
+}
+
+/** La carte en plein écran pour la caisse : fond blanc, luminosité au maximum ; toucher ailleurs pour revenir. */
+@Composable
+fun CardShowScreen(cardId: String, onClose: () -> Unit) {
+    val platform = LocalPlatform.current
+    val cards by Cards.cards.collectAsState()
+    val c = cards.firstOrNull { it.id == cardId }
+    LaunchedEffect(c == null) { if (c == null) onClose() }
+    if (c == null) return
+    DisposableEffect(Unit) { platform.fullBrightness(true); onDispose { platform.fullBrightness(false) } }
+    val photo = remember(c.id, c.photo) { if (c.photo) platform.loadImage(Cards.photoFile(c.id).path) else null }
+    val noRipple = remember { MutableInteractionSource() }
+    Surface(Modifier.fillMaxSize().clickable(interactionSource = noRipple, indication = null, onClickLabel = "Revenir", onClick = onClose), color = Color.White) {
+        Column(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().background(cardColor(c), RoundedCornerShape(18.dp)).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.CreditCard, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (c.code.isNotEmpty()) {
+                val twoD = platform.barcode(c.code, c.format)?.let { it.height > 1 } == true
+                BarcodeView(c, if (twoD) Modifier.fillMaxWidth(0.8f) else Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(170.dp))
+                Text(Cards.pretty(c.code, c.format), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, letterSpacing = 2.sp, textAlign = TextAlign.Center)
+            }
+            if (photo != null) Image(photo, "Photo de la carte", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)))
+            if (c.payCode.isNotEmpty()) PayCodeRow(c.payCode, copy = false, big = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.WbSunny, null, tint = Color(0xFFE8A20C), modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Luminosité au maximum", fontSize = 13.sp, color = Muted)
+            }
+        }
+    }
+}
+
+/** Portefeuille « Mes cartes » (bouton de l'écran Listes, sans ouvrir de liste). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
+    val platform = LocalPlatform.current
+    val cards by Cards.cards.collectAsState()
+    var editing by remember { mutableStateOf<Pair<LoyaltyCard, Boolean>?>(null) } // (carte, nouvelle)
+    var detail by remember { mutableStateOf<String?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    fun blank(code: String = "", format: String = "CODE_128", photo: Boolean = false, id: String = Cards.newId()) =
+        LoyaltyCard(id, "", code, format, Cards.COLORS[cards.size % Cards.COLORS.size], photo)
+    val attach = platform.rememberAttach(multiple = false) { picked, _ ->
+        val p = picked.firstOrNull() ?: return@rememberAttach
+        val id = Cards.newId()
+        scope.launch {
+            val ok = withContext(IoDispatcher) { platform.savePhoto(p, Cards.photoFile(id).path) }
+            if (ok) editing = blank(photo = true, id = id) to true
+        }
+    }
+
+    if (scanning) {
+        CardScanScreen(onCancel = { scanning = false }) { code, format -> scanning = false; editing = blank(code, format) to true }
+        return
+    }
+    detail?.let { id ->
+        val c = cards.firstOrNull { it.id == id }
+        if (c != null) { CardDetailScreen(c, onBack = { detail = null }, onEdit = { editing = c to false }, onShow = { onShow(c.id) }); editing?.let { (e, n) -> CardEditDialog(e, n) { editing = null } }; return }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            ScreenTop("Mes cartes", onClose)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (cards.isEmpty()) Text("Aucune carte. Elles restent sur ce téléphone.", fontSize = 13.sp, color = Muted)
+                cards.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { c ->
+                            Column(
+                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c))
+                                    .clickable(onClickLabel = "Montrer la carte ${c.store}") { onShow(c.id) }.padding(10.dp),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Box(
+                                        Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).clickable { detail = c.id },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(Icons.Filled.Edit, "Détail de la carte ${c.store}", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                                }
+                                Text(
+                                    when { c.code.isNotEmpty() -> "…" + c.code.takeLast(4); c.photo -> "Photo"; else -> "" },
+                                    color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp,
+                                )
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                Text("AJOUTER UNE CARTE", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.padding(top = 8.dp))
+                GradientButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Icon(Icons.Filled.QrCodeScanner, null, tint = Color.White); Spacer(Modifier.width(8.dp))
+                    Text("Scanner la carte", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineAction(Icons.Filled.Keyboard, "Saisir le numéro", Modifier.weight(1f)) { editing = blank() to true }
+                    OutlineAction(Icons.Filled.PhotoCamera, "Photo de la carte", Modifier.weight(1f)) { attach.takePhoto() }
+                }
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sur ce téléphone seulement. Jamais envoyées en ligne.", fontSize = 13.sp, color = Muted)
+                }
+            }
+        }
+    }
+    editing?.let { (c, n) -> CardEditDialog(c, n) { editing = null } }
+}
+
+@Composable
+private fun ScreenTop(title: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue) }
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun OutlineAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick, modifier = modifier.height(RowBtn), border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+    ) {
+        Icon(icon, null, tint = CartBlue, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
+        Text(label, color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+/** Détail d'une carte : code-barres, code de paiement (caché), modifier, montrer en caisse. */
+@Composable
+private fun CardDetailScreen(c: LoyaltyCard, onBack: () -> Unit, onEdit: () -> Unit, onShow: () -> Unit) {
+    val platform = LocalPlatform.current
+    val photo = remember(c.id, c.photo) { if (c.photo) platform.loadImage(Cards.photoFile(c.id).path) else null }
+    Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            ScreenTop("Carte " + c.store, onBack)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().background(cardColor(c), RoundedCornerShape(18.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CreditCard, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                }
+                if (c.code.isNotEmpty()) Column(
+                    Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val twoD = platform.barcode(c.code, c.format)?.let { it.height > 1 } == true
+                    BarcodeView(c, if (twoD) Modifier.fillMaxWidth(0.6f) else Modifier.fillMaxWidth().height(90.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(Cards.pretty(c.code, c.format), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                }
+                if (photo != null) Image(photo, "Photo de la carte", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)))
+                if (c.payCode.isNotEmpty()) PayCodeRow(c.payCode, copy = true)
+                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Sur ce téléphone seulement. Jamais envoyée en ligne.", fontSize = 13.sp, color = Muted)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlineAction(Icons.Filled.Edit, "Modifier", Modifier.weight(1f), onEdit)
+                    GradientButton(onClick = onShow, modifier = Modifier.weight(1f).height(RowBtn)) {
+                        Text("Montrer en caisse", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Fiche de la carte : magasin, numéro, code de paiement facultatif, couleur. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, onDone: () -> Unit) {
+    var store by remember { mutableStateOf(initial.store) }
+    var code by remember { mutableStateOf(initial.code) }
+    var pay by remember { mutableStateOf(initial.payCode) }
+    var payShown by remember { mutableStateOf(false) }
+    var color by remember { mutableStateOf(initial.color) }
+    var confirmDel by remember { mutableStateOf(false) }
+    val cancel = { if (isNew && initial.photo) Cards.photoFile(initial.id).delete(); onDone() }
+    AlertDialog(
+        onDismissRequest = cancel,
+        title = { Text("Carte de fidélité") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StoreField(store) { store = it }
+                OutlinedTextField(
+                    code, { code = it.trim() }, label = { Text("Numéro") }, singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    pay, { v -> pay = v.filter { it.isDigit() }.take(12) }, label = { Text("Code de paiement (facultatif)") }, singleLine = true,
+                    placeholder = { Text("Chiffres seulement") },
+                    visualTransformation = if (payShown) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    trailingIcon = {
+                        IconButton(onClick = { payShown = !payShown }) {
+                            Icon(if (payShown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (payShown) "Cacher" else "Afficher", tint = CartBlue)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Couleur", fontSize = 13.sp, color = Muted)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Cards.COLORS.forEach { col ->
+                        Box(
+                            Modifier.size(36.dp).clip(CircleShape).background(Color(col))
+                                .then(if (col == color) Modifier.border(3.dp, Color.White, CircleShape).border(5.dp, CartBlue, CircleShape) else Modifier)
+                                .clickable { color = col },
+                        )
+                    }
+                }
+                if (!isNew) TextButton(onClick = { confirmDel = true }) { Text("Supprimer la carte", color = Color(0xFFB42318)) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = store.isNotBlank() && (code.isNotBlank() || initial.photo), onClick = {
+                val fmt = if (code == initial.code && initial.code.isNotEmpty()) initial.format else Cards.guessFormat(code)
+                Cards.put(initial.copy(store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay))
+                onDone()
+            }) { Text("Enregistrer") }
+        },
+        dismissButton = { TextButton(onClick = cancel) { Text("Annuler") } },
+    )
+    if (confirmDel) AlertDialog(
+        onDismissRequest = { confirmDel = false },
+        title = { Text("Supprimer la carte ${initial.store} ?") },
+        confirmButton = {
+            Button(onClick = { Cards.delete(initial.id); confirmDel = false; onDone() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text("Supprimer") }
+        },
+        dismissButton = { TextButton(onClick = { confirmDel = false }) { Text("Annuler") } },
+    )
+}
+
+/** Scanner intégré (tous les formats de code-barres) ; le résultat est ensuite à confirmer dans la fiche. */
+@Composable
+private fun CardScanScreen(onCancel: () -> Unit, onCode: (String, String) -> Unit) {
+    val platform = LocalPlatform.current
+    val perm = platform.rememberCameraPermission()
+    LaunchedEffect(Unit) { if (!perm.granted) perm.ask() }
+    var got by remember { mutableStateOf(false) }
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF20232B)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onCancel, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = Color.White) }
+                Text("Scanner la carte", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.weight(1f))
+                if (perm.granted) IconButton(onClick = { platform.toggleTorch() }, modifier = Modifier.size(RowBtn)) {
+                    Icon(Icons.Filled.FlashlightOn, "Lampe", tint = Color.White)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (perm.granted) platform.CardCamera(active = !got) { code, format -> if (!got) { got = true; onCode(code, format) } }
+                Box(Modifier.fillMaxWidth(0.8f).height(170.dp).border(3.dp, Color.White, RoundedCornerShape(16.dp)))
+                Column(Modifier.align(Alignment.BottomCenter).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (!perm.granted) TextButton(onClick = { perm.ask() }) { Text("Autoriser l’appareil photo", color = Color(0xFF8FB4FF)) }
+                    else Text("Visez le code-barres de la carte", color = Color.White, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+/** Bouton « Mes cartes » de l'écran Listes (carré de 46 dp). */
+@Composable
+fun WalletButton(onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick, modifier = Modifier.size(RowBtn), border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) { Icon(Icons.Filled.CreditCard, "Mes cartes de fidélité", tint = CartBlue, modifier = Modifier.size(RowIcon)) }
+}

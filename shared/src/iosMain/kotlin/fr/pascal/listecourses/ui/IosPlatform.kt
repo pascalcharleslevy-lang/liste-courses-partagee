@@ -88,6 +88,17 @@ class IosPlatform : AppPlatform {
     override fun shareText(text: String) = present(listOf(text))
 
     override fun toggleTorch() {}
+
+    @Composable
+    override fun CardCamera(active: Boolean, onCode: (String, String) -> Unit) {}
+
+    override fun barcode(code: String, format: String): BarcodeBits? = null
+
+    override fun fullBrightness(on: Boolean) {}
+
+    override fun savePhoto(p: Picked, path: String): Boolean = false
+
+    override fun loadImage(path: String): ImageBitmap? = runCatching {
+        Image.makeFromEncoded(fr.pascal.listecourses.platform.PFile(path).readBytes()).toComposeImageBitmap()
+    }.getOrNull()
 }
-
-

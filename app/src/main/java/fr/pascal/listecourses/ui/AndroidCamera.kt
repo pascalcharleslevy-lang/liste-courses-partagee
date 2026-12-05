@@ -68,6 +68,7 @@ import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.Result
 import com.google.zxing.common.HybridBinarizer
 import fr.pascal.listecourses.data.Product
 import fr.pascal.listecourses.data.ProductLookup
@@ -84,7 +85,12 @@ internal object Torch {
 }
 
 @Composable
-internal fun CameraView(active: Boolean, onCode: (String) -> Unit, qr: Boolean = false) {
+internal fun CameraView(active: Boolean, onCode: (String) -> Unit, qr: Boolean = false) =
+    CameraView(active, qr = qr, all = false) { onCode(it.text) }
+
+/** [all] : tous les formats (cartes de fidélité : EAN, Code 128, Code 39, ITF, QR, PDF417, Aztec, DataMatrix…). */
+@Composable
+internal fun CameraView(active: Boolean, qr: Boolean, all: Boolean, onResult: (Result) -> Unit) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val executor = remember { Executors.newSingleThreadExecutor() }
@@ -92,14 +98,22 @@ internal fun CameraView(active: Boolean, onCode: (String) -> Unit, qr: Boolean =
         MultiFormatReader().apply {
             setHints(
                 mapOf(
-                    DecodeHintType.POSSIBLE_FORMATS to if (qr) listOf(BarcodeFormat.QR_CODE) else listOf(BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E),
+                    DecodeHintType.POSSIBLE_FORMATS to when {
+                        all -> listOf(
+                            BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128,
+                            BarcodeFormat.CODE_39, BarcodeFormat.CODE_93, BarcodeFormat.ITF, BarcodeFormat.CODABAR, BarcodeFormat.QR_CODE,
+                            BarcodeFormat.PDF_417, BarcodeFormat.AZTEC, BarcodeFormat.DATA_MATRIX,
+                        )
+                        qr -> listOf(BarcodeFormat.QR_CODE)
+                        else -> listOf(BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E)
+                    },
                     DecodeHintType.TRY_HARDER to true,
                 ),
             )
         }
     }
     val currentActive = rememberUpdated(active)
-    val currentOnCode = rememberUpdated(onCode)
+    val currentOnCode = rememberUpdated(onResult)
     val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     DisposableEffect(Unit) {
         val future = ProcessCameraProvider.getInstance(ctx)
@@ -132,7 +146,7 @@ private class Ref<T>(var value: T)
 private fun <T> rememberUpdated(v: T): Ref<T> = remember { Ref(v) }.also { it.value = v }
 
 /** Lecture du code dans l'image (plan de luminance), à l'endroit puis tourné d'un quart de tour. */
-private fun decode(reader: MultiFormatReader, img: ImageProxy): String? {
+private fun decode(reader: MultiFormatReader, img: ImageProxy): Result? {
     val plane = img.planes[0]
     val w = img.width
     val h = img.height
@@ -144,8 +158,8 @@ private fun decode(reader: MultiFormatReader, img: ImageProxy): String? {
         buf.position(y * stride)
         buf.get(data, y * w, w)
     }
-    fun tryDecode(bytes: ByteArray, bw: Int, bh: Int): String? = try {
-        reader.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(bytes, bw, bh, 0, 0, bw, bh, false)))).text
+    fun tryDecode(bytes: ByteArray, bw: Int, bh: Int): Result? = try {
+        reader.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(bytes, bw, bh, 0, 0, bw, bh, false))))
     } catch (_: Exception) {
         null
     } finally {

@@ -73,6 +73,7 @@ object Repo {
         shopFile = base.child("shop-order.json")
         ConnLog.init(base.child("connlog.json"))
         PcLink.init(base.child("pc.json"))
+        Cards.init(base.child("cards.json"), base.child("cards").apply { mkdirs() })
         loadListsLayout(base.child("listes.json"))
         runCatching {
             val o = JSONObject(shopFile.readText())
@@ -583,7 +584,7 @@ object Repo {
 
     // ---------- Listes ----------
 
-    fun createList(name: String, from: String? = null, onlyLater: Boolean = false, kind: String = "shop"): String {
+    fun createList(name: String, from: String? = null, onlyLater: Boolean = false, kind: String = "shop", store: String = ""): String {
         val id = newId()
         val doc = ListDoc(id, randomUuid().replace("-", "").take(24))
         locked(this) { docs[id] = doc }
@@ -591,6 +592,8 @@ object Repo {
         op(id, "kind") { put("kind", kind) }
         op(id, "member") { put("target", deviceId); put("name", _name.value); put("state", "active") }
         val src = from?.let { docs[it]?.state() }
+        val st = store.trim().ifEmpty { src?.store.orEmpty() }
+        if (kind == "shop" && st.isNotEmpty()) op(id, "store") { put("store", st) }
         src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach {
             addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due).takeIf { kind == "todo" })
         }
@@ -598,6 +601,12 @@ object Repo {
     }
 
     fun rename(listId: String, name: String) { op(listId, "name") { put("name", name) } }
+
+    /** Magasin de la liste (synchronisé avec les participants) ; vide = aucun. */
+    fun setStore(listId: String, store: String) {
+        if (docs[listId]?.state()?.store == store.trim()) return
+        op(listId, "store") { put("store", store.trim()) }
+    }
 
     fun deleteLocal(listId: String) {
         locked(this) {

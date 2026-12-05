@@ -9,6 +9,11 @@ import fr.pascal.listecourses.data.Ticket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 
+/** Code-barres dessiné : [width] × [height] modules, [bits] ligne par ligne (true = noir). Codes 1D : height = 1. */
+class BarcodeBits(val width: Int, val height: Int, val bits: BooleanArray) {
+    operator fun get(x: Int, y: Int) = bits[y * width + x]
+}
+
 /** Fichier choisi sur le téléphone (photo ou document), pas encore ajouté à la liste. */
 interface Picked
 
@@ -74,6 +79,22 @@ interface AppPlatform {
     fun shareText(text: String)
 
     fun toggleTorch()
+
+    /** Image de l'appareil photo ; [onCode] reçoit (numéro, format) de chaque code lu, tous formats (carte de fidélité). */
+    @Composable
+    fun CardCamera(active: Boolean, onCode: (String, String) -> Unit)
+
+    /** Code-barres à afficher (null si le numéro ne va pas avec le format). */
+    fun barcode(code: String, format: String): BarcodeBits?
+
+    /** Luminosité de l'écran au maximum (carte montrée en caisse), ou réglage normal. */
+    fun fullBrightness(on: Boolean)
+
+    /** Enregistre la photo choisie (réduite) dans le fichier [path]. */
+    fun savePhoto(p: Picked, path: String): Boolean
+
+    /** Image d'un fichier local, ou null. */
+    fun loadImage(path: String): ImageBitmap?
 }
 
 val LocalPlatform = staticCompositionLocalOf<AppPlatform> { error("Pas de plateforme") }

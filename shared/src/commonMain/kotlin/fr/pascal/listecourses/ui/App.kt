@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.Receipt
@@ -171,7 +172,7 @@ object Incoming {
     val offer = MutableStateFlow<String?>(null)
 }
 
-private val CartBlue = Color(0xFF2A4BC8) // bleu roi
+internal val CartBlue = Color(0xFF2A4BC8) // bleu roi
 private val LaterOrange = Color(0xFFA4510B)
 private val LaterBg = Color(0xFFFDF1E4)
 private val AskViolet = Color(0xFF7A3EB1)
@@ -284,6 +285,17 @@ fun App() {
         PcScreen(onClose = { pcOpen = false })
         return
     }
+    // carte de fidélité en plein écran (caisse) et portefeuille « Mes cartes »
+    var showCard by rememberSaveable { mutableStateOf<String?>(null) }
+    var walletOpen by rememberSaveable { mutableStateOf(false) }
+    showCard?.let { id ->
+        CardShowScreen(id, onClose = { showCard = null })
+        return
+    }
+    if (walletOpen) {
+        CardsScreen(onClose = { walletOpen = false }, onShow = { showCard = it })
+        return
+    }
 
     val todo = list?.isTodo == true
     Scaffold(
@@ -302,14 +314,18 @@ fun App() {
                     val home = tab == Tab.LISTS || list == null
                     Column {
                         Text(if (home) "ListUp" else Repo.displayName(list!!), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (home) platform.version else tab.label(todo),
-                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!home && !todo && list!!.store.isNotEmpty()) { StorePill(list.store); Spacer(Modifier.width(6.dp)) }
+                            Text(
+                                if (home) platform.version else tab.label(todo),
+                                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            )
+                        }
                     }
                 },
                 actions = {
                     val seenNow by Repo.seen.collectAsState()
+                    if (list != null && tab in setOf(Tab.SHOP, Tab.LATER, Tab.CART)) StoreCardButton(list) { showCard = it }
                     if (tab != Tab.LISTS && list != null) IconButton(onClick = { chatItem = null; chatOpen = true }) {
                         val unreadN = Repo.unread(list, seenNow).size
                         BadgedBox(badge = { if (unreadN > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$unreadN", color = Color.White) } }) {
@@ -403,7 +419,7 @@ fun App() {
             }
             val listConflicts = conflicts.filter { it.listId == list?.id }
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
-            if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
+            if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) }, onWallet = { walletOpen = true })
             else when (tab) {
                 Tab.SHARE -> ShareScreen(list)
                 Tab.SHOP -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
@@ -438,7 +454,7 @@ private fun NameScreen() {
 // ---------------------------------------------------------------- 1 Listes
 
 @Composable
-private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit) {
+private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit, onWallet: () -> kotlin.Unit) {
     val platform = LocalPlatform.current
     val layout by Repo.listsLayout.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -475,6 +491,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                     ) { Text(l, color = if (on) Color.White else CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) }
                 }
             }
+            WalletButton(onWallet)
         }
     }
     HorizontalDivider(color = Color(0xFFE1E5EE))
@@ -612,10 +629,13 @@ private fun ListRow(
             }
             Column(Modifier.weight(1f).clickable { onOpen(l.id) }.padding(horizontal = 10.dp, vertical = 12.dp)) {
                 Text(nm, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${l.todo.size} " + (if (l.isTodo) "à faire" else "à prendre") + " · " + l.members.filter { it.active }.joinToString(", ") { it.name },
-                    fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!l.isTodo && l.store.isNotEmpty()) { StorePill(l.store); Spacer(Modifier.width(6.dp)) }
+                    Text(
+                        "${l.todo.size} " + (if (l.isTodo) "à faire" else "à prendre") + " · " + l.members.filter { it.active }.joinToString(", ") { it.name },
+                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Gérer $nm") }
@@ -623,6 +643,10 @@ private fun ListRow(
                     DropdownMenuItem(
                         text = { Text("Renommer") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
                         onClick = { menu = false; text = l.name; dialog = "rename" },
+                    )
+                    if (!l.isTodo) DropdownMenuItem(
+                        text = { Text("Magasin…") }, leadingIcon = { Icon(Icons.Filled.Storefront, null) },
+                        onClick = { menu = false; dialog = "store" },
                     )
                     layout.groups.filter { it != group }.forEach { g ->
                         DropdownMenuItem(
@@ -647,6 +671,7 @@ private fun ListRow(
         }
     }
     when (dialog) {
+        "store" -> StoreDialog(l) { dialog = null }
         "rename", "group" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(if (dialog == "rename") "Renommer la liste" else "Nouveau groupe") },
@@ -687,6 +712,7 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
     var kind by remember { mutableStateOf<String?>(null) }
     var from by remember { mutableStateOf<String?>(null) }
     var onlyLater by remember { mutableStateOf(false) }
+    var store by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text("Nouvelle liste") },
@@ -695,6 +721,7 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
                 OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
                 TypeChoice("shop", kind == "shop") { kind = "shop"; from = null }
                 TypeChoice("todo", kind == "todo") { kind = "todo"; from = null }
+                if (kind == "shop") { StoreField(store) { store = it }; LinkedCardHint(store) }
                 val same = lists.filter { (if (it.isTodo) "todo" else "shop") == kind }
                 if (kind != null && same.isNotEmpty()) {
                     Text("Repartir d’une liste (facultatif)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -715,7 +742,7 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
         confirmButton = {
             Button(enabled = kind != null, onClick = {
                 val k = kind ?: "shop"
-                val id = Repo.createList(name.ifBlank { if (k == "todo") "À faire" else "Courses" }.trim(), from, onlyLater, k)
+                val id = Repo.createList(name.ifBlank { if (k == "todo") "À faire" else store.ifBlank { "Courses" } }.trim(), from, onlyLater, k, if (k == "shop") store else "")
                 platform.listsChanged()
                 onDone()
                 onOpen(id)
@@ -904,7 +931,7 @@ private fun AddButton(label: String, onClick: () -> kotlin.Unit) {
 
 /** Bouton principal en dégradé bleu (pâle en haut à gauche, nuit en bas à droite). */
 @Composable
-private fun GradientButton(onClick: () -> kotlin.Unit, modifier: Modifier, enabled: Boolean = true, content: @Composable () -> kotlin.Unit) {
+internal fun GradientButton(onClick: () -> kotlin.Unit, modifier: Modifier, enabled: Boolean = true, content: @Composable () -> kotlin.Unit) {
     Box(
         modifier.clip(RoundedCornerShape(12.dp))
             .background(if (enabled) BlueGradient else Brush.linearGradient(listOf(Color(0xFFC9D0E3), Color(0xFFC9D0E3))))
@@ -922,8 +949,8 @@ private fun UnitPicker(unit: QtyUnit, onPick: (QtyUnit) -> kotlin.Unit) {
 private fun detail(x: Item) = formatQty(x.qty, x.unit) + if (x.brand.isNotBlank()) " · " + x.brand.lineSequence().first() else ""
 
 /** Première lettre en majuscule dans les champs à remplir. */
-private fun cap(s: String) = s.replaceFirstChar { if (it.isLowerCase()) it.uppercase() else it.toString() }
-private val CapKb = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
+internal fun cap(s: String) = s.replaceFirstChar { if (it.isLowerCase()) it.uppercase() else it.toString() }
+internal val CapKb = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
 
 @Composable
 private fun FieldLabel(t: String) = Text(t, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1345,9 +1372,9 @@ private fun CatList(
 }
 
 /** Taille commune de tous les boutons d'une ligne (messagerie, reporter, valider, remettre, alerte). */
-private val RowBtn = 46.dp
-private val RowBtnShape = RoundedCornerShape(13.dp)
-private val RowIcon = 24.dp
+internal val RowBtn = 46.dp
+internal val RowBtnShape = RoundedCornerShape(13.dp)
+internal val RowIcon = 24.dp
 /** Boutons empilés à droite des lignes (onglets 3, 4, 5) : 26 dp pour voir 6 lignes à l'écran. */
 private val StackBtn = 26.dp
 private val StackShape = RoundedCornerShape(8.dp)
