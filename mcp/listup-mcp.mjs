@@ -29,6 +29,8 @@ if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_US
   process.exit(r.status ?? 1);
 }
 
+// WebSocket intégré à Node 22+ ; sinon (certains hébergeurs) le module « ws »
+if (!globalThis.WebSocket) { try { globalThis.WebSocket = (await import("ws")).default; } catch {} }
 const VERSION = "MCP 1.0";
 const UA = "Assistant IA";
 const RELAYS = process.env.LISTUP_RELAYS ? process.env.LISTUP_RELAYS.split(",") : ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
@@ -148,6 +150,7 @@ class Session {
     this.sockets = new Map(); this.seenEv = new Set(); this.peers = new Map(); this.pendingOps = new Map(); this.outbox = [];
     this.phoneSeen = 0; this.started = false; this.waiters = [];
   }
+  diag() { return `[diagnostic : relais ouverts ${this.sockets.size}/${RELAYS.length}, Node ${process.version}, WebSocket ${globalThis.WebSocket ? "oui" : "non"}${this.wsError ? ", erreur " + this.wsError : ""}, téléphone vu ${this.phoneSeen ? Math.round((Date.now() - this.phoneSeen) / 1000) + " s" : "jamais"}]`; }
   get qr() { return `listup-pc:${this.pid}.${this.pkey}`; }
   save() {
     if (!this.file) return;
@@ -198,10 +201,10 @@ class Session {
   queue(L, p) { this.outbox.push([L, p]); }
   connect(url) {
     let ws;
-    try { ws = new WebSocket(url); } catch { return setTimeout(() => this.connect(url), 15000); }
+    try { ws = new WebSocket(url); } catch (e) { this.wsError = String(e && e.message || e); return setTimeout(() => !this.stopped && this.connect(url), 15000); }
     ws.onopen = () => { this.sockets.set(url, ws); this.subscribe(ws); if (this.sockets.size === 1) this.sayHi(); this.announce(); };
     ws.onmessage = e => { try { const a = JSON.parse(e.data); if (a[0] === "EVENT") this.onEvent(a[2]); } catch {} };
-    ws.onerror = () => {};
+    ws.onerror = e => { this.wsError = String((e && (e.message || e.error?.message)) || "erreur de connexion"); };
     ws.onclose = () => { this.sockets.delete(url); if (!this.stopped) setTimeout(() => !this.stopped && this.connect(url), 15000); };
   }
   subscribe(ws) { ws.send(JSON.stringify(["REQ", "lcp", { kinds: [KIND], "#t": Object.keys(this.topics()), since: Math.floor(Date.now() / 1000) - 60 }])); }
@@ -470,11 +473,11 @@ async function callTool(se, name, a) {
     return {
       relie: !!se.S.ident, prenom: se.S.ident?.name || null,
       telephone_vu: se.phoneSeen ? fmtTime(se.phoneSeen) : "jamais (depuis le démarrage du connecteur)",
-      appareils_joignables: phones, relais_ouverts: [...se.sockets.keys()], listes: Object.keys(se.S.lists).length,
+      appareils_joignables: phones, relais_ouverts: [...se.sockets.keys()], listes: Object.keys(se.S.lists).length, diagnostic: se.diag(),
       ...(se.S.ident ? {} : { a_faire: "Pas encore relié. Ouvrir l'adresse du connecteur dans un navigateur de PC, puis sur le téléphone : ListUp › Listes › icône PC › Relier un PC › scanner le QR code." }),
     };
   }
-  if (!(await se.ready())) throw new Error("Le connecteur n'est pas relié au téléphone, ou le téléphone ne répond pas (appeler listup_etat).");
+  if (!(await se.ready())) throw new Error("Le connecteur n'est pas relié au téléphone, ou le téléphone ne répond pas. " + se.diag());
   const ident = se.S.ident;
   const unsynced = Object.values(se.S.lists).filter(L => !se.S.synced[L.id]).map(L => state(L).name || se.S.names[L.id]);
   const warn = unsynced.length ? { attention: `Pas encore reçu du téléphone : ${unsynced.join(", ")} (contenu peut-être incomplet)` } : {};
