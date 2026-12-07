@@ -1,0 +1,7 @@
+{
+  "functions": { "api/index.mjs": { "maxDuration": 60 } },
+  "rewrites": [
+    { "source": "/mcp/:token", "destination": "/api/index?token=:token" },
+    { "source": "/", "destination": "/api/index" }
+  ]
+}
