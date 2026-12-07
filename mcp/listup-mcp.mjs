@@ -38,6 +38,8 @@ const DOWNLOAD = "https://pascalcharleslevy-lang.github.io/liste-courses-partage
 const QRLIB = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/pc/qrcode.js";
 const DATA = process.env.LISTUP_DATA || "";
 const STDIO = process.argv.includes("--stdio");
+// hébergement « sans serveur » (Vercel) : l'instance peut être gelée entre deux demandes
+const SERVERLESS = !!process.env.VERCEL;
 const LISTUP_KEEP = new Set((process.env.LISTUP_TOKENS || "").split(",").map(x => x.trim()).filter(Boolean));
 const logErr = (...a) => console.error(new Date().toISOString(), ...a); // jamais sur stdout (réservé au MCP en stdio)
 
@@ -352,6 +354,8 @@ const sessions = new Map();
 function session(token) {
   if (!/^[A-Za-z0-9_-]{24,128}$/.test(token || "")) return null;
   let s = sessions.get(token);
+  // gelée depuis plus de 20 s : elle a pu manquer des changements, on repart d'une session neuve
+  if (s && SERVERLESS && Date.now() - s.used > 20000) { s.stop(); sessions.delete(token); s = null; }
   if (!s) { s = new Session(token); sessions.set(token, s); }
   s.start();
   return s;
@@ -618,33 +622,37 @@ setInterval(()=>fetch(location.href,{headers:{accept:"application/json"}}).then(
 }
 
 // ------------------------------------------------------------ serveur HTTP (MCP « streamable HTTP », sans session)
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
+/** Une requête HTTP (serveur Node ou fonction Vercel). */
+export async function handle(req, res) {
+  const url = new URL(req.url, "http://x");
+  const send = (code, body, type = "application/json") => { res.writeHead(code, { "Content-Type": type + "; charset=utf-8", "Cache-Control": "no-store", ...CORS }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
+  if (req.method === "OPTIONS") return send(204, "");
+  if (url.pathname === "/health") return send(200, "ok", "text/plain");
+  const token = url.searchParams.get("token") || (/^\/mcp\/([^/]+)\/?$/.exec(url.pathname) || [])[1];
+  if (!token) return url.pathname === "/" || url.pathname.startsWith("/api") ? send(200, homePage(), "text/html") : send(404, { error: "introuvable" });
+  const se = session(token);
+  if (!se) return send(404, { error: "introuvable" });
+  if (req.method === "GET") {
+    if ((req.headers.accept || "").includes("text/html")) { if (!se.S.ident) await se.waitFor(() => se.S.ident, 6000); return send(200, linkPage(se), "text/html"); }
+    if ((req.headers.accept || "").includes("application/json")) return send(200, { relie: !!se.S.ident });
+    return send(405, { error: "Utiliser POST" });
+  }
+  if (req.method === "DELETE") return send(200, {});
+  if (req.method !== "POST") return send(405, { error: "Méthode non permise" });
+  let msg = req.body;
+  if (msg === undefined) { let body = ""; for await (const ch of req) { body += ch; if (body.length > 1e6) return send(413, { error: "trop gros" }); } msg = body; }
+  if (typeof msg === "string" || Buffer.isBuffer(msg)) { try { msg = JSON.parse(String(msg)); } catch { return send(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON invalide" } }); } }
+  const out = Array.isArray(msg) ? (await Promise.all(msg.map(x => rpc(se, x)))).filter(Boolean) : await rpc(se, msg);
+  if (!out || (Array.isArray(out) && !out.length)) { res.writeHead(202, CORS); return res.end(); }
+  send(200, out);
+}
+
 function serveHttp() {
   const port = +(process.env.PORT || 7860);
-  const srv = http.createServer(async (req, res) => {
-    const url = new URL(req.url, "http://x");
-    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
-    const send = (code, body, type = "application/json") => { res.writeHead(code, { "Content-Type": type + "; charset=utf-8", ...cors }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
-    if (req.method === "OPTIONS") return send(204, "");
-    if (url.pathname === "/health") return send(200, "ok", "text/plain");
-    if (url.pathname === "/") return send(200, homePage(), "text/html");
-    const m = /^\/mcp\/([^/]+)\/?$/.exec(url.pathname);
-    const se = m && session(m[1]);
-    if (!se) return send(404, { error: "introuvable" });
-    if (req.method === "GET") {
-      if ((req.headers.accept || "").includes("text/html")) { se.start(); if (!se.S.ident) await se.waitFor(() => se.S.ident, 6000); return send(200, linkPage(se), "text/html"); }
-      if ((req.headers.accept || "").includes("application/json")) return send(200, { relie: !!se.S.ident });
-      return send(405, { error: "Utiliser POST" });
-    }
-    if (req.method === "DELETE") return send(200, {});
-    if (req.method !== "POST") return send(405, { error: "Méthode non permise" });
-    let body = ""; for await (const ch of req) { body += ch; if (body.length > 1e6) return send(413, { error: "trop gros" }); }
-    let msg; try { msg = JSON.parse(body); } catch { return send(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "JSON invalide" } }); }
-    const out = Array.isArray(msg) ? (await Promise.all(msg.map(x => rpc(se, x)))).filter(Boolean) : await rpc(se, msg);
-    if (!out || (Array.isArray(out) && !out.length)) { res.writeHead(202, cors); return res.end(); }
-    send(200, out);
-  });
-  srv.listen(port, () => logErr(`ListUp MCP à l'écoute sur le port ${port}`));
-  for (const t of (process.env.LISTUP_TOKENS || "").split(",").map(s => s.trim()).filter(Boolean)) session(t);
+  http.createServer((req, res) => handle(req, res).catch(e => { logErr(e); try { res.writeHead(500); res.end(); } catch {} }))
+    .listen(port, () => logErr(`ListUp MCP à l'écoute sur le port ${port}`));
+  for (const t of LISTUP_KEEP) session(t);
 }
 
 // ------------------------------------------------------------ stdio (Claude Desktop, Claude Code)
