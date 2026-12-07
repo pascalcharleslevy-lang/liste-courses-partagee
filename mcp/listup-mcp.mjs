@@ -30,7 +30,7 @@ if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_US
 }
 
 const VERSION = "MCP 1.0";
-const UA = "Claude Anthropic";
+const UA = "Assistant IA";
 const RELAYS = process.env.LISTUP_RELAYS ? process.env.LISTUP_RELAYS.split(",") : ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
 const KIND = 25050, PIECE = 16000, CHUNK_OPS = 50;
 const INVITE = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/rejoindre#";
@@ -38,6 +38,7 @@ const DOWNLOAD = "https://pascalcharleslevy-lang.github.io/liste-courses-partage
 const QRLIB = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/pc/qrcode.js";
 const DATA = process.env.LISTUP_DATA || "";
 const STDIO = process.argv.includes("--stdio");
+const LISTUP_KEEP = new Set((process.env.LISTUP_TOKENS || "").split(",").map(x => x.trim()).filter(Boolean));
 const logErr = (...a) => console.error(new Date().toISOString(), ...a); // jamais sur stdout (réservé au MCP en stdio)
 
 // ------------------------------------------------------------ outils
@@ -153,8 +154,15 @@ class Session {
   }
   wake() { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
 
+  stop() {
+    this.started = false; this.stopped = true;
+    clearInterval(this.pump); clearInterval(this.tick); clearInterval(this.gapTick);
+    for (const ws of this.sockets.values()) { ws.onclose = null; ws.close(); }
+    this.sockets.clear(); this.peers.clear();
+  }
   start() {
-    if (this.started) return; this.started = true;
+    this.used = Date.now();
+    if (this.started) return; this.started = true; this.stopped = false;
     RELAYS.forEach(u => this.connect(u));
     this.pump = setInterval(() => { const x = this.outbox.shift(); if (x) try { this.publish(x[0], x[1]); } catch (e) { logErr(e); } }, 200);
     this.gapTick = setInterval(() => {
@@ -192,7 +200,7 @@ class Session {
     ws.onopen = () => { this.sockets.set(url, ws); this.subscribe(ws); if (this.sockets.size === 1) this.sayHi(); this.announce(); };
     ws.onmessage = e => { try { const a = JSON.parse(e.data); if (a[0] === "EVENT") this.onEvent(a[2]); } catch {} };
     ws.onerror = () => {};
-    ws.onclose = () => { this.sockets.delete(url); setTimeout(() => this.connect(url), 15000); };
+    ws.onclose = () => { this.sockets.delete(url); if (!this.stopped) setTimeout(() => !this.stopped && this.connect(url), 15000); };
   }
   subscribe(ws) { ws.send(JSON.stringify(["REQ", "lcp", { kinds: [KIND], "#t": Object.keys(this.topics()), since: Math.floor(Date.now() / 1000) - 60 }])); }
   resubscribe() { for (const ws of this.sockets.values()) if (ws.readyState === 1) this.subscribe(ws); }
@@ -344,9 +352,12 @@ const sessions = new Map();
 function session(token) {
   if (!/^[A-Za-z0-9_-]{24,128}$/.test(token || "")) return null;
   let s = sessions.get(token);
-  if (!s) { s = new Session(token); sessions.set(token, s); s.start(); }
+  if (!s) { s = new Session(token); sessions.set(token, s); }
+  s.start();
   return s;
 }
+// une adresse inutilisée depuis 24 h se déconnecte des relais (elle se reconnecte à la demande suivante)
+setInterval(() => { for (const [t, s] of sessions) if (Date.now() - s.used > 86400000 && !LISTUP_KEEP.has(t)) { s.stop(); sessions.delete(t); } }, 3600000).unref();
 
 // ------------------------------------------------------------ outils MCP
 const KINDS = { shop: "Shopping list", todo: "To do list", action: "Action liste" };
@@ -573,22 +584,37 @@ async function rpc(se, msg) {
   }
 }
 
-// ------------------------------------------------------------ page de liaison (navigateur)
+// ------------------------------------------------------------ pages (navigateur)
+const esc = x => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+function page(body) {
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ListUp · connecteur IA</title><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<style>body{font-family:system-ui,sans-serif;margin:0;background:linear-gradient(160deg,#5b9bff,#2a4bc8 45%,#0b1f6e);min-height:100vh;color:#fff;display:flex;align-items:center;justify-content:center}
+.c{background:#fff;color:#0b1f6e;border-radius:20px;padding:28px 32px;max-width:460px;margin:16px;text-align:center;box-shadow:0 10px 40px #0005}
+h1{font-size:20px;margin:0 0 6px}p{font-size:15px;line-height:1.45;margin:10px 0}#qr{margin:16px auto;width:240px;height:240px}#qr img{width:240px;height:240px}
+.ok{font-size:44px}.s{font-size:13px;color:#555}.a{font-family:monospace;font-size:12px;word-break:break-all;background:#eef2ff;border-radius:8px;padding:8px;margin:8px 0}
+button{border:0;border-radius:12px;padding:12px 20px;font-size:16px;color:#fff;background:linear-gradient(160deg,#5b9bff,#2a4bc8 60%,#0b1f6e);cursor:pointer}</style></head><body><div class="c">${body}</div></body></html>`;
+}
+function homePage() {
+  return page(`<h1>Connecteur IA pour ListUp</h1>
+<p>Permet à une IA (Claude, ou toute IA qui accepte les connecteurs MCP) de lire et de modifier vos listes ListUp.</p>
+<p><button onclick="const b=crypto.getRandomValues(new Uint8Array(24));location.href='/mcp/'+btoa(String.fromCharCode(...b)).replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'')">Créer mon adresse</button></p>
+<p class="s">Chaque personne crée sa propre adresse, secrète. Elle est fabriquée dans votre navigateur, ce serveur ne garde rien.</p>`);
+}
 function linkPage(se) {
   const linked = !!se.S.ident;
-  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ListUp · connecteur Claude</title><meta name="robots" content="noindex">
-<style>body{font-family:system-ui,sans-serif;margin:0;background:linear-gradient(160deg,#5b9bff,#2a4bc8 45%,#0b1f6e);min-height:100vh;color:#fff;display:flex;align-items:center;justify-content:center}
-.c{background:#fff;color:#0b1f6e;border-radius:20px;padding:28px 32px;max-width:420px;text-align:center;box-shadow:0 10px 40px #0005}
-h1{font-size:20px;margin:0 0 6px}p{font-size:15px;line-height:1.45;margin:10px 0}#qr{margin:16px auto;width:240px;height:240px}#qr img,#qr canvas{width:240px;height:240px}
-.ok{font-size:44px}.s{font-size:13px;color:#555}</style></head><body><div class="c">
-${linked ? `<div class="ok">✓</div><h1>Connecteur relié</h1><p>Relié au téléphone de <b>${String(se.S.ident.name).replace(/</g, "&lt;")}</b> · ${Object.keys(se.S.lists).length} liste(s).</p><p class="s">Pour le délier : sur le téléphone, Listes › icône PC › « Claude Anthropic » › Délier.</p>`
-    : `<h1>Relier ListUp à Claude</h1><p>Sur le téléphone : <b>ListUp › Listes › icône PC › Relier un PC</b>, puis scanner ce QR code.</p><div id="qr"></div><p class="s" id="st">En attente du téléphone…</p>
+  const addr = `<p class="s">Adresse du connecteur (secrète : ne la donnez à personne) :</p><div class="a" id="ad"></div>
+<p><button onclick="navigator.clipboard.writeText(location.href.split('#')[0]).then(()=>this.textContent='Copiée ✓')">Copier l'adresse</button></p>
+<p class="s">Claude : Réglages › Connecteurs › Ajouter un connecteur personnalisé › coller l'adresse.<br>Autre IA : ajouter un serveur MCP (HTTP) avec cette adresse.<br>Gardez aussi cette page en favori.</p>
+<script>document.getElementById("ad").textContent=location.href.split('#')[0]</script>`;
+  return page(linked
+    ? `<div class="ok">✓</div><h1>Connecteur relié</h1><p>Relié au téléphone de <b>${esc(se.S.ident.name)}</b> · ${Object.keys(se.S.lists).length} liste(s).</p>${addr}<p class="s">Pour le délier : sur le téléphone, Listes › icône PC › « ${UA} » › Délier.</p>`
+    : `<h1>1. Relier ListUp</h1><p>Sur le téléphone : <b>ListUp › Listes › icône PC › Relier un PC</b>, puis scanner ce QR code.</p><div id="qr"></div><p class="s">En attente du téléphone (laissé allumé avec ListUp)…</p>
+<h1 style="margin-top:22px">2. Ajouter à votre IA</h1>${addr}
 <script src="${QRLIB}"></script><script>
 const t=${JSON.stringify(se.qr)};try{const q=qrcode(0,"M");q.addData(t);q.make();document.getElementById("qr").innerHTML=q.createImgTag(6,8);}catch(e){document.getElementById("qr").textContent=t;}
 setInterval(()=>fetch(location.href,{headers:{accept:"application/json"}}).then(r=>r.json()).then(j=>{if(j.relie)location.reload()}).catch(()=>{}),4000);
-</script>`}
-</div></body></html>`;
+</script>`);
 }
 
 // ------------------------------------------------------------ serveur HTTP (MCP « streamable HTTP », sans session)
@@ -599,7 +625,8 @@ function serveHttp() {
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS", "Access-Control-Expose-Headers": "Mcp-Session-Id" };
     const send = (code, body, type = "application/json") => { res.writeHead(code, { "Content-Type": type + "; charset=utf-8", ...cors }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
     if (req.method === "OPTIONS") return send(204, "");
-    if (url.pathname === "/" || url.pathname === "/health") return send(200, "ListUp MCP : connecteur en ligne. Adresse personnelle : /mcp/<jeton>.", "text/plain");
+    if (url.pathname === "/health") return send(200, "ok", "text/plain");
+    if (url.pathname === "/") return send(200, homePage(), "text/html");
     const m = /^\/mcp\/([^/]+)\/?$/.exec(url.pathname);
     const se = m && session(m[1]);
     if (!se) return send(404, { error: "introuvable" });

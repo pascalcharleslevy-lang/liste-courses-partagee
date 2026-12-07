@@ -19,7 +19,7 @@ Tout est dérivé d'un jeton secret (24 à 128 caractères `A-Z a-z 0-9 _ -`) pl
   (ListUp › Listes › icône PC › Relier un PC). Une fois relié, la page affiche « Connecteur relié ».
 
 Qui connaît l'adresse peut modifier les listes : la garder secrète. Pour couper l'accès : délier
-« Claude Anthropic » sur le téléphone (Listes › icône PC), puis utiliser un autre jeton.
+« Assistant IA » sur le téléphone (Listes › icône PC), puis utiliser un autre jeton.
 
 ## Hébergement
 - Hugging Face Space (Docker, gratuit) : copier `listup-mcp.mjs` et `Dockerfile`, avec un README
