@@ -191,8 +191,8 @@ private enum class Tab(val key: String, val icon: ImageVector) {
     LISTS("lists", Icons.Filled.Folder),
     SHARE("share", Icons.Filled.PersonAdd),
     SHOP("shop", Icons.Filled.Checklist),
-    LATER("later", Icons.Filled.Schedule),
     CART("cart", Icons.Filled.DoneAll),
+    LATER("later", Icons.Filled.Schedule),
     TICKET("ticket", Icons.Filled.PhotoCamera);
 
     /** Nom de l'onglet (lu par TalkBack et affiché sous le nom de la liste ; la barre n'a que des icônes). */
@@ -225,7 +225,7 @@ fun App() {
     val snackbar = remember { SnackbarHostState() }
 
     val list = lists.firstOrNull { it.id == currentId }
-    val tab = Tab.entries.firstOrNull { it.key == tabKey } ?: Tab.SHOP
+    val tab = (Tab.entries.firstOrNull { it.key == tabKey } ?: Tab.SHOP).let { if (it == Tab.LATER && list?.isTodo == true) Tab.SHOP else it }
     fun open(id: String) { currentId = id; tabKey = Tab.SHOP.key; chatOpen = false }
 
     LaunchedEffect(list == null, currentId) {
@@ -379,7 +379,8 @@ fun App() {
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(44.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Tab.entries.forEach { t ->
+                    // To do / Action liste : pas d'onglet Reportés (reporter = changer date et priorité)
+                    Tab.entries.filter { !(todo && it == Tab.LATER) }.forEach { t ->
                         val enabled = t == Tab.LISTS || list != null
                         val on = t == tab
                         val count = when (t) {
@@ -432,7 +433,7 @@ fun App() {
             else when (tab) {
                 Tab.SHARE -> ShareScreen(list)
                 Tab.SHOP -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
-                Tab.LATER -> if (todo) TodoScreen(list, Status.LATER, listConflicts, ask) else SubList(list, list.later, Status.LATER, listConflicts, ask)
+                Tab.LATER -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else SubList(list, list.later, Status.LATER, listConflicts, ask)
                 Tab.CART -> if (todo) TodoScreen(list, Status.CART, listConflicts, ask) else SubList(list, list.cart, Status.CART, listConflicts, ask)
                 else -> PhotosScreen(list)
             }
@@ -750,7 +751,7 @@ private fun NewListDialog(lists: List<ListState>, kind: String, onDone: () -> ko
                         }
                     }
                     same.firstOrNull { it.id == from }?.let { src ->
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (kind == "shop") FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(selected = !onlyLater, onClick = { onlyLater = false }, label = { Text("Tous (${src.items.size})") })
                             FilterChip(selected = onlyLater, onClick = { onlyLater = true }, label = { Text("Seulement reportés (${src.later.size})") })
                         }
@@ -1670,7 +1671,8 @@ private fun PrioTag(p: Int) {
 
 @Composable
 private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
-    val rows = list.items.filter { it.status == status }
+    val rows = if (status == Status.TODO) list.todo else list.items.filter { it.status == status }
+    var postponing by remember { mutableStateOf<Item?>(null) }
     var sort by rememberSaveable(status) { mutableStateOf("person") }
     var asc by rememberSaveable(status) { mutableStateOf(true) } // 2e appui sur le même tri : sens inverse
     var editing by remember { mutableStateOf<Item?>(null) }
@@ -1778,7 +1780,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                 ) {
                     if (status == Status.TODO) {
                         // de haut en bas : reporter, messagerie, valider
-                        LaterButton("Reporter ${x.name}", small = true) { Repo.setStatus(list.id, x.id, Status.LATER) }
+                        LaterButton("Reporter ${x.name}", small = true) { postponing = x }
                         AskButton(x, list, small = true) { ask(x) }
                         CheckButton("Marquer ${x.name} comme fait", small = true) { Repo.setStatus(list.id, x.id, Status.CART) }
                     } else {
@@ -1791,6 +1793,60 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
     }
     editing?.let { EditDialog(list, it) { editing = null } }
     if (adding) EditDialog(list, null) { adding = false }
+    postponing?.let { PostponeDialog(list, it) { postponing = null } }
+}
+
+/** To do / Action liste : « reporter » = changer la date d'objectif et la priorité (l'élément reste à faire). */
+@Composable
+private fun PostponeDialog(list: ListState, x: Item, onDone: () -> kotlin.Unit) {
+    var prio by remember { mutableStateOf(x.prio.coerceIn(1, 3)) }
+    var due by remember { mutableStateOf(x.due) }
+    var datePick by remember { mutableStateOf(false) }
+    if (datePick) MonthCalendarDialog(due, onPick = { due = it; datePick = false }) { datePick = false }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Reporter", fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                FieldLabel("Date d’objectif")
+                OutlinedButton(
+                    onClick = { datePick = true }, modifier = Modifier.fillMaxWidth().height(RowBtn),
+                    border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Filled.Event, null, tint = CartBlue); Spacer(Modifier.width(8.dp))
+                    Text(if (due == 0L) "Choisir une date" else longDay(due), color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    Spacer(Modifier.weight(1f))
+                }
+                FieldLabel("Priorité")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(3, 2, 1).forEach { p ->
+                        val c = prioColor(p); val on = prio == p
+                        Surface(
+                            onClick = { prio = p }, shape = RoundedCornerShape(10.dp),
+                            color = if (on) c else MaterialTheme.colorScheme.surface, border = BorderStroke(1.5.dp, c),
+                            modifier = Modifier.weight(1f).height(38.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(prioName(p), color = if (on) Color.White else c, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (prio != x.prio || due != x.due) Repo.editItem(
+                    list.id, x.id, x.name, x.qty, x.unit, x.brand,
+                    Repo.TodoInfo(x.assignee, prio, due, if (list.isAction) x.requester else null),
+                )
+                if (x.status == Status.LATER) Repo.setStatus(list.id, x.id, Status.TODO)
+                onDone()
+            }) { Text("Enregistrer") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
 }
 
 private fun hour(t: Long) = formatDate(t, "HH:mm", utc = false)

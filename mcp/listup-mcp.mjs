@@ -129,7 +129,8 @@ function state(L) {
   }
   return {
     id: L.id, name, kind, creator, isTodo: kind === "todo" || kind === "action", isAction: kind === "action",
-    items: [...items.values()].sort((a, b) => a.order - b.order),
+    // To do / Action liste (appli 2.5.2+) : plus d'état « reporté », les anciens reportés restent à faire
+    items: [...items.values()].map(x => (kind === "todo" || kind === "action") && x.status === "later" ? { ...x, status: "todo" } : x).sort((a, b) => a.order - b.order),
     members: [...members.values()], questions: [...questions.values()], tickets: [...tickets.values()],
   };
 }
@@ -403,7 +404,7 @@ const TOOLS = [
     elements: { type: "array", minItems: 1, items: { type: "object", properties: ITEM_FIELDS, required: ["nom"], additionalProperties: false } },
   }, ["liste", "elements"]),
   T("listup_modifier", "Modifie un élément existant (seuls les champs donnés changent).", { liste: LISTE, element: ELEM, ...ITEM_FIELDS }, ["liste", "element"]),
-  T("listup_changer_etat", "Change l'état d'un ou plusieurs éléments : a_faire (= à prendre), fait (= pris, dans le caddie) ou reporte.", {
+  T("listup_changer_etat", "Change l'état d'un ou plusieurs éléments : a_faire (= à prendre), fait (= pris, dans le caddie) ou reporte (Shopping list seulement ; dans une To do / Action liste, reporter = changer échéance et priorité avec listup_modifier).", {
     liste: LISTE, elements: { type: "array", minItems: 1, items: ELEM }, etat: { type: "string", enum: ["a_faire", "fait", "reporte"] },
   }, ["liste", "elements", "etat"]),
   T("listup_supprimer", "Supprime un ou plusieurs éléments d'une liste.", { liste: LISTE, elements: { type: "array", minItems: 1, items: ELEM } }, ["liste", "elements"]),
@@ -507,7 +508,7 @@ async function callTool(se, name, a) {
       return {
         id: L.id, nom: st.name, type: KINDS[st.kind] || KINDS.shop, createur: memberName(st, st.creator),
         participants: st.members.filter(m => m.active).map(m => m.name),
-        [Lb.todo]: byStatus("todo"), [Lb.later]: byStatus("later"), [Lb.cart]: byStatus("cart"),
+        [Lb.todo]: byStatus("todo"), ...(st.isTodo ? {} : { [Lb.later]: byStatus("later") }), [Lb.cart]: byStatus("cart"),
         messages: st.questions.map(q => ({ id: q.id, de: q.who, le: fmtTime(q.at), texte: q.text, ...(q.item ? { element: st.items.find(x => x.id === q.item)?.name || q.item } : {}), reponses: q.answers.map(r => ({ de: r.who, le: fmtTime(r.at), texte: r.text })) })),
         documents: st.tickets.map(t => ({ de: t.who, fichier: t.file || t.mime, le: fmtTime(t.at), ...(t.item ? { element: st.items.find(x => x.id === t.item)?.name || "" } : {}) })),
         ...warn,
@@ -534,6 +535,7 @@ async function callTool(se, name, a) {
     }
     case "listup_changer_etat": {
       const s = STATUS_IN[a.etat]; if (!s) throw new Error("état : a_faire, fait ou reporte");
+      if (s === "later" && st.isTodo) throw new Error("To do / Action liste : pas d'état « reporté ». Pour reporter, changer l'échéance et/ou la priorité avec listup_modifier.");
       const items = a.elements.map(q => findItem(st, q));
       items.forEach(x => se.op(L.id, "status", x.id, { s }));
       await se.flush();

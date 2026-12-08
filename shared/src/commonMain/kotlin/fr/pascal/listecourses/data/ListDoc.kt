@@ -113,9 +113,10 @@ data class ListState(
     /** Type pour l'écran Listes : shop, todo ou action (un type inconnu est rangé avec les Shopping lists). */
     val kindKey get() = if (kind == "todo" || kind == "action") kind else "shop"
     fun photosOf(itemId: String) = tickets.filter { it.item == itemId }
-    val todo get() = items.filter { it.status == Status.TODO }
+    /** To do / Action liste (depuis 2.5.2) : plus d'onglet Reportés, les éléments encore « reportés » restent à faire. */
+    val todo get() = items.filter { it.status == Status.TODO || (isTodo && it.status == Status.LATER) }
     val cart get() = items.filter { it.status == Status.CART }
-    val later get() = items.filter { it.status == Status.LATER }
+    val later get() = if (isTodo) emptyList() else items.filter { it.status == Status.LATER }
     fun item(id: String?) = items.firstOrNull { it.id == id }
 }
 
