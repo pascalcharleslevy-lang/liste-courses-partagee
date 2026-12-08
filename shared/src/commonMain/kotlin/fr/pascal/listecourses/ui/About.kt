@@ -46,6 +46,11 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.2" to listOf(
+            "To do list et Action liste : le bouton reporter ouvre une fenêtre pour changer la date d’objectif et la priorité ; l’élément reste à faire.",
+            "To do list et Action liste : plus d’onglet Reportés ; les éléments déjà reportés reviennent dans À faire.",
+            "Ordre des onglets : la liste, puis Pris / Faits, puis Reportés.",
+        ),
         "2.5.1" to listOf(
             "Écran Listes : le bouton « Mes cartes » passe en haut à droite, avant l’icône PC et la messagerie.",
             "Nouvelle liste : choisissez le type avec les boutons Shopping / To do / Action, puis « + Nouvelle liste » crée directement une liste de ce type.",

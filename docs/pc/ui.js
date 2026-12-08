@@ -199,15 +199,17 @@
     return html;
   }
 
-  const TABS = [["share", "Partager"], ["shop", null], ["later", "Reportés"], ["cart", null], ["docs", "Joindre des documents"]];
+  const TABS = [["share", "Partager"], ["shop", null], ["cart", null], ["later", "Reportés"], ["docs", "Joindre des documents"]];
   const tabLabel = (k, todo) => k === "shop" ? (todo ? "À faire" : "Courses") : k === "cart" ? (todo ? "Faits" : "Pris") : TABS.find(t => t[0] === k)[1];
 
   function mainView(st) {
     const todo = st.isTodo;
-    const counts = { shop: st.items.filter(x => x.status === "todo").length, later: st.items.filter(x => x.status === "later").length, cart: st.items.filter(x => x.status === "cart").length };
+    // To do / Action liste : pas d'onglet Reportés (reporter = changer date et priorité), les anciens reportés restent à faire
+    if (todo && ui.tab === "later") ui.tab = "shop";
+    const counts = { shop: st.items.filter(x => x.status === "todo" || (todo && x.status === "later")).length, later: st.items.filter(x => x.status === "later").length, cart: st.items.filter(x => x.status === "cart").length };
     let html = `<header class="top"><div class="t"><b>${esc(displayName(st))}</b><small>${tabLabel(ui.tab, todo)}</small></div>
       <button class="icon-btn" data-act="chat" aria-label="Messages de la liste">${ic("msg", BLUE)}${LU.unread(st).length ? `<span class="badge">${LU.unread(st).length}</span>` : ""}</button>
-      <nav class="tabs">${TABS.map(([k]) => `<button class="${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" title="${tabLabel(k, todo)}" aria-label="${tabLabel(k, todo)}">${ic(k, ui.tab === k ? BLUE : "#5b6276")}${counts[k] ? `<span class="n">${counts[k]}</span>` : ""}</button>`).join("")}</nav></header>`;
+      <nav class="tabs">${TABS.filter(([k]) => !(todo && k === "later")).map(([k]) => `<button class="${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" title="${tabLabel(k, todo)}" aria-label="${tabLabel(k, todo)}">${ic(k, ui.tab === k ? BLUE : "#5b6276")}${counts[k] ? `<span class="n">${counts[k]}</span>` : ""}</button>`).join("")}</nav></header>`;
     if (ui.tab === "share") return html + shareView(st);
     if (ui.tab === "docs") return html + docsView(st);
     const status = ui.tab === "shop" ? "todo" : ui.tab;
@@ -218,7 +220,7 @@
     const unread = LU.unread(st).filter(u => u[1] === x.id).length;
     const msg = `<button class="rb msg" data-act="chatitem" data-id="${x.id}" aria-label="Messages sur ${esc(x.name)}">${ic("msg", BLUE, 20)}${unread ? `<span class="badge">${unread}</span>` : ""}</button>`;
     if (status === "todo") return msg +
-      `<button class="rb later" data-act="status" data-id="${x.id}" data-v="later" aria-label="Reporter ${esc(x.name)}">${ic("later", "#c46a12", 20)}</button>` +
+      `<button class="rb later" data-act="${st.isTodo ? "postpone" : "status"}" data-id="${x.id}" data-v="later" aria-label="Reporter ${esc(x.name)}">${ic("later", "#c46a12", 20)}</button>` +
       `<button class="rb ok" data-act="status" data-id="${x.id}" data-v="cart" aria-label="${st.isTodo ? "Fait" : "Pris"} : ${esc(x.name)}">${ic("ok", "#fff", 20)}</button>`;
     return msg + `<button class="rb back" data-act="status" data-id="${x.id}" data-v="todo" aria-label="Remettre ${esc(x.name)}">${ic("back", BLUE, 20)}</button>`;
   }
@@ -260,7 +262,7 @@
   }
 
   function todoView(st, status) {
-    const rows = st.items.filter(x => x.status === status);
+    const rows = st.items.filter(x => x.status === status || (status === "todo" && x.status === "later"));
     const hl = highlighted();
     const so = ui.sort[status] || { k: "person", asc: true };
     const today = todayUtc();
@@ -367,6 +369,33 @@
       if (b.dataset.x === "ok") { const n = d.querySelector("#nm").value.trim(); if (!n) return; ui.cur = LU.createList(n, kind); ui.tab = "shop"; saveUi(); close(); render(); }
     });
     d.querySelector("#nm").addEventListener("keydown", e => { if (e.key === "Enter") d.querySelector('[data-x="ok"]').click(); });
+  }
+
+  // To do / Action liste : « reporter » = changer la date d'objectif et la priorité (l'élément reste à faire)
+  function postponeDialog(st, x) {
+    if (!x) return;
+    let pr = Math.min(3, Math.max(1, x.prio || 2));
+    const iso = t => { if (!t) return ""; const d = new Date(t); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`; };
+    const d = dialog(`<h2>Reporter</h2><b>${esc(x.name)}</b>
+      <label>Date d’objectif<input type="date" id="due" value="${iso(x.due)}"></label>
+      <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
+      <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.p) { pr = +b.dataset.p; d.querySelectorAll("#prio button").forEach(y => { const on = y === b; y.classList.toggle("on", on); y.style.background = on ? prio(+y.dataset.p)[1] : ""; y.style.borderColor = on ? prio(+y.dataset.p)[1] : ""; }); }
+      if (b.dataset.x === "cancel") close();
+      if (b.dataset.x === "ok") {
+        const v = d.querySelector("#due").value, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+        const due = m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : 0;
+        if (pr !== x.prio || due !== (x.due || 0)) {
+          const todo = { to: x.to || "", prio: pr, due };
+          if (st.isAction) todo.req = x.req || "";
+          LU.editItem(st.id, x.id, { name: x.name, brand: x.brand, qty: x.qty, unit: x.unit, todo });
+        }
+        if (x.status === "later") LU.setStatus(st.id, x.id, "todo");
+        close(); render();
+      }
+    });
   }
 
   function itemDialog(st, x) {
@@ -532,6 +561,7 @@
       case "chat": chatDialog(st.id, null); break;
       case "chatitem": chatDialog(st.id, id); break;
       case "status": LU.setStatus(st.id, id, v); break;
+      case "postpone": postponeDialog(st, st.items.find(x => x.id === id)); break;
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
