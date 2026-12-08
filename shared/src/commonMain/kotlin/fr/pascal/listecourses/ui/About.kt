@@ -46,6 +46,14 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.5" to listOf(
+            "Sauvegarde complète : listes et historique, messages, photos et documents, organisation, magasins, cartes de fidélité. Touchez le logo, puis « Sauvegarde ».",
+            "Un seul fichier, chiffré par votre mot de passe (demandé une fois, modifiable), gardé sur ce téléphone.",
+            "Automatique au plus une fois par semaine quand l’appli tourne, ou « Sauvegarder maintenant ». Les plus récentes sont gardées dans 100 Mo, la dernière toujours.",
+            "Nouveau téléphone : « Exporter vers Drive » sur l’ancien, « Importer de Drive » sur le nouveau. ListUp ne voit que ce fichier, pas votre Drive.",
+            "Restaurer ajoute seulement ce qui manque : rien n’est effacé ni remplacé.",
+            "Écran Listes : le numéro de version n’est plus sous « ListUp » ; il reste sur cette page.",
+        ),
         "2.5.4" to listOf(
             "Tri par Échéance : la poignée ≡ est revenue ; on déplace un élément parmi ceux de la même date.",
             "Tri par date : après les 7 prochains jours, groupes « Dans 1 semaine », « Dans 2 semaines », « Dans 1 mois », « Dans 1 an »…, comptés à partir d’aujourd’hui.",
