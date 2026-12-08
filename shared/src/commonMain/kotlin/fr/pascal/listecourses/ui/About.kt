@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
@@ -41,11 +40,21 @@ import androidx.compose.ui.unit.sp
 import fr.pascal.listecourses.resources.Res
 import fr.pascal.listecourses.resources.wallpaper_listup
 import fr.pascal.listecourses.resources.qr_telechargement
+import fr.pascal.listecourses.data.Repo
 import org.jetbrains.compose.resources.painterResource
 
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.3" to listOf(
+            "To do list et Action liste : champ « Demandeur » ; sur la ligne, étiquette Demandeur → Responsable, puis priorité et échéance.",
+            "Action liste : « Date de demande », par défaut le jour de l’ajout, modifiable.",
+            "Tris par Demandeur, Date de demande (Action liste), Responsable, Échéance et Priorité.",
+            "Partager la liste : menu de partage du téléphone (mail, WhatsApp, SMS…) ; le message ne contient que le lien de la liste.",
+            "Mes cartes : bouton « Partager » sur une carte ; le code de paiement n’est envoyé que si vous cochez la case.",
+            "La messagerie n’apparaît que si la liste est partagée avec une autre personne.",
+            "Cette page : touchez le QR code pour partager l’appli ; elle se ferme avec la petite croix en haut à droite.",
+        ),
         "2.5.2" to listOf(
             "To do list et Action liste : le bouton reporter ouvre une fenêtre pour changer la date d’objectif et la priorité ; l’élément reste à faire.",
             "To do list et Action liste : plus d’onglet Reportés ; les éléments déjà reportés reviennent dans À faire.",
@@ -117,10 +126,11 @@ object Changelog {
  * Page « À propos » : le fond d'écran ListUp (logo + nom, remonté de 15 %), un petit QR code
  * vers la page de téléchargement, la version, puis les nouveautés de cette version
  * (défilement au doigt seulement).
- * On la ferme avec la croix en haut à droite ou en touchant le gros logo.
+ * On la ferme avec la petite croix en haut à droite ; toucher le QR code partage l'appli.
  */
 @Composable
 fun AboutScreen(version: String, onClose: () -> Unit) {
+    val platform = LocalPlatform.current
     val (v, lines) = Changelog.of(version)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF020B24))) {
         // image 1440 × 3200 calée sur la largeur, remontée de 15 % de sa hauteur (haut vide)
@@ -132,18 +142,14 @@ fun AboutScreen(version: String, onClose: () -> Unit) {
             contentScale = ContentScale.FillWidth,
             modifier = Modifier.offset(y = -up).width(w).height(h),
         )
-        // le gros logo (environ 23 % → 77 % de la largeur, 25 % → 49 % de la hauteur de l'image) : ferme la page
-        Box(
-            Modifier.offset(x = w * 0.23f, y = h * 0.25f - up).size(w * 0.54f, h * 0.24f)
-                .clip(RoundedCornerShape(32.dp))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
-        )
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             Spacer(Modifier.height(h * 0.605f - up))
             // QR code (le plus petit possible : version 4, 33 modules + 2 de marge) vers la page de téléchargement
+            // toucher le QR code : partager l'appli (mail, WhatsApp, SMS…)
             Image(
-                painterResource(Res.drawable.qr_telechargement), "QR code de téléchargement",
-                modifier = Modifier.align(Alignment.CenterHorizontally).size(82.dp).clip(RoundedCornerShape(6.dp)),
+                painterResource(Res.drawable.qr_telechargement), "QR code de téléchargement : toucher pour partager l’appli",
+                modifier = Modifier.align(Alignment.CenterHorizontally).size(82.dp).clip(RoundedCornerShape(6.dp))
+                    .clickable { platform.shareText("📲 ListUp, l’appli de listes partagées (Android) :\n" + Repo.DOWNLOAD_PAGE) },
             )
             Text(
                 "Télécharger ListUp", color = Color(0xFFB9C6EE), fontSize = 11.sp,
@@ -172,11 +178,11 @@ fun AboutScreen(version: String, onClose: () -> Unit) {
                 }
             }
         }
-        // croix de fermeture, en haut à droite
+        // seule fermeture : petite croix grise discrète, en haut à droite
         Box(
-            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp).size(46.dp)
-                .clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onClose),
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp).size(46.dp)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White, modifier = Modifier.size(24.dp)) }
+        ) { Icon(Icons.Filled.Close, "Fermer", tint = Color(0xFF8A93A8), modifier = Modifier.size(20.dp)) }
     }
 }

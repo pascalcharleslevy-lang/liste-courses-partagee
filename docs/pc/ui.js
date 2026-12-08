@@ -111,6 +111,11 @@
     return [Date.UTC(du.getUTCFullYear(), 0, 1), String(du.getUTCFullYear())];
   }
   const shortDue = t => fmtUtc(t, { weekday: "short", day: "numeric", month: "short" });
+  // date de demande d'une action : celle choisie, sinon le jour de l'ajout (minuit UTC)
+  const isoDay = t => { if (!t) return ""; const d = new Date(t); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`; };
+  const askedDay = x => { if (x.asked) return x.asked; if (!x.addedAt) return 0; const d = new Date(x.addedAt); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+  // liste partagée avec une autre personne (le PC et le connecteur sont « moi »)
+  const isShared = st => st.members.some(m => m.active && m.dev !== S().ident.dev);
   const COLORS = ["#2A4BC8", "#E8730C", "#1F9A4A", "#7A3EB1", "#B42318", "#0E7C86"];
   const memberColor = (st, dev) => COLORS[Math.max(0, st.members.findIndex(m => m.dev === dev)) % COLORS.length];
   const memberName = (st, dev) => (st.members.find(m => m.dev === dev) || {}).name || "?";
@@ -118,11 +123,8 @@
   // responsable : participant (To do list) ou nom libre (Action liste ; vide = créateur)
   const respName = (st, x) => st.isAction ? ((x.to || "").trim() || memberName(st, st.creator)) : memberName(st, assigneeOf(st, x));
   const hashStr = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h & 0x7fffffff; };
-  const respColor = (st, x) => {
-    if (!st.isAction) return memberColor(st, assigneeOf(st, x));
-    const n = respName(st, x), m = st.members.find(m => m.active && m.name.toLowerCase() === n.toLowerCase());
-    return m ? memberColor(st, m.dev) : COLORS[hashStr(n.toLowerCase()) % COLORS.length];
-  };
+  const nameColor = (st, n) => { const m = st.members.find(m => m.active && m.name.toLowerCase() === n.toLowerCase()); return m ? memberColor(st, m.dev) : COLORS[hashStr(n.toLowerCase()) % COLORS.length]; };
+  const respColor = (st, x) => st.isAction ? nameColor(st, respName(st, x)) : memberColor(st, assigneeOf(st, x));
   const KINDS = [["shop", "cartic", "Shopping"], ["todo", "shop", "To do"], ["action", "act", "Action"]];
   const firstKind = () => S().first || (S().todoFirst ? "todo" : "shop");
   const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
@@ -208,7 +210,7 @@
     if (todo && ui.tab === "later") ui.tab = "shop";
     const counts = { shop: st.items.filter(x => x.status === "todo" || (todo && x.status === "later")).length, later: st.items.filter(x => x.status === "later").length, cart: st.items.filter(x => x.status === "cart").length };
     let html = `<header class="top"><div class="t"><b>${esc(displayName(st))}</b><small>${tabLabel(ui.tab, todo)}</small></div>
-      <button class="icon-btn" data-act="chat" aria-label="Messages de la liste">${ic("msg", BLUE)}${LU.unread(st).length ? `<span class="badge">${LU.unread(st).length}</span>` : ""}</button>
+      ${isShared(st) ? `<button class="icon-btn" data-act="chat" aria-label="Messages de la liste">${ic("msg", BLUE)}${LU.unread(st).length ? `<span class="badge">${LU.unread(st).length}</span>` : ""}</button>` : ""}
       <nav class="tabs">${TABS.filter(([k]) => !(todo && k === "later")).map(([k]) => `<button class="${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" title="${tabLabel(k, todo)}" aria-label="${tabLabel(k, todo)}">${ic(k, ui.tab === k ? BLUE : "#5b6276")}${counts[k] ? `<span class="n">${counts[k]}</span>` : ""}</button>`).join("")}</nav></header>`;
     if (ui.tab === "share") return html + shareView(st);
     if (ui.tab === "docs") return html + docsView(st);
@@ -218,7 +220,7 @@
 
   function buttons(x, st, status) {
     const unread = LU.unread(st).filter(u => u[1] === x.id).length;
-    const msg = `<button class="rb msg" data-act="chatitem" data-id="${x.id}" aria-label="Messages sur ${esc(x.name)}">${ic("msg", BLUE, 20)}${unread ? `<span class="badge">${unread}</span>` : ""}</button>`;
+    const msg = !isShared(st) ? "" : `<button class="rb msg" data-act="chatitem" data-id="${x.id}" aria-label="Messages sur ${esc(x.name)}">${ic("msg", BLUE, 20)}${unread ? `<span class="badge">${unread}</span>` : ""}</button>`;
     if (status === "todo") return msg +
       `<button class="rb later" data-act="${st.isTodo ? "postpone" : "status"}" data-id="${x.id}" data-v="later" aria-label="Reporter ${esc(x.name)}">${ic("later", "#c46a12", 20)}</button>` +
       `<button class="rb ok" data-act="status" data-id="${x.id}" data-v="cart" aria-label="${st.isTodo ? "Fait" : "Pris"} : ${esc(x.name)}">${ic("ok", "#fff", 20)}</button>`;
@@ -276,6 +278,14 @@
         map.get(t).xs.push(x);
       }
       groups = [...map.entries()].sort((a, b) => a[1].o - b[1].o).map(([t, g]) => [t, g.xs]);
+    } else if (so.k === "req") {
+      const map = new Map();
+      for (const x of m) { const d = (x.req || "").trim().toLowerCase(); if (!map.has(d)) map.set(d, []); map.get(d).push(x); }
+      groups = [...map.entries()].sort((a, b) => (a[0] === "") - (b[0] === "") || (a[0] < b[0] ? -1 : 1)).map(([k, xs]) => [k ? xs[0].req.trim() : "Sans demandeur", xs]);
+    } else if (so.k === "asked") {
+      const map = new Map();
+      for (const x of m.slice().sort((a, b) => askedDay(a) - askedDay(b))) { const t = askedDay(x); if (!map.has(t)) map.set(t, []); map.get(t).push(x); }
+      groups = [...map.entries()].sort((a, b) => a[0] - b[0]).map(([t, xs]) => [t ? "Demandé le " + fmtUtc(t, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Date de demande inconnue", xs]);
     } else if (so.k === "prio") {
       groups = [3, 2, 1].map(p => [prio(p)[0], m.filter(x => Math.min(3, Math.max(1, x.prio || 2)) === p)]).filter(g => g[1].length);
     } else {
@@ -289,7 +299,7 @@
     }
     const n = rows.length;
     const label = `<b>${n}</b> ${status === "todo" ? "à faire" : status === "later" ? (n > 1 ? "reportés" : "reporté") : (n > 1 ? "faits" : "fait")}`;
-    const sorts = `<div class="sorts">${[["person", "Responsable"], ["date", "Date"], ["prio", "Priorité"]].map(([k, l]) => `<button class="${so.k === k ? "on" : ""}" data-act="sort" data-v="${k}">${l}${so.k === k ? (so.asc ? " ↓" : " ↑") : ""}</button>`).join("")}</div>`;
+    const sorts = `<div class="sorts">${[["req", "Demandeur"], ...(st.isAction ? [["asked", "Demande"]] : []), ["person", "Responsable"], ["date", "Échéance"], ["prio", "Priorité"]].map(([k, l]) => `<button class="${so.k === k ? "on" : ""}" data-act="sort" data-v="${k}">${l}${so.k === k ? (so.asc ? " ↓" : " ↑") : ""}</button>`).join("")}</div>`;
     let html = countBar(n, label, [], sorts + (status === "todo" ? `<button class="btn-grad right" data-act="add">+ Ajouter une tâche</button>` : ""));
     if (!n) return html + `<div class="empty">${status === "todo" ? "Rien à faire." : status === "later" ? "Rien de reporté." : "Rien de fait pour l’instant."}</div>`;
     html += `<div class="grid">`;
@@ -297,7 +307,7 @@
       html += `<section class="cat"><div class="ch">${esc(t.toUpperCase())} · ${xs.length}</div>`;
       html += xs.map(x => {
         const [pn, pc] = prio(x.prio);
-        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills"><span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${st.isAction && (x.req || "").trim() ? `<small>demandé par ${esc(x.req.trim())}</small>` : ""}${x.due ? `<small>${esc(shortDue(x.due))}</small>` : ""}</div>`;
+        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills">${(x.req || "").trim() ? `<span class="pill" style="background:${nameColor(st, x.req.trim())}">${esc(x.req.trim())}</span><span aria-label="demande à" style="color:#8a93a8">→</span>` : ""}<span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${x.due ? `<small>${esc(shortDue(x.due))}</small>` : ""}</div>`;
         return row(x, st, status, hl, extra);
       }).join("");
       html += `</section>`;
@@ -321,7 +331,7 @@
         ${pcs.map(p => `<div class="dev"><span class="k">PC</span>${bubble("net")}${p.ver ? `<small>${esc(p.ver)}</small>` : ""}</div>`).join("")}
       </div>`;
     }
-    html += `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-grad" data-act="invite">Copier l’invitation</button><button class="btn-line" style="height:46px" data-act="wa">Inviter par WhatsApp</button></div></div>`;
+    html += `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-grad" data-act="sharelist">Partager la liste</button><button class="btn-line" style="height:46px" data-act="invite">Copier le lien</button></div></div>`;
     return html;
   }
 
@@ -375,9 +385,8 @@
   function postponeDialog(st, x) {
     if (!x) return;
     let pr = Math.min(3, Math.max(1, x.prio || 2));
-    const iso = t => { if (!t) return ""; const d = new Date(t); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`; };
     const d = dialog(`<h2>Reporter</h2><b>${esc(x.name)}</b>
-      <label>Date d’objectif<input type="date" id="due" value="${iso(x.due)}"></label>
+      <label>Date d’objectif<input type="date" id="due" value="${isoDay(x.due)}"></label>
       <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
     d.addEventListener("click", e => {
@@ -402,7 +411,7 @@
     const todo = st.isTodo, isNew = !x;
     x = x || { name: "", qty: 1, unit: "piece", brand: "", to: st.isAction ? "" : S().ident.dev, prio: 2, due: 0, req: "" };
     let due = x.due || 0;
-    const respNames = [...new Set([...st.items.flatMap(i => [(i.to || "").trim(), (i.req || "").trim()]), ...st.members.filter(m => m.active).map(m => m.name)].filter(Boolean))];
+    const respNames = [...new Set([...st.items.flatMap(i => [st.isAction ? (i.to || "").trim() : "", (i.req || "").trim()]), ...st.members.filter(m => m.active).map(m => m.name)].filter(Boolean))];
     let unit = x.unit, pr = Math.min(3, Math.max(1, x.prio || 2));
     const curCat = isNew ? "" : categoryOf(x);
     const known = [...new Set(Object.values(S().lists).flatMap(L => LU.state(L).items.map(i => i.name)))].slice(0, 400);
@@ -412,9 +421,10 @@
       <label>${st.isAction ? "Action" : todo ? "À faire" : "Nom"}<input type="text" id="nm" list="known" value="${esc(x.name)}" maxlength="120"></label>
       <datalist id="known">${known.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
       ${todo ? `
-        ${st.isAction ? `<label>Demandeur<input type="text" id="req" list="resps" value="${esc(x.req || "")}" maxlength="80"></label>
-        <label>Responsable<input type="text" id="to" list="resps" value="${esc(x.to || "")}" maxlength="80" placeholder="${esc(memberName(st, st.creator))}"></label>
-        <datalist id="resps">${respNames.map(n => `<option value="${esc(n)}">`).join("")}</datalist>`
+        <label>Demandeur<input type="text" id="req" list="resps" value="${esc(x.req || "")}" maxlength="80"></label>
+        <datalist id="resps">${respNames.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+        ${st.isAction ? `<label>Date de demande<input type="date" id="asked" value="${isoDay(isNew ? todayUtc() : askedDay(x))}"></label>
+        <label>Responsable<input type="text" id="to" list="resps" value="${esc(x.to || "")}" maxlength="80" placeholder="${esc(memberName(st, st.creator))}"></label>`
         : `<label>Responsable<select id="to">${members.map(m => `<option value="${esc(m.dev)}" ${m.dev === assignee ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`}
         <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
         <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Date d’objectif</div><button class="btn-line datebtn" data-x="date">${ic("cal", BLUE, 20)}<span id="dueTxt"></span></button><div id="calbox"></div></div>` : `
@@ -424,7 +434,8 @@
       <label>Description<textarea id="brand">${esc(x.brand)}</textarea></label>
       <div class="acts">${isNew ? "" : `<button class="btn-red" data-x="del">Supprimer</button>`}<span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
-    if (st.isAction) { capInput(d.querySelector("#to")); capInput(d.querySelector("#req")); }
+    if (todo) capInput(d.querySelector("#req"));
+    if (st.isAction) capInput(d.querySelector("#to"));
     // calendrier par mois (lundi en premier), ouvert sous le bouton de date
     let calMonth = 0;
     const showDue = () => { const t = d.querySelector("#dueTxt"); if (t) t.textContent = due ? longDue(due) : "Choisir une date"; };
@@ -464,7 +475,8 @@
         const f = { name, brand: d.querySelector("#brand").value.trim(), qty: 1, unit: "piece" };
         if (todo) {
           f.todo = { to: d.querySelector("#to").value.trim(), prio: pr, due };
-          if (st.isAction) f.todo.req = d.querySelector("#req").value.trim();
+          f.todo.req = d.querySelector("#req").value.trim();
+          if (st.isAction) { const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d.querySelector("#asked").value); const t = a ? Date.UTC(+a[1], +a[2] - 1, +a[3]) : 0; if (t && (isNew || t !== askedDay(x) || x.asked)) f.todo.asked = t; }
           if (!isNew) { f.qty = x.qty; f.unit = x.unit; }
         } else {
           const q = parseFloat(String(d.querySelector("#qty").value).replace(",", "."));
@@ -576,10 +588,16 @@
       }
       case "invite": {
         const t = LU.inviteText(st.id);
-        try { await navigator.clipboard.writeText(t); toast("Invitation copiée : collez-la dans un message."); } catch { prompt("Copiez l’invitation :", t); }
+        try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { prompt("Copiez l’invitation :", t); }
         break;
       }
-      case "wa": window.open("https://wa.me/?text=" + encodeURIComponent(LU.inviteText(st.id)), "_blank", "noopener"); break;
+      case "sharelist": {
+        // menu de partage du système (mail, WhatsApp…) quand le navigateur l'a, sinon copie
+        const t = LU.inviteText(st.id);
+        if (navigator.share) { try { await navigator.share({ title: "ListUp", text: t }); } catch {} }
+        else { try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { prompt("Copiez le lien :", t); } }
+        break;
+      }
       case "pick": document.getElementById("file").click(); break;
       case "opendoc": {
         const t = st.tickets.find(x => x.id === id); if (!t) return;

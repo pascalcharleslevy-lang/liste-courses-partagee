@@ -14,7 +14,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.5.2";
+  const VERSION = "2.5.3";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -173,9 +173,9 @@
         case "kind": kind = op.kind ?? kind; break;
         case "add": if (!items.has(i) && !deleted.has(i)) {
           const [q, u] = readQty(op, 1, "piece");
-          items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: ["todo", "cart", "later"].includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, addedDev: op.dev || "", ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "" });
+          items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: ["todo", "cart", "later"].includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, addedDev: op.dev || "", ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "", addedAt: at, asked: op.asked || 0 });
         } break;
-        case "edit": { const x = items.get(i); if (x) { const [q, u] = op.unit != null ? readQty(op, x.qty, x.unit) : [op.qty != null ? Number(op.qty) : x.qty, x.unit]; Object.assign(x, { name: op.name ?? x.name, brand: op.brand ?? x.brand, qty: q, unit: u, to: op.to ?? x.to, prio: op.prio ?? x.prio, due: op.due ?? x.due, req: op.req ?? x.req }); } break; }
+        case "edit": { const x = items.get(i); if (x) { const [q, u] = op.unit != null ? readQty(op, x.qty, x.unit) : [op.qty != null ? Number(op.qty) : x.qty, x.unit]; Object.assign(x, { name: op.name ?? x.name, brand: op.brand ?? x.brand, qty: q, unit: u, to: op.to ?? x.to, prio: op.prio ?? x.prio, due: op.due ?? x.due, req: op.req ?? x.req, asked: op.asked ?? x.asked }); } break; }
         case "del": if (items.has(i)) removed.set(i, items.get(i)); items.delete(i); deleted.add(i); break;
         case "restore": { const x = removed.get(i); if (x && !items.has(i)) { items.set(i, Object.assign({}, x, { status: op.s || x.status, statusBy: who, statusAt: at })); deleted.delete(i); } break; }
         case "status": { const x = items.get(i); if (x) Object.assign(x, { status: ["todo", "cart", "later"].includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at }); break; }
@@ -241,12 +241,14 @@
     const fill = { name: f.name, qty: f.qty, unit: f.unit, brand: f.brand || "", s: "todo" };
     if (f.todo) Object.assign(fill, { to: f.todo.to, prio: f.todo.prio, due: f.todo.due });
     if (f.todo && f.todo.req != null) fill.req = f.todo.req;
+    if (f.todo && f.todo.asked != null) fill.asked = f.todo.asked;
     op(listId, "add", id, fill); arrivals[id] = 0; return id;
   }
   function editItem(listId, itemId, f) {
     const fill = { name: f.name, qty: f.qty, unit: f.unit, brand: f.brand || "" };
     if (f.todo) Object.assign(fill, { to: f.todo.to, prio: f.todo.prio, due: f.todo.due });
     if (f.todo && f.todo.req != null) fill.req = f.todo.req;
+    if (f.todo && f.todo.asked != null) fill.asked = f.todo.asked;
     op(listId, "edit", itemId, fill);
   }
   const setStatus = (listId, itemId, s) => op(listId, "status", itemId, { s });
@@ -266,8 +268,8 @@
     const L = S.lists[listId]; if (!L) return "";
     const st = state(L);
     const link = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/rejoindre#" + [L.id, L.key, encodeURIComponent(st.name)].join(".");
-    return "📋 *Inscription à la liste « " + st.name + " »*\n" + S.ident.name + " vous invite. Touchez ce lien :\n" + link + "\n\n" +
-      "📲 *Téléchargement de l’application*\nSi vous n’avez pas encore l’appli ListUp (Android) :\nhttps://pascalcharleslevy-lang.github.io/liste-courses-partagee/";
+    // lien de la liste seulement (la page du lien propose l'appli à qui ne l'a pas)
+    return "📋 Liste « " + st.name + " » sur ListUp\n" + S.ident.name + " vous invite :\n" + link;
   }
 
   // messages lus (comme Repo.unread / markSeen)

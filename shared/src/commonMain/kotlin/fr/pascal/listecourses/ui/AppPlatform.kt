@@ -44,7 +44,7 @@ interface AppPlatform {
     /** Après avoir rejoint une liste : prévenir la synchro. */
     fun listsChanged()
 
-    /** Envoie l'invitation (WhatsApp de préférence). */
+    /** Envoie l'invitation par le menu de partage (mail, WhatsApp…). */
     fun shareInvite(text: String)
 
     /** Ouvre une photo ou un document de la liste en grand. */
