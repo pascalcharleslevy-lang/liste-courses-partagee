@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +46,13 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.1" to listOf(
+            "Écran Listes : le bouton « Mes cartes » passe en haut à droite, avant l’icône PC et la messagerie.",
+            "Nouvelle liste : choisissez le type avec les boutons Shopping / To do / Action, puis « + Nouvelle liste » crée directement une liste de ce type.",
+            "To do list : « Item » devient « À faire ».",
+            "Action liste : « Item » devient « Action », nouveau champ « Demandeur » (affiché « demandé par … » sous l’action), et nouvelle icône : un A dans un cercle.",
+            "Cette page se ferme aussi avec la croix en haut à droite.",
+        ),
         "2.5.0" to listOf(
             "Magasin d’une Shopping list : à la création de la liste ou par le menu ⋮ « Magasin… », affiché en pastille sous le nom.",
             "Le champ Magasin propose les enseignes connues dès les premières lettres ; le logo de l’enseigne remplace le caddie de la liste.",
@@ -100,7 +112,7 @@ object Changelog {
  * Page « À propos » : le fond d'écran ListUp (logo + nom, remonté de 15 %), un petit QR code
  * vers la page de téléchargement, la version, puis les nouveautés de cette version
  * (défilement au doigt seulement).
- * On la ferme en touchant le gros logo.
+ * On la ferme avec la croix en haut à droite ou en touchant le gros logo.
  */
 @Composable
 fun AboutScreen(version: String, onClose: () -> Unit) {
@@ -155,5 +167,11 @@ fun AboutScreen(version: String, onClose: () -> Unit) {
                 }
             }
         }
+        // croix de fermeture, en haut à droite
+        Box(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp).size(46.dp)
+                .clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White, modifier = Modifier.size(24.dp)) }
     }
 }

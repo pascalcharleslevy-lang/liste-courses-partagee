@@ -115,9 +115,9 @@ function state(L) {
       case "kind": kind = op.kind ?? kind; break;
       case "add": if (!items.has(i) && !deleted.has(i)) {
         const [q, u] = readQty(op, 1, "piece");
-        items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: STATUSES.includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0 });
+        items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: STATUSES.includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "" });
       } break;
-      case "edit": { const x = items.get(i); if (x) { const [q, u] = op.unit != null ? readQty(op, x.qty, x.unit) : [op.qty != null ? Number(op.qty) : x.qty, x.unit]; Object.assign(x, { name: op.name ?? x.name, brand: op.brand ?? x.brand, qty: q, unit: u, to: op.to ?? x.to, prio: op.prio ?? x.prio, due: op.due ?? x.due }); } break; }
+      case "edit": { const x = items.get(i); if (x) { const [q, u] = op.unit != null ? readQty(op, x.qty, x.unit) : [op.qty != null ? Number(op.qty) : x.qty, x.unit]; Object.assign(x, { name: op.name ?? x.name, brand: op.brand ?? x.brand, qty: q, unit: u, to: op.to ?? x.to, prio: op.prio ?? x.prio, due: op.due ?? x.due, req: op.req ?? x.req }); } break; }
       case "del": if (items.has(i)) removed.set(i, items.get(i)); items.delete(i); deleted.add(i); break;
       case "restore": { const x = removed.get(i); if (x && !items.has(i)) { items.set(i, Object.assign({}, x, { status: op.s || x.status, statusBy: who, statusAt: at })); deleted.delete(i); } break; }
       case "status": { const x = items.get(i); if (x) Object.assign(x, { status: STATUSES.includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at }); break; }
@@ -390,13 +390,14 @@ const ITEM_FIELDS = {
   quantite: { type: "number", description: "Shopping list : quantité (1 par défaut)" },
   unite: { type: "string", enum: ["piece", "kg", "l"], description: "Shopping list : unité (piece par défaut)" },
   responsable: { type: "string", description: "To do list : prénom d'un participant de la liste ; Action liste : nom libre. Vide = le créateur de la liste" },
+  demandeur: { type: "string", description: "Action liste : nom libre de la personne qui demande l'action (\"\" pour l'enlever)" },
   priorite: { type: "string", enum: ["basse", "normale", "haute"], description: "To do / Action liste" },
   echeance: { type: "string", description: "To do / Action liste : date d'objectif AAAA-MM-JJ (\"\" pour l'enlever)" },
 };
 const TOOLS = [
   T("listup_etat", "État du connecteur ListUp : relié ou non au téléphone, téléphones joignables, nombre de listes. À appeler d'abord si un autre outil échoue."),
   T("listup_listes", "Toutes les listes ListUp (Shopping, To do, Action) avec leur type, le nombre d'éléments par état, les participants et les messages."),
-  T("listup_voir_liste", "Contenu détaillé d'une liste : éléments (état, quantité, description, responsable, priorité, échéance, catégorie), participants, messages.", { liste: LISTE }, ["liste"]),
+  T("listup_voir_liste", "Contenu détaillé d'une liste : éléments (état, quantité, description, demandeur, responsable, priorité, échéance, catégorie), participants, messages.", { liste: LISTE }, ["liste"]),
   T("listup_ajouter", "Ajoute un ou plusieurs produits (Shopping list) ou tâches (To do / Action liste) à une liste.", {
     liste: LISTE,
     elements: { type: "array", minItems: 1, items: { type: "object", properties: ITEM_FIELDS, required: ["nom"], additionalProperties: false } },
@@ -443,6 +444,7 @@ function todoFill(st, a, base) {
   const to = resolveTo(st, a.responsable); if (to !== undefined) f.to = to; else if (base) f.to = base.to; else f.to = "";
   if (a.priorite !== undefined) { if (!PRIO_IN[a.priorite]) throw new Error("Priorité : basse, normale ou haute"); f.prio = PRIO_IN[a.priorite]; } else f.prio = base ? base.prio : 2;
   const due = parseDue(a.echeance); f.due = due !== undefined ? due : base ? base.due : 0;
+  if (st.isAction) f.req = a.demandeur !== undefined ? cap(a.demandeur) : base ? (base.req || "") : "";
   return f;
 }
 function itemView(se, st, x) {
@@ -454,6 +456,7 @@ function itemView(se, st, x) {
     const cat = se.S.prod[normalize(x.name)] || x.ray; if (cat) v.categorie = cat;
   } else {
     v.responsable = st.isAction ? (x.to || memberName(st, st.creator)) : memberName(st, x.to || st.creator);
+    if (st.isAction && x.req) v.demandeur = x.req;
     v.priorite = PRIO[x.prio] || "normale";
     if (x.due) v.echeance = day(x.due);
   }

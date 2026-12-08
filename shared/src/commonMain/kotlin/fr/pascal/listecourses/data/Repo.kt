@@ -595,7 +595,7 @@ object Repo {
         val st = store.trim().ifEmpty { src?.store.orEmpty() }
         if (kind == "shop" && st.isNotEmpty()) op(id, "store") { put("store", st) }
         src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach {
-            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due).takeIf { kind != "shop" })
+            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due, it.requester.ifEmpty { null }).takeIf { kind != "shop" })
         }
         return id
     }
@@ -757,7 +757,7 @@ object Repo {
     // ---------- Produits ----------
 
     /** Champs propres à une To do list. */
-    data class TodoInfo(val assignee: String, val prio: Int, val due: Long)
+    data class TodoInfo(val assignee: String, val prio: Int, val due: Long, val requester: String? = null)
 
     /** Ajoute un produit (ou un item de To do list) ; renvoie son identifiant. */
     fun addItem(
@@ -769,7 +769,7 @@ object Repo {
             put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand); put("s", "todo")
             if (barcode.isNotEmpty()) put("code", barcode)
             if (ray.isNotEmpty()) put("ray", ray)
-            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due) }
+            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due); todo.requester?.let { put("req", it) } }
         }
         return id
     }
@@ -814,7 +814,7 @@ object Repo {
     fun editItem(listId: String, itemId: String, name: String, qty: Double, unit: QtyUnit, brand: String, todo: TodoInfo? = null) {
         op(listId, "edit", itemId) {
             put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand)
-            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due) }
+            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due); todo.requester?.let { put("req", it) } }
         }
     }
 

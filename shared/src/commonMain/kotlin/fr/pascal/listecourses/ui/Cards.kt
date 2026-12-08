@@ -578,11 +578,3 @@ private fun CardScanScreen(onCancel: () -> Unit, onCode: (String, String) -> Uni
     }
 }
 
-/** Bouton « Mes cartes » de l'écran Listes (carré de 46 dp). */
-@Composable
-fun WalletButton(onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick, modifier = Modifier.size(RowBtn), border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-    ) { Icon(Icons.Filled.CreditCard, "Mes cartes de fidélité", tint = CartBlue, modifier = Modifier.size(RowIcon)) }
-}

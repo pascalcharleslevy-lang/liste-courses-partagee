@@ -9,7 +9,7 @@
   const P = {
     msg: "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
     later: "M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z",
-    act: "M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm0 4c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm6 12H6v-1.4c0-2 4-3.1 6-3.1s6 1.1 6 3.1V19z",
+    act: "M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20zM12 3.9a8.1 8.1 0 1 1 0 16.2a8.1 8.1 0 1 1 0-16.2zM10.9 6.4h2.2l4.2 10.6h-2.3l-.9-2.5h-4.2l-.9 2.5H6.7zM10.6 12.6h2.8L12 8.8z",
     cal: "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM9 14H7v-2h2v2zm4 0h-2v-2h2v2zm4 0h-2v-2h2v2z",
     chevl: "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z",
     chevr: "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
@@ -26,7 +26,7 @@
     right: "M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z",
     cartic: "M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0 0 20 4H5.21l-.94-2H1z",
   };
-  const ic = (k, fill = "#5b6276", s = 24) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path fill="${fill}" d="${P[k]}"/></svg>`;
+  const ic = (k, fill = "#5b6276", s = 24) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path fill="${fill}"${k === "act" ? ' fill-rule="evenodd"' : ""} d="${P[k]}"/></svg>`;
   const BLUE = "#2a4bc8";
 
   // ------------------------------------------------------------ catégories (comme Categories.kt)
@@ -295,7 +295,7 @@
       html += `<section class="cat"><div class="ch">${esc(t.toUpperCase())} · ${xs.length}</div>`;
       html += xs.map(x => {
         const [pn, pc] = prio(x.prio);
-        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills"><span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${x.due ? `<small>${esc(shortDue(x.due))}</small>` : ""}</div>`;
+        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills"><span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${st.isAction && (x.req || "").trim() ? `<small>demandé par ${esc(x.req.trim())}</small>` : ""}${x.due ? `<small>${esc(shortDue(x.due))}</small>` : ""}</div>`;
         return row(x, st, status, hl, extra);
       }).join("");
       html += `</section>`;
@@ -355,14 +355,14 @@
   const capInput = el => el.addEventListener("input", () => { if (el.value && el.value[0] !== el.value[0].toUpperCase()) { const p = el.selectionStart; el.value = cap(el.value); el.setSelectionRange(p, p); } });
 
   function newListDialog() {
-    let kind = "shop";
-    const d = dialog(`<h2>Nouvelle liste</h2><label>Nom<input type="text" id="nm" maxlength="80"></label>
-      <div class="chips" id="kind"><button class="on" data-k="shop">Shopping list</button><button data-k="todo">To do list</button><button data-k="action">Action liste</button></div>
+    // type choisi avant, avec les boutons Shopping / To do / Action
+    const kind = firstKind(), K = KINDS.find(k => k[0] === kind) || KINDS[0];
+    const title = { shop: "Nouvelle Shopping list", todo: "Nouvelle To do list", action: "Nouvelle Action liste" }[kind] || "Nouvelle liste";
+    const d = dialog(`<h2 style="display:flex;align-items:center;gap:8px">${ic(K[1], BLUE)}${title}</h2><label>Nom<input type="text" id="nm" maxlength="80"></label>
       <div class="acts"><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Créer</button></div>`);
     capInput(d.querySelector("#nm"));
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.k) { kind = b.dataset.k; d.querySelectorAll("#kind button").forEach(x => x.classList.toggle("on", x === b)); }
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "ok") { const n = d.querySelector("#nm").value.trim(); if (!n) return; ui.cur = LU.createList(n, kind); ui.tab = "shop"; saveUi(); close(); render(); }
     });
@@ -371,19 +371,20 @@
 
   function itemDialog(st, x) {
     const todo = st.isTodo, isNew = !x;
-    x = x || { name: "", qty: 1, unit: "piece", brand: "", to: st.isAction ? "" : S().ident.dev, prio: 2, due: 0 };
+    x = x || { name: "", qty: 1, unit: "piece", brand: "", to: st.isAction ? "" : S().ident.dev, prio: 2, due: 0, req: "" };
     let due = x.due || 0;
-    const respNames = [...new Set([...st.items.map(i => (i.to || "").trim()), ...st.members.filter(m => m.active).map(m => m.name)].filter(Boolean))];
+    const respNames = [...new Set([...st.items.flatMap(i => [(i.to || "").trim(), (i.req || "").trim()]), ...st.members.filter(m => m.active).map(m => m.name)].filter(Boolean))];
     let unit = x.unit, pr = Math.min(3, Math.max(1, x.prio || 2));
     const curCat = isNew ? "" : categoryOf(x);
     const known = [...new Set(Object.values(S().lists).flatMap(L => LU.state(L).items.map(i => i.name)))].slice(0, 400);
     const members = st.members.filter(m => m.active);
     const assignee = x.to || st.creator || S().ident.dev;
     const d = dialog(`<h2>${isNew ? (todo ? "Nouvelle tâche" : "Nouveau produit") : (todo ? "Tâche" : "Produit")}</h2>
-      <label>${todo ? "Titre" : "Nom"}<input type="text" id="nm" list="known" value="${esc(x.name)}" maxlength="120"></label>
+      <label>${st.isAction ? "Action" : todo ? "À faire" : "Nom"}<input type="text" id="nm" list="known" value="${esc(x.name)}" maxlength="120"></label>
       <datalist id="known">${known.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
       ${todo ? `
-        ${st.isAction ? `<label>Responsable<input type="text" id="to" list="resps" value="${esc(x.to || "")}" maxlength="80" placeholder="${esc(memberName(st, st.creator))}"></label>
+        ${st.isAction ? `<label>Demandeur<input type="text" id="req" list="resps" value="${esc(x.req || "")}" maxlength="80"></label>
+        <label>Responsable<input type="text" id="to" list="resps" value="${esc(x.to || "")}" maxlength="80" placeholder="${esc(memberName(st, st.creator))}"></label>
         <datalist id="resps">${respNames.map(n => `<option value="${esc(n)}">`).join("")}</datalist>`
         : `<label>Responsable<select id="to">${members.map(m => `<option value="${esc(m.dev)}" ${m.dev === assignee ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`}
         <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
@@ -394,7 +395,7 @@
       <label>Description<textarea id="brand">${esc(x.brand)}</textarea></label>
       <div class="acts">${isNew ? "" : `<button class="btn-red" data-x="del">Supprimer</button>`}<span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
-    if (st.isAction) capInput(d.querySelector("#to"));
+    if (st.isAction) { capInput(d.querySelector("#to")); capInput(d.querySelector("#req")); }
     // calendrier par mois (lundi en premier), ouvert sous le bouton de date
     let calMonth = 0;
     const showDue = () => { const t = d.querySelector("#dueTxt"); if (t) t.textContent = due ? longDue(due) : "Choisir une date"; };
@@ -434,6 +435,7 @@
         const f = { name, brand: d.querySelector("#brand").value.trim(), qty: 1, unit: "piece" };
         if (todo) {
           f.todo = { to: d.querySelector("#to").value.trim(), prio: pr, due };
+          if (st.isAction) f.todo.req = d.querySelector("#req").value.trim();
           if (!isNew) { f.qty = x.qty; f.unit = x.unit; }
         } else {
           const q = parseFloat(String(d.querySelector("#qty").value).replace(",", "."));

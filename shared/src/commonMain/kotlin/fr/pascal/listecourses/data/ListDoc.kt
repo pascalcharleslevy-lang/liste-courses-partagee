@@ -64,6 +64,8 @@ data class Item(
     val assignee: String = "",
     val prio: Int = 2,
     val due: Long = 0L,
+    /** Action liste : demandeur (nom libre, vide = non renseigné). */
+    val requester: String = "",
 )
 
 data class Member(val dev: String, val name: String, val active: Boolean, val ver: String = "")
@@ -171,6 +173,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                         status = Status.of(op.optString("s")), statusBy = who, statusAt = at, order = op.optLong("c"),
                         addedBy = who, addedDev = op.optString("dev"), ray = op.optString("ray"),
                         assignee = op.optString("to"), prio = op.optInt("prio", 2), due = op.optLong("due"),
+                        requester = op.optString("req"),
                     )
                 }
                 "edit" -> items[i]?.let {
@@ -178,6 +181,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                     items[i] = it.copy(
                         name = op.optString("name", it.name), brand = op.optString("brand", it.brand), qty = q, unit = u,
                         assignee = op.optString("to", it.assignee), prio = op.optInt("prio", it.prio), due = op.optLong("due", it.due),
+                        requester = op.optString("req", it.requester),
                     )
                 }
                 "del" -> { items.remove(i)?.let { removed[i] = it }; deleted.add(i) }
