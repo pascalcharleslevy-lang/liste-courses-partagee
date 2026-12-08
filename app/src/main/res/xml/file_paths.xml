@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <files-path name="tickets" path="tickets/" />
+    <!-- Sauvegarde envoyée vers Google Drive (« Exporter vers Drive ») -->
+    <files-path name="sauvegardes" path="sauvegardes/" />
     <cache-path name="camera" path="camera/" />
 </paths>

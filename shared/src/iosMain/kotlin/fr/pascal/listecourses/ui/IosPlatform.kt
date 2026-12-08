@@ -103,4 +103,10 @@ class IosPlatform : AppPlatform {
     override fun loadImage(path: String): ImageBitmap? = runCatching {
         Image.makeFromEncoded(fr.pascal.listecourses.platform.PFile(path).readBytes()).toComposeImageBitmap()
     }.getOrNull()
+
+    // iPhone en pause : sauvegarde pas encore faite
+    override fun exportBackup(path: String) {}
+
+    @Composable
+    override fun rememberImportBackup(dest: String, onReady: () -> Unit): () -> Unit = {}
 }

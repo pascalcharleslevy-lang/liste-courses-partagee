@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Repo.init(this)
+        fr.pascal.listecourses.data.Backup.restartApp = { RestartActivity.restart(this) }
+        fr.pascal.listecourses.data.Backup.startAuto()
         enableEdgeToEdge()
         handle(intent)
         val platform = AndroidPlatform(this)

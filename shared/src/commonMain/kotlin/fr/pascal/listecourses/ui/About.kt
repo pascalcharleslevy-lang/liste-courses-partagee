@@ -129,7 +129,7 @@ object Changelog {
  * On la ferme avec la petite croix en haut à droite ; toucher le QR code partage l'appli.
  */
 @Composable
-fun AboutScreen(version: String, onClose: () -> Unit) {
+fun AboutScreen(version: String, onClose: () -> Unit, onBackup: () -> Unit) {
     val platform = LocalPlatform.current
     val (v, lines) = Changelog.of(version)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF020B24))) {
@@ -159,7 +159,9 @@ fun AboutScreen(version: String, onClose: () -> Unit) {
                 version, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.padding(horizontal = 16.dp)) { BackupAboutRow(onBackup) }
+            Spacer(Modifier.height(12.dp))
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
                     .clip(RoundedCornerShape(14.dp))

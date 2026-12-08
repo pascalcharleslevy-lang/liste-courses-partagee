@@ -2,14 +2,14 @@ name: APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: apk
+  group: apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,6 +32,8 @@ jobs:
           name: un-caddie-pour-deux-apk
           path: un-caddie-pour-deux.apk
       - name: Publier la version « prototype »
+        # branches de travail : on vérifie seulement que l'appli se compile et que les tests passent
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
