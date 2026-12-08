@@ -49,6 +49,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -469,7 +471,7 @@ private fun CardDetailScreen(c: LoyaltyCard, onBack: () -> Unit, onEdit: () -> U
                 Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Sur ce téléphone seulement. Jamais envoyée en ligne.", fontSize = 13.sp, color = Muted)
+                    Text("Sur ce téléphone seulement. Envoyée seulement si vous la partagez.", fontSize = 13.sp, color = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineAction(Icons.Filled.Edit, "Modifier", Modifier.weight(1f), onEdit)
@@ -477,9 +479,47 @@ private fun CardDetailScreen(c: LoyaltyCard, onBack: () -> Unit, onEdit: () -> U
                         Text("Montrer en caisse", color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                var sharing by remember { mutableStateOf(false) }
+                OutlineAction(Icons.Filled.Share, "Partager la carte", Modifier.fillMaxWidth()) { sharing = true }
+                if (sharing) ShareCardDialog(c) { sharing = false }
             }
         }
     }
+}
+
+/** Partager la fiche d'une carte par le menu de partage ; le code de paiement seulement si la case est cochée. */
+@Composable
+private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
+    val platform = LocalPlatform.current
+    var withPay by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Partager la carte " + c.store) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (c.code.isNotEmpty()) Text("Numéro : " + Cards.pretty(c.code, c.format), fontSize = 16.sp)
+                if (c.payCode.isNotEmpty()) {
+                    Text("Code de paiement : " + c.payCode, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth().clickable { withPay = !withPay }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = withPay, onCheckedChange = { withPay = it })
+                        Text("Partager aussi le code de paiement", fontSize = 16.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val t = buildString {
+                    append("💳 Carte de fidélité ").append(c.store.ifEmpty { "" }).append('\n')
+                    if (c.code.isNotEmpty()) append("Numéro : ").append(c.code).append('\n').append("Code-barres : ").append(c.format.replace('_', '-')).append('\n')
+                    if (withPay && c.payCode.isNotEmpty()) append("Code de paiement : ").append(c.payCode).append('\n')
+                }.trimEnd()
+                platform.shareText(t)
+                onDone()
+            }) { Text("Partager") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+    )
 }
 
 /** Fiche de la carte : magasin, numéro, code de paiement facultatif, couleur. */

@@ -66,10 +66,10 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
 
     override fun listsChanged() = Sync.listsChanged()
 
+    // menu de partage d'Android : mail, WhatsApp, SMS…
     override fun shareInvite(text: String) {
-        val wa = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text).setPackage("com.whatsapp")
-        val any = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Inviter avec…")
-        runCatching { ctx.startActivity(wa) }.onFailure { ctx.startActivity(any) }
+        val any = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Partager la liste avec…")
+        runCatching { ctx.startActivity(any.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
     override fun openDocument(t: Ticket) {
@@ -187,7 +187,7 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
     override fun QrCamera(active: Boolean, onCode: (String) -> Unit) = CameraView(active, onCode, qr = true)
 
     override fun shareText(text: String) {
-        val i = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Envoyer l’adresse avec…")
+        val i = Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Partager avec…")
         runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 

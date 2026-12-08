@@ -595,7 +595,7 @@ object Repo {
         val st = store.trim().ifEmpty { src?.store.orEmpty() }
         if (kind == "shop" && st.isNotEmpty()) op(id, "store") { put("store", st) }
         src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach {
-            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due, it.requester.ifEmpty { null }).takeIf { kind != "shop" })
+            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due, it.requester.ifEmpty { null }, it.asked.takeIf { a -> a > 0 }).takeIf { kind != "shop" })
         }
         return id
     }
@@ -757,7 +757,7 @@ object Repo {
     // ---------- Produits ----------
 
     /** Champs propres à une To do list. */
-    data class TodoInfo(val assignee: String, val prio: Int, val due: Long, val requester: String? = null)
+    data class TodoInfo(val assignee: String, val prio: Int, val due: Long, val requester: String? = null, val asked: Long? = null)
 
     /** Ajoute un produit (ou un item de To do list) ; renvoie son identifiant. */
     fun addItem(
@@ -769,7 +769,7 @@ object Repo {
             put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand); put("s", "todo")
             if (barcode.isNotEmpty()) put("code", barcode)
             if (ray.isNotEmpty()) put("ray", ray)
-            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due); todo.requester?.let { put("req", it) } }
+            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due); todo.requester?.let { put("req", it) }; todo.asked?.let { put("asked", it) } }
         }
         return id
     }
@@ -814,7 +814,7 @@ object Repo {
     fun editItem(listId: String, itemId: String, name: String, qty: Double, unit: QtyUnit, brand: String, todo: TodoInfo? = null) {
         op(listId, "edit", itemId) {
             put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand)
-            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due); todo.requester?.let { put("req", it) } }
+            if (todo != null) { put("to", todo.assignee); put("prio", todo.prio); put("due", todo.due); todo.requester?.let { put("req", it) }; todo.asked?.let { put("asked", it) } }
         }
     }
 
@@ -842,10 +842,8 @@ object Repo {
         val doc = docs[listId] ?: return ""
         val st = doc.state()
         val link = "$INVITE_BASE#" + listOf(doc.id, doc.key, uriEncode(st.name)).joinToString(".")
-        return "📋 *Inscription à la liste « ${st.name} »*\n" +
-            "${_name.value} vous invite. Touchez ce lien :\n$link\n\n" +
-            "📲 *Téléchargement de l’application*\n" +
-            "Si vous n’avez pas encore l’appli ListUp (Android) :\n$DOWNLOAD_PAGE"
+        // lien de la liste seulement (la page du lien propose l'appli à qui ne l'a pas)
+        return "📋 Liste « ${st.name} » sur ListUp\n${_name.value} vous invite :\n$link"
     }
 
     /** Rejoint une liste à partir du texte d'invitation. Renvoie l'id de la liste, ou null. */

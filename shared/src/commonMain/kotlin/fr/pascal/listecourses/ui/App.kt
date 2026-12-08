@@ -44,11 +44,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AddShoppingCart
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
@@ -334,10 +336,13 @@ fun App() {
                 actions = {
                     val seenNow by Repo.seen.collectAsState()
                     if (list != null && tab in setOf(Tab.SHOP, Tab.LATER, Tab.CART)) StoreCardButton(list) { showCard = it }
-                    if (tab != Tab.LISTS && list != null) IconButton(onClick = { chatItem = null; chatOpen = true }) {
-                        val unreadN = Repo.unread(list, seenNow).size
-                        BadgedBox(badge = { if (unreadN > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$unreadN", color = Color.White) } }) {
-                            Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
+                    if (tab != Tab.LISTS && list != null) {
+                        // messagerie seulement si la liste est partagée avec une autre personne
+                        if (isShared(list)) IconButton(onClick = { chatItem = null; chatOpen = true }) {
+                            val unreadN = Repo.unread(list, seenNow).size
+                            BadgedBox(badge = { if (unreadN > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$unreadN", color = Color.White) } }) {
+                                Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
+                            }
                         }
                     } else Row {
                         // page Listes, dans l'ordre : Mes cartes, relier un PC (ListUp dans le navigateur), messages
@@ -999,8 +1004,10 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     var who by remember { mutableStateOf(item?.assignee?.ifEmpty { null } ?: list.creator.ifEmpty { Repo.deviceId }) }
     // Action liste : responsable saisi librement (vide = créateur de la liste)
     var resp by remember { mutableStateOf(item?.assignee ?: "") }
-    // Action liste : demandeur, nom libre
+    // To do / Action liste : demandeur, nom libre ; Action liste : date de demande (par défaut le jour de l'ajout)
     var req by remember { mutableStateOf(item?.requester ?: "") }
+    var asked by remember { mutableStateOf(item?.let { askedDay(it) } ?: todayUtc()) }
+    var askPick by remember { mutableStateOf(false) }
     var prio by remember { mutableStateOf(item?.prio ?: 2) }
     var due by remember { mutableStateOf(item?.due ?: 0L) }
     var datePick by remember { mutableStateOf(false) }
@@ -1024,6 +1031,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     )
     if (picking) CategoryDialog("Catégorie", cat, cats, onPick = { c -> cat = c; picking = false }) { picking = false }
     if (datePick) MonthCalendarDialog(due, onPick = { due = it; datePick = false }) { datePick = false }
+    if (askPick) MonthCalendarDialog(asked, onPick = { if (it > 0) asked = it; askPick = false }) { askPick = false }
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(if (item == null) "Ajouter" else "Modifier") },
@@ -1059,12 +1067,27 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         }
                     }
                 }
-                if (list.isAction) {
-                    // noms déjà utilisés dans la liste (responsables, demandeurs) et participants
-                    val known = (list.items.flatMap { listOf(it.assignee.trim(), it.requester.trim()) } + list.members.filter { it.active }.map { it.name })
+                if (todoMode) {
+                    // noms déjà utilisés dans la liste (responsables d'Action liste, demandeurs) et participants
+                    val known = (list.items.flatMap { listOf(if (list.isAction) it.assignee.trim() else "", it.requester.trim()) } + list.members.filter { it.active }.map { it.name })
                         .filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
                     FieldLabel("Demandeur")
                     FreeNameField(req, known, placeholder = "") { req = it }
+                    if (list.isAction) {
+                        FieldLabel("Date de demande")
+                        OutlinedButton(
+                            onClick = { askPick = true }, modifier = Modifier.fillMaxWidth().height(RowBtn),
+                            border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Icon(Icons.Filled.Event, null, tint = CartBlue); Spacer(Modifier.width(8.dp))
+                            Text(longDay(asked), color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (list.isAction) {
+                    val known = (list.items.flatMap { listOf(it.assignee.trim(), it.requester.trim()) } + list.members.filter { it.active }.map { it.name })
+                        .filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
                     FieldLabel("Responsable")
                     FreeNameField(resp, known, placeholder = memberName(list, list.creator)) { resp = it }
                 } else if (todoMode) {
@@ -1151,7 +1174,10 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                 val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
                 val n = name.trim(); val d = brand.trim()
                 if (n.isNotEmpty()) {
-                    val info = if (todoMode) Repo.TodoInfo(if (list.isAction) resp.trim() else who, prio, due, if (list.isAction) req.trim() else null) else null
+                    val info = if (todoMode) Repo.TodoInfo(
+                        if (list.isAction) resp.trim() else who, prio, due, req.trim(),
+                        if (list.isAction && (item == null || asked != askedDay(item) || item.asked > 0)) asked else null,
+                    ) else null
                     val id = if (item == null) {
                         if (todoMode) Repo.addItem(listId, n, 1.0, QtyUnit.PIECE, d, todo = info)
                         else Repo.addItem(listId, n, q, unit, d, code, ray).also {
@@ -1222,7 +1248,8 @@ private fun ShareScreen(list: ListState) {
             GradientButton(onClick = {
                 platform.shareInvite(Repo.inviteText(list.id))
             }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
-                Text("Inviter par WhatsApp", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Filled.Share, null, tint = Color.White); Spacer(Modifier.width(8.dp))
+                Text("Partager la liste", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
         val others = active.filter { it.dev != Repo.deviceId }
@@ -1574,11 +1601,23 @@ private fun respName(list: ListState, x: Item): String =
     if (list.isAction) x.assignee.trim().ifEmpty { memberName(list, list.creator) } else memberName(list, assigneeOf(list, x))
 
 /** Couleur du responsable : celle du participant de même nom, sinon une couleur fixe tirée du nom. */
-private fun respColor(list: ListState, x: Item): Color {
-    if (!list.isAction) return memberColor(list, assigneeOf(list, x))
-    val n = respName(list, x)
+private fun respColor(list: ListState, x: Item): Color =
+    if (!list.isAction) memberColor(list, assigneeOf(list, x)) else nameColor(list, respName(list, x))
+
+/** Couleur d'un nom libre (demandeur, responsable d'Action liste). */
+private fun nameColor(list: ListState, n: String): Color {
     list.members.firstOrNull { it.active && it.name.equals(n, true) }?.let { return memberColor(list, it.dev) }
     return AvatarColors[(n.lowercase().hashCode() and 0x7fffffff) % AvatarColors.size]
+}
+
+private val Muted2 = Color(0xFF8A93A8)
+
+/** Date de demande d'une action (jour UTC) : celle choisie, sinon le jour de l'ajout. */
+private fun askedDay(x: Item): Long {
+    if (x.asked > 0) return x.asked
+    if (x.addedAt <= 0) return 0L
+    val p = formatDate(x.addedAt, "yyyy-MM-dd", utc = false).split('-').map { it.toInt() }
+    return kotlinx.datetime.LocalDate(p[0], p[1], p[2]).atStartOfDayIn(kotlinx.datetime.TimeZone.UTC).toEpochMilliseconds()
 }
 
 /** Icône de l'Action liste : un A dans un cercle (même trait que les autres icônes, teintée comme elles). */
@@ -1595,6 +1634,9 @@ private val CircleA: ImageVector by lazy {
         )
     }.build()
 }
+
+/** Liste partagée avec au moins une autre personne ayant l'appli (un PC relié ou le connecteur sont « moi »). */
+private fun isShared(list: ListState) = list.members.any { it.active && it.dev != Repo.deviceId }
 
 /** Les 3 types de listes, dans l'ordre par défaut de l'écran Listes. */
 private val KINDS = listOf("shop", "todo", "action")
@@ -1690,6 +1732,11 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
             .groupBy { dueBucket(it.due, today, status != Status.CART) }.entries
             .sortedBy { it.key.first }.map { it.key.second to it.value }
         "prio" -> listOf(3 to "Haute", 2 to "Normale", 1 to "Basse").map { (p, l) -> l to mine.filter { it.prio.coerceIn(1, 3) == p } }.filter { it.second.isNotEmpty() }
+        "req" -> mine.groupBy { it.requester.trim().lowercase() }.values
+            .map { xs -> xs.first().requester.trim().ifEmpty { "Sans demandeur" } to xs }
+            .sortedWith(compareBy<Pair<String, List<Item>>> { it.second.first().requester.isBlank() }.thenBy { it.first.lowercase() })
+        "asked" -> mine.sortedBy { askedDay(it) }.groupBy { askedDay(it) }.entries
+            .sortedBy { it.key }.map { (d, xs) -> (if (d > 0) "Demandé " + longDay(d).replaceFirstChar { it.lowercase() } else "Date de demande inconnue") to xs }
         else -> mine.groupBy { respName(list, it).lowercase() }.values
             .map { xs -> respName(list, xs.first()) to xs }
             .sortedBy { it.first.lowercase() }
@@ -1718,16 +1765,21 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
         }
         if (status == Status.TODO) item { AddButton("Ajouter") { adding = true } }
         item {
-            // 3 tris sur toute la ligne, parts égales : le choisi rempli en bleu, les autres gris pâle sans cadre
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("person" to "Responsable", "date" to "Date", "prio" to "Priorité").forEach { (k, l) ->
+            // un tri par champ (sauf Description) : le choisi rempli en bleu, les autres gris pâle sans cadre ;
+            // la ligne défile au doigt s'il y en a trop pour la largeur
+            val sorts = listOfNotNull(
+                "req" to "Demandeur", ("asked" to "Demande").takeIf { list.isAction },
+                "person" to "Responsable", "date" to "Échéance", "prio" to "Priorité",
+            )
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                sorts.forEach { (k, l) ->
                     val on = sort == k
                     Surface(
                         onClick = { if (on) asc = !asc else { sort = k; asc = true } },
                         shape = RoundedCornerShape(12.dp), color = if (on) CartBlue else OffBg,
-                        modifier = Modifier.weight(1f).height(RowBtn),
+                        modifier = Modifier.widthIn(min = 88.dp).height(RowBtn),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                             Text(
                                 if (on) l + if (asc) " ↓" else " ↑" else l, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                                 color = if (on) Color.White else OffInk, maxLines = 1, softWrap = false,
@@ -1759,9 +1811,15 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                         Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                         if (x.brand.isNotBlank()) Text(x.brand, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            NamePill(respName(list, x), respColor(list, x))
+                            // Demandeur → Responsable (la flèche part du demandeur), puis priorité et échéance
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (x.requester.isNotBlank()) {
+                                    NamePill(x.requester.trim(), nameColor(list, x.requester.trim()))
+                                    Icon(Icons.Filled.ArrowForward, "demande à", tint = Muted2, modifier = Modifier.padding(horizontal = 2.dp).size(16.dp))
+                                }
+                                NamePill(respName(list, x), respColor(list, x))
+                            }
                             PrioTag(x.prio)
-                            if (list.isAction && x.requester.isNotBlank()) Text("demandé par " + x.requester.trim(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (x.due > 0) {
                                 val late = status != Status.CART && x.due < today
                                 Text(
@@ -1839,7 +1897,7 @@ private fun PostponeDialog(list: ListState, x: Item, onDone: () -> kotlin.Unit) 
             Button(onClick = {
                 if (prio != x.prio || due != x.due) Repo.editItem(
                     list.id, x.id, x.name, x.qty, x.unit, x.brand,
-                    Repo.TodoInfo(x.assignee, prio, due, if (list.isAction) x.requester else null),
+                    Repo.TodoInfo(x.assignee, prio, due),
                 )
                 if (x.status == Status.LATER) Repo.setStatus(list.id, x.id, Status.TODO)
                 onDone()
@@ -1932,6 +1990,7 @@ private fun docExt(name: String, mime: String) =
 
 @Composable
 private fun AskButton(x: Item, list: ListState, small: Boolean = false, onClick: () -> kotlin.Unit) {
+    if (!isShared(list)) return // pas de messagerie sans autre personne (un PC relié ou le connecteur ne comptent pas)
     val seenNow by Repo.seen.collectAsState()
     val any = list.questions.any { it.itemId == x.id }
     val n = Repo.unread(list, seenNow).count { it.second == x.id } // seulement les nouveaux messages
