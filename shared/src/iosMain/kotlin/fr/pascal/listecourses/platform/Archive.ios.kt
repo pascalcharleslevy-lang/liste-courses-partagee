@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
 package fr.pascal.listecourses.platform
 
 import platform.Foundation.NSFileManager

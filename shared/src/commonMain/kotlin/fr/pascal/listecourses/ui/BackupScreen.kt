@@ -24,7 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
@@ -232,7 +232,7 @@ fun BackupScreen(onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue) }
+                IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = CartBlue) }
                 Text("Sauvegarde", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -416,7 +416,7 @@ private fun RestorePreview(p: Backup.Preview, busy: Boolean, onCancel: () -> Uni
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onCancel, enabled = !busy, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue) }
+                IconButton(onClick = onCancel, enabled = !busy, modifier = Modifier.size(RowBtn)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Retour", tint = CartBlue) }
                 Column {
                     Text("Restaurer", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     if (p.at > 0) Text("Sauvegarde du " + formatDate(p.at, "EEEE d MMMM", false), fontSize = 13.sp, color = BMuted)
