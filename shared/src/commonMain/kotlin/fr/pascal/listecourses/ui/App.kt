@@ -147,6 +147,7 @@ import fr.pascal.listecourses.resources.logo_synclist
 import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.delay
 import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.plus
 import kotlinx.datetime.isoDayNumber
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -1681,16 +1682,21 @@ private fun dueBucket(due: Long, today: Long, lateMatters: Boolean): Pair<Long, 
     if (d == 0L) return due to "Aujourd’hui"
     if (d == 1L) return due to "Demain"
     if (d < 7) return due to fmt("EEEE d MMMM", due)
+    // ensuite, groupes comptés à partir d'aujourd'hui : « Dans 1 semaine », « Dans 2 mois », « Dans 1 an »…
     if (d < 35) {
-        val mon = mondayOf(due)
-        val monday = maxOf(mon, today + 7 * day)
-        return monday to "Semaine du " + fmt("d MMMM", mon).replaceFirstChar { it.lowercase() }
+        val n = d / 7
+        return (today + n * 7 * day) to "Dans $n semaine" + if (n > 1) "s" else ""
     }
+    val t0 = dateTime(today, true).date
+    fun after(p: kotlinx.datetime.DatePeriod) = t0.plus(p).atStartOfDayIn(kotlinx.datetime.TimeZone.UTC).toEpochMilliseconds()
     if (d < 365) {
-        val sameYear = fmt("yyyy", due) == fmt("yyyy", today)
-        return monthStartOf(due) to fmt(if (sameYear) "MMMM" else "MMMM yyyy", due)
+        var n = 1
+        while (n < 11 && after(kotlinx.datetime.DatePeriod(months = n + 1)) <= due) n++
+        return after(kotlinx.datetime.DatePeriod(months = n)).coerceAtLeast(today + 35 * day) to "Dans $n mois"
     }
-    return yearStartOf(due) to fmt("yyyy", due)
+    var n = 1
+    while (after(kotlinx.datetime.DatePeriod(years = n + 1)) <= due) n++
+    return after(kotlinx.datetime.DatePeriod(years = n)).coerceAtLeast(today + 365 * day) to "Dans $n an" + if (n > 1) "s" else ""
 }
 
 /** Date d'objectif : jour choisi, gardé à minuit UTC (comme le calendrier le donne). */
@@ -1750,7 +1756,9 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
         }
         else -> sorted.reversed()
     }
-    val canMove = sort != "date" // en tri par date, l'ordre est celui des dates
+    // poignée dans tous les tris ; en tri par échéance, on déplace parmi les éléments de la même date
+    // (l'ordre entre les dates reste celui des échéances ; sens inversé : le haut et le bas sont échangés)
+    val flip = sort == "date" && !asc
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
@@ -1801,8 +1809,11 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                 ItemCard(
                     isNew,
                     handle = {
-                        if (canMove) DragHandle(drag, x.id, x.name, gap) { d -> val l = cur; Repo.move(l.id, l.items, xs, x.id, d) }
-                        else Spacer(Modifier.width(8.dp))
+                        DragHandle(drag, x.id, x.name, gap) { d ->
+                            val l = cur
+                            if (sort == "date") Repo.move(l.id, l.items, xs.filter { it.due == x.due }, x.id, if (flip) -d else d)
+                            else Repo.move(l.id, l.items, xs, x.id, d)
+                        }
                     },
                     onOpen = { editing = x }, modifier = Modifier.dragRow(drag, x.id),
                     lead = { WarnButton(x, conflicts, list, small = true); PhotoBadge(list, x) },

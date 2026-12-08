@@ -105,10 +105,12 @@
     if (d === 0) return [due, "Aujourd’hui"];
     if (d === 1) return [due, "Demain"];
     if (d < 7) return [due, capF(fmtUtc(due, { weekday: "long", day: "numeric", month: "long" }))];
-    if (d < 35) { const mon = mondayOf(due); return [Math.max(mon, today + 7 * DAY), "Semaine du " + fmtUtc(mon, { day: "numeric", month: "long" })]; }
-    const du = new Date(due), tu = new Date(today);
-    if (d < 365) return [Date.UTC(du.getUTCFullYear(), du.getUTCMonth(), 1), capF(fmtUtc(due, du.getUTCFullYear() === tu.getUTCFullYear() ? { month: "long" } : { month: "long", year: "numeric" }))];
-    return [Date.UTC(du.getUTCFullYear(), 0, 1), String(du.getUTCFullYear())];
+    // ensuite, groupes comptés à partir d'aujourd'hui : « Dans 1 semaine », « Dans 2 mois », « Dans 1 an »…
+    if (d < 35) { const n = Math.floor(d / 7); return [today + n * 7 * DAY, `Dans ${n} semaine${n > 1 ? "s" : ""}`]; }
+    const tu = new Date(today), after = (y, m) => Date.UTC(tu.getUTCFullYear() + y, tu.getUTCMonth() + m, tu.getUTCDate());
+    if (d < 365) { let n = 1; while (n < 11 && after(0, n + 1) <= due) n++; return [Math.max(after(0, n), today + 35 * DAY), `Dans ${n} mois`]; }
+    let n = 1; while (after(n + 1, 0) <= due) n++;
+    return [Math.max(after(n, 0), today + 365 * DAY), `Dans ${n} an${n > 1 ? "s" : ""}`];
   }
   const shortDue = t => fmtUtc(t, { weekday: "short", day: "numeric", month: "short" });
   // date de demande d'une action : celle choisie, sinon le jour de l'ajout (minuit UTC)

@@ -46,6 +46,10 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.4" to listOf(
+            "Tri par Échéance : la poignée ≡ est revenue ; on déplace un élément parmi ceux de la même date.",
+            "Tri par date : après les 7 prochains jours, groupes « Dans 1 semaine », « Dans 2 semaines », « Dans 1 mois », « Dans 1 an »…, comptés à partir d’aujourd’hui.",
+        ),
         "2.5.3" to listOf(
             "To do list et Action liste : champ « Demandeur » ; sur la ligne, étiquette Demandeur → Responsable, puis priorité et échéance.",
             "Action liste : « Date de demande », par défaut le jour de l’ajout, modifiable.",
