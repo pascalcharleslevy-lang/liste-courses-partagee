@@ -128,6 +128,7 @@ object Repo {
         _lists.value.forEach { st ->
             if (st.members.any { it.dev == deviceId && it.active && it.ver != ver }) op(st.id, "ver")
         }
+        Backup.init(baseDir)
     }
 
     private fun savePrefs() {
@@ -557,6 +558,41 @@ object Repo {
     }
 
     fun doc(id: String): ListDoc? = docs[id]
+
+    // ---------- Sauvegarde et restauration (voir Backup) ----------
+
+    /** Contenu de chaque liste, lu d'un coup (pour la sauvegarde). */
+    fun snapshotLists(): List<Pair<String, String>> = locked(this) { docs.values.map { it.id to it.toJson().toString() } }
+
+    /** Au moins une liste partagée avec une autre personne (ou un autre appareil). */
+    fun isShared(): Boolean = docs.values.any { d -> d.state().members.any { it.active && it.dev != deviceId } }
+
+    /** Restauration : liste absente ajoutée telle quelle ; liste connue complétée (union des journaux, rien n'est effacé). */
+    fun restoreList(doc: ListDoc) {
+        if (docs[doc.id] == null) {
+            locked(this) { docs[doc.id] = doc }
+            save(doc)
+            PcLink.unGone(doc.id)
+            publish()
+        } else receiveFull(doc.id, doc.ops)
+    }
+
+    /** Téléphone neuf : il reprend l'identité de la sauvegarde (même personne, mêmes listes, même PC relié). */
+    fun adoptIdentity(dev: String, name: String, nostr: String) {
+        if (dev.isEmpty()) return
+        locked(this) {
+            deviceId = dev
+            if (name.isNotBlank()) _name.value = name
+            if (nostr.isNotEmpty()) nostrPriv = nostr
+            examplesDone = true
+            savePrefs()
+        }
+        // listes déjà sur ce téléphone (exemples…) : le « nouveau » téléphone en reste membre
+        docs.keys.toList().forEach { id ->
+            val st = docs[id]?.state() ?: return@forEach
+            if (st.members.none { it.dev == dev && it.active }) op(id, "member") { put("target", dev); put("name", _name.value); put("state", "active") }
+        }
+    }
 
     fun listIds(): List<String> = docs.keys.toList()
 

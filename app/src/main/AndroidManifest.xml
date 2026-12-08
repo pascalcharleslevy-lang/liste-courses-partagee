@@ -34,6 +34,13 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Relance de l'appli après une restauration de sauvegarde (autre processus) -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:process=":relance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" />
         <service
             android:name=".sync.SyncService"
             android:exported="false"

@@ -283,9 +283,20 @@ fun App() {
         return
     }
     var aboutOpen by remember { mutableStateOf(false) }
-    if (aboutOpen) {
-        AboutScreen(platform.version, onClose = { aboutOpen = false })
+    var backupOpen by remember { mutableStateOf(false) }
+    if (backupOpen) {
+        BackupScreen(onClose = { backupOpen = false })
         return
+    }
+    if (aboutOpen) {
+        AboutScreen(platform.version, onClose = { aboutOpen = false }, onBackup = { backupOpen = true })
+        return
+    }
+    // mot de passe de sauvegarde : demandé une fois au lancement (« Plus tard » : redemandé une semaine après)
+    var askBackupPw by remember { mutableStateOf(fr.pascal.listecourses.data.Backup.shouldAsk()) }
+    if (askBackupPw) BackupPasswordDialog(first = true, change = false, onDismiss = { askBackupPw = false }) {
+        askBackupPw = false
+        updScope.launch { fr.pascal.listecourses.data.Backup.backupNow(auto = true) }
     }
     var pcOpen by rememberSaveable { mutableStateOf(false) }
     val pcLinked by fr.pascal.listecourses.data.PcLink.linked.collectAsState()
@@ -325,10 +336,11 @@ fun App() {
                     val home = tab == Tab.LISTS || list == null
                     Column {
                         Text(if (home) "ListUp" else Repo.displayName(list!!), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!home && !todo && list!!.store.isNotEmpty()) { StorePill(list.store); Spacer(Modifier.width(6.dp)) }
+                        // écran Listes : plus de numéro de version sous « ListUp » (il reste dans À propos)
+                        if (!home) Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!todo && list!!.store.isNotEmpty()) { StorePill(list.store); Spacer(Modifier.width(6.dp)) }
                             Text(
-                                if (home) platform.version else tab.label(todo),
+                                tab.label(todo),
                                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                             )
                         }

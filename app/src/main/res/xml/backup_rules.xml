@@ -3,4 +3,9 @@
 <full-backup-content>
     <exclude domain="file" path="cards.json" />
     <exclude domain="file" path="cards/" />
+    <!-- Sauvegardes ListUp (trop grosses, déjà chiffrées) et mot de passe de sauvegarde -->
+    <exclude domain="file" path="sauvegardes/" />
+    <exclude domain="file" path="restauration/" />
+    <exclude domain="file" path="restauration-import.lup" />
+    <exclude domain="file" path="sauvegarde.json" />
 </full-backup-content>

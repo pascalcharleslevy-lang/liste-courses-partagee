@@ -29,6 +29,8 @@ class SyncService : Service() {
         if (ok.isFailure) { Log.w("SyncService", "start", ok.exceptionOrNull()); stopSelf(); return START_NOT_STICKY }
         Repo.init(this)
         if (Repo.name.value.isNotBlank()) Sync.startInternet(this)
+        // sauvegarde automatique (au plus une fois par semaine) tant que la synchro tourne
+        fr.pascal.listecourses.data.Backup.startAuto()
         return START_STICKY
     }
 

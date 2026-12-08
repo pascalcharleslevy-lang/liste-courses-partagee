@@ -47,6 +47,9 @@ import fr.pascal.listecourses.data.Ticket
 import fr.pascal.listecourses.data.UpdateCheck
 import fr.pascal.listecourses.sync.Sync
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -253,4 +256,39 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
     }
 
     override fun loadImage(path: String): ImageBitmap? = runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+
+    // ---------- Sauvegarde : Exporter vers Drive / Importer de Drive ----------
+    // ListUp ne se connecte pas au compte Google : il passe par les fenêtres d'Android et de l'appli Drive,
+    // et ne voit que le fichier enregistré ou choisi.
+
+    override fun exportBackup(path: String) {
+        val f = File(path)
+        val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        val send = Intent(Intent.ACTION_SEND).setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_STREAM, u).putExtra(Intent.EXTRA_TITLE, f.name).putExtra(Intent.EXTRA_SUBJECT, f.name)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(f.name, u)
+        // directement la fenêtre « Enregistrer dans Drive » ; sans l'appli Drive, le menu de partage
+        val drive = Intent(send).setPackage("com.google.android.apps.docs")
+        runCatching { ctx.startActivity(drive) }.onFailure {
+            runCatching { ctx.startActivity(Intent.createChooser(send, "Exporter la sauvegarde").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+    }
+
+    @Composable
+    override fun rememberImportBackup(dest: String, onReady: () -> Unit): () -> Unit {
+        val c = LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+            if (u != null) scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        c.contentResolver.openInputStream(u)!!.use { i -> File(dest).outputStream().use { o -> i.copyTo(o, 1 shl 16) } }
+                    }.isSuccess
+                }
+                if (ok) onReady()
+            }
+        }
+        return { runCatching { pick.launch(arrayOf("*/*")) } }
+    }
 }

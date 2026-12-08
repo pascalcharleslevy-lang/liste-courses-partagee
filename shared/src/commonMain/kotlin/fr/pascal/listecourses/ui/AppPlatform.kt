@@ -98,6 +98,13 @@ interface AppPlatform {
 
     /** Image d'un fichier local, ou null. */
     fun loadImage(path: String): ImageBitmap?
+
+    /** Envoie la sauvegarde [path] vers Google Drive (fenêtre « Enregistrer dans Drive »), sans accès au compte. */
+    fun exportBackup(path: String)
+
+    /** Choix d'une sauvegarde (Google Drive…) : le fichier choisi est copié dans [dest], puis [onReady]. Renvoie l'action qui ouvre le choix. */
+    @Composable
+    fun rememberImportBackup(dest: String, onReady: () -> Unit): () -> Unit
 }
 
 val LocalPlatform = staticCompositionLocalOf<AppPlatform> { error("Pas de plateforme") }
