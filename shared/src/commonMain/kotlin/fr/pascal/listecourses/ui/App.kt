@@ -335,10 +335,11 @@ fun App() {
                     val home = tab == Tab.LISTS || list == null
                     Column {
                         Text(if (home) "ListUp" else Repo.displayName(list!!), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!home && !todo && list!!.store.isNotEmpty()) { StorePill(list.store); Spacer(Modifier.width(6.dp)) }
+                        // écran Listes : plus de numéro de version sous « ListUp » (il reste dans À propos)
+                        if (!home) Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!todo && list!!.store.isNotEmpty()) { StorePill(list.store); Spacer(Modifier.width(6.dp)) }
                             Text(
-                                if (home) platform.version else tab.label(todo),
+                                tab.label(todo),
                                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
                             )
                         }
