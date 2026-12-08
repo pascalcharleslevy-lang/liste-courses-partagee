@@ -43,7 +43,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AssignmentInd
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.AddCircle
@@ -113,6 +113,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -337,7 +340,8 @@ fun App() {
                             Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
                         }
                     } else Row {
-                        // page Listes : relier un PC (ListUp dans le navigateur)
+                        // page Listes, dans l'ordre : Mes cartes, relier un PC (ListUp dans le navigateur), messages
+                        IconButton(onClick = { walletOpen = true }) { Icon(Icons.Filled.CreditCard, "Mes cartes de fidélité", tint = CartBlue) }
                         IconButton(onClick = { pcOpen = true }) { Icon(Icons.Filled.Computer, "Relier un PC", tint = CartBlue) }
                         if (lists.isNotEmpty()) Box {
                         // page Listes : messages non lus de toutes les listes, puis choix de la liste
@@ -424,7 +428,7 @@ fun App() {
             }
             val listConflicts = conflicts.filter { it.listId == list?.id }
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
-            if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) }, onWallet = { walletOpen = true })
+            if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
             else when (tab) {
                 Tab.SHARE -> ShareScreen(list)
                 Tab.SHOP -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
@@ -459,7 +463,7 @@ private fun NameScreen() {
 // ---------------------------------------------------------------- 1 Listes
 
 @Composable
-private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit, onWallet: () -> kotlin.Unit) {
+private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit) {
     val platform = LocalPlatform.current
     val layout by Repo.listsLayout.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
@@ -497,7 +501,6 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                     ) { Icon(kindIcon(k), kindTitle(k) + " en premier", tint = if (on) Color.White else CartBlue, modifier = Modifier.size(RowIcon)) }
                 }
             }
-            WalletButton(onWallet)
         }
     }
     HorizontalDivider(color = Color(0xFFE1E5EE))
@@ -578,7 +581,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
         if (lists.isEmpty()) item { Text("Aucune liste.", modifier = Modifier.padding(8.dp)) }
     }
     }
-    if (creating) NewListDialog(lists, onDone = { creating = false }, onOpen = onOpen)
+    if (creating) NewListDialog(lists, layout.first, onDone = { creating = false }, onOpen = onOpen)
     if (grouping) GroupDialog(arranged, onDelete = { g -> groupDialog = "delete" to g }) { grouping = false }
     groupDialog?.let { (action, g) ->
         val inside = arranged.filter { layout.groupOf[it.id] == g }
@@ -717,27 +720,29 @@ private fun ListRow(
     }
 }
 
-/** Nouvelle liste : nom, type (Shopping list ou To do list), et éventuellement repartir d'une liste du même type. */
+/** Nouvelle liste du type choisi par les boutons Shopping / To do / Action de l'écran Listes : nom, et éventuellement repartir d'une liste du même type. */
 @Composable
-private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onOpen: (String) -> kotlin.Unit) {
+private fun NewListDialog(lists: List<ListState>, kind: String, onDone: () -> kotlin.Unit, onOpen: (String) -> kotlin.Unit) {
     val platform = LocalPlatform.current
     var name by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf<String?>(null) }
     var from by remember { mutableStateOf<String?>(null) }
     var onlyLater by remember { mutableStateOf(false) }
     var store by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Nouvelle liste") },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(kindIcon(kind), null, tint = CartBlue)
+                Spacer(Modifier.width(8.dp))
+                Text(when (kind) { "todo" -> "Nouvelle To do list"; "action" -> "Nouvelle Action liste"; else -> "Nouvelle Shopping list" })
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
-                TypeChoice("shop", kind == "shop") { kind = "shop"; from = null }
-                TypeChoice("todo", kind == "todo") { kind = "todo"; from = null }
-                TypeChoice("action", kind == "action") { kind = "action"; from = null }
                 if (kind == "shop") { StoreField(store) { store = it }; LinkedCardHint(store) }
                 val same = lists.filter { it.kindKey == kind }
-                if (kind != null && same.isNotEmpty()) {
+                if (same.isNotEmpty()) {
                     Text("Repartir d’une liste (facultatif)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         same.forEach { l ->
@@ -754,8 +759,8 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
             }
         },
         confirmButton = {
-            Button(enabled = kind != null, onClick = {
-                val k = kind ?: "shop"
+            Button(onClick = {
+                val k = kind
                 val id = Repo.createList(name.ifBlank { when (k) { "todo" -> "À faire"; "action" -> "Actions"; else -> store.ifBlank { "Courses" } } }.trim(), from, onlyLater, k, if (k == "shop") store else "")
                 platform.listsChanged()
                 onDone()
@@ -764,33 +769,6 @@ private fun NewListDialog(lists: List<ListState>, onDone: () -> kotlin.Unit, onO
         },
         dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
     )
-}
-
-@Composable
-private fun TypeChoice(kind: String, selected: Boolean, onClick: () -> kotlin.Unit) {
-    Surface(
-        onClick = onClick, shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) CartBlue else Color(0xFFD5DAE5)),
-        color = if (selected) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).background(CartBlue, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                Icon(kindIcon(kind), null, tint = Color.White)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(when (kind) { "todo" -> "To do list"; "action" -> "Action liste"; else -> "Shopping list" }, fontWeight = FontWeight.SemiBold)
-                Text(
-                    when (kind) {
-                        "todo" -> "Tâches, personne, priorité, date d’objectif."
-                        "action" -> "Actions, responsable au choix, priorité, date."
-                        else -> "Produits, quantités, catégories, code-barres."
-                    },
-                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
 }
 
 /** « + Groupe » : un nom, et les listes à y ranger (un groupe sans liste disparaît de lui-même). */
@@ -972,6 +950,30 @@ internal val CapKb = KeyboardOptions(capitalization = KeyboardCapitalization.Sen
 @Composable
 private fun FieldLabel(t: String) = Text(t, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+/** Nom saisi librement (Action liste : responsable, demandeur), avec les noms déjà utilisés filtrés par les premières lettres. */
+@Composable
+private fun FreeNameField(value: String, known: List<String>, placeholder: String, onChange: (String) -> kotlin.Unit) {
+    OutlinedTextField(
+        value, { onChange(cap(it)) }, keyboardOptions = CapKb, singleLine = true, modifier = Modifier.fillMaxWidth(),
+        placeholder = { if (placeholder.isNotEmpty()) Text(placeholder) },
+    )
+    val typed = value.trim()
+    val names = known
+        .filter { n -> typed.isEmpty() || n.split(' ', '(', '-').any { it.startsWith(typed, true) } || n.startsWith(typed, true) }
+        .filterNot { it.equals(typed, true) }.sortedBy { it.lowercase() }.take(6)
+    if (names.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        names.forEach { n ->
+            Surface(onClick = { onChange(n) }, shape = RoundedCornerShape(50), color = Color(0xFFE4E9FA)) {
+                Row(Modifier.height(36.dp).padding(start = 10.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.History, null, tint = CartBlue, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(n, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
 /** Fenêtre « Ajouter » (ou « Modifier ») : produit d'une Shopping list ou item d'une To do list, avec photos. */
 @Composable
 private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) {
@@ -996,6 +998,8 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     var who by remember { mutableStateOf(item?.assignee?.ifEmpty { null } ?: list.creator.ifEmpty { Repo.deviceId }) }
     // Action liste : responsable saisi librement (vide = créateur de la liste)
     var resp by remember { mutableStateOf(item?.assignee ?: "") }
+    // Action liste : demandeur, nom libre
+    var req by remember { mutableStateOf(item?.requester ?: "") }
     var prio by remember { mutableStateOf(item?.prio ?: 2) }
     var due by remember { mutableStateOf(item?.due ?: 0L) }
     var datePick by remember { mutableStateOf(false) }
@@ -1025,7 +1029,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    name, { name = cap(it); query = it }, keyboardOptions = CapKb, label = { Text(if (todoMode) "Item" else "Produit") },
+                    name, { name = cap(it); query = it }, keyboardOptions = CapKb, label = { Text(when { list.isAction -> "Action"; todoMode -> "À faire"; else -> "Produit" }) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -1055,28 +1059,13 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                     }
                 }
                 if (list.isAction) {
-                    FieldLabel("Responsable")
-                    OutlinedTextField(
-                        resp, { resp = cap(it) }, keyboardOptions = CapKb, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(memberName(list, list.creator)) },
-                    )
-                    // noms déjà utilisés dans la liste et participants, filtrés par les premières lettres
-                    val typed = resp.trim()
-                    val names = (list.items.map { it.assignee.trim() } + list.members.filter { it.active }.map { it.name })
+                    // noms déjà utilisés dans la liste (responsables, demandeurs) et participants
+                    val known = (list.items.flatMap { listOf(it.assignee.trim(), it.requester.trim()) } + list.members.filter { it.active }.map { it.name })
                         .filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
-                        .filter { n -> typed.isEmpty() || n.split(' ', '(', '-').any { it.startsWith(typed, true) } || n.startsWith(typed, true) }
-                        .filterNot { it.equals(typed, true) }.sortedBy { it.lowercase() }.take(6)
-                    if (names.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        names.forEach { n ->
-                            Surface(onClick = { resp = n }, shape = RoundedCornerShape(50), color = Color(0xFFE4E9FA)) {
-                                Row(Modifier.height(36.dp).padding(start = 10.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Filled.History, null, tint = CartBlue, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(n, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
+                    FieldLabel("Demandeur")
+                    FreeNameField(req, known, placeholder = "") { req = it }
+                    FieldLabel("Responsable")
+                    FreeNameField(resp, known, placeholder = memberName(list, list.creator)) { resp = it }
                 } else if (todoMode) {
                     FieldLabel("Pour")
                     // la personne choisie est remplie de sa couleur avec une coche ; les autres gris pâle, sans cadre
@@ -1161,7 +1150,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                 val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
                 val n = name.trim(); val d = brand.trim()
                 if (n.isNotEmpty()) {
-                    val info = if (todoMode) Repo.TodoInfo(if (list.isAction) resp.trim() else who, prio, due) else null
+                    val info = if (todoMode) Repo.TodoInfo(if (list.isAction) resp.trim() else who, prio, due, if (list.isAction) req.trim() else null) else null
                     val id = if (item == null) {
                         if (todoMode) Repo.addItem(listId, n, 1.0, QtyUnit.PIECE, d, todo = info)
                         else Repo.addItem(listId, n, q, unit, d, code, ray).also {
@@ -1591,9 +1580,24 @@ private fun respColor(list: ListState, x: Item): Color {
     return AvatarColors[(n.lowercase().hashCode() and 0x7fffffff) % AvatarColors.size]
 }
 
+/** Icône de l'Action liste : un A dans un cercle (même trait que les autres icônes, teintée comme elles). */
+private val CircleA: ImageVector by lazy {
+    ImageVector.Builder("CircleA", 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(
+            pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M12,2 A10,10 0 0 1 12,22 A10,10 0 0 1 12,2 Z").toNodes(),
+            fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f,
+        )
+        addPath(
+            pathData = androidx.compose.ui.graphics.vector.PathParser().parsePathString("M7.8,17 L12,6.6 L16.2,17 M9.4,13.2 H14.6").toNodes(),
+            fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2.2f,
+            strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round,
+        )
+    }.build()
+}
+
 /** Les 3 types de listes, dans l'ordre par défaut de l'écran Listes. */
 private val KINDS = listOf("shop", "todo", "action")
-private fun kindIcon(k: String) = when (k) { "todo" -> Icons.Filled.Checklist; "action" -> Icons.Filled.AssignmentInd; else -> Icons.Filled.ShoppingCart }
+private fun kindIcon(k: String) = when (k) { "todo" -> Icons.Filled.Checklist; "action" -> CircleA; else -> Icons.Filled.ShoppingCart }
 private fun kindTitle(k: String) = when (k) { "todo" -> "To do"; "action" -> "Action"; else -> "Shopping" }
 
 private fun memberName(list: ListState, dev: String) = list.members.firstOrNull { it.dev == dev }?.name ?: "?"
@@ -1755,6 +1759,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             NamePill(respName(list, x), respColor(list, x))
                             PrioTag(x.prio)
+                            if (list.isAction && x.requester.isNotBlank()) Text("demandé par " + x.requester.trim(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (x.due > 0) {
                                 val late = status != Status.CART && x.due < today
                                 Text(
