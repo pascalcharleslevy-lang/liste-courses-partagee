@@ -14,6 +14,9 @@ class BarcodeBits(val width: Int, val height: Int, val bits: BooleanArray) {
     operator fun get(x: Int, y: Int) = bits[y * width + x]
 }
 
+/** Ce qui a été reconnu sur l'image d'une carte : [barcode] vrai si le numéro vient du code-barres (sinon du texte écrit). */
+data class CardRead(val code: String, val format: String, val barcode: Boolean, val store: String)
+
 /** Fichier choisi sur le téléphone (photo ou document), pas encore ajouté à la liste. */
 interface Picked
 
@@ -93,8 +96,11 @@ interface AppPlatform {
     /** Enregistre la photo choisie (réduite) dans le fichier [path]. */
     fun savePhoto(p: Picked, path: String): Boolean
 
-    /** Cherche un code-barres ou QR code dans l'image choisie, sur le téléphone : (numéro, format) ou null. Long : hors du fil de l'interface. */
-    fun readCardCode(p: Picked): Pair<String, String>? = null
+    /**
+     * Lit l'image d'une carte sur le téléphone (rien en ligne) : code-barres ou QR code, numéro écrit, enseigne.
+     * null si rien n'est reconnu. Long : hors du fil de l'interface.
+     */
+    fun readCard(p: Picked): CardRead? = null
 
     /** Récupère le logo de l'enseigne sur son site et l'enregistre en PNG dans [path]. Bloquant (réseau). */
     fun fetchLogo(domain: String, path: String): Boolean

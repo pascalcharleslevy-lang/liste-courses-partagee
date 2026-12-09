@@ -86,6 +86,8 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.zxing.core)
+    // Lecture du texte des cartes importées (numéro, enseigne) : modèle intégré à l'appli, tout se fait sur le téléphone
+    implementation(libs.mlkit.text)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)

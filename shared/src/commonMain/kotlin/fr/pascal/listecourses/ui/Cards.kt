@@ -352,7 +352,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     val platform = LocalPlatform.current
     val cards by Cards.cards.collectAsState()
     var editing by remember { mutableStateOf<Pair<LoyaltyCard, Boolean>?>(null) } // (carte, nouvelle)
-    var imported by remember { mutableStateOf<Boolean?>(null) } // image importée : code lu (true) ou non (false)
+    var imported by remember { mutableStateOf<CardRead?>(null) } // ce qui a été lu sur l'image importée
     var reading by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
@@ -372,11 +372,11 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
         val id = Cards.newId()
         reading = true
         scope.launch {
-            val (ok, read) = withContext(IoDispatcher) { platform.savePhoto(p, Cards.photoFile(id).path) to platform.readCardCode(p) }
+            val (ok, read) = withContext(IoDispatcher) { platform.savePhoto(p, Cards.photoFile(id).path) to platform.readCard(p) }
             reading = false
             if (!ok && read == null) return@launch
-            imported = read != null
-            editing = blank(read?.first ?: "", read?.second ?: "CODE_128", photo = ok, id = id) to true
+            imported = read ?: CardRead("", "CODE_128", false, "")
+            editing = blank(read?.code ?: "", read?.format ?: "CODE_128", photo = ok, id = id).copy(store = read?.store ?: "") to true
         }
     }
 
@@ -425,11 +425,11 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                     Icon(Icons.Filled.QrCodeScanner, null, tint = Color.White); Spacer(Modifier.width(8.dp))
                     Text("Scanner la carte", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
+                OutlineAction(Icons.Filled.Image, if (reading) "Lecture de l’image…" else "Importer une carte", Modifier.fillMaxWidth()) { if (!reading) importer.pickImages() }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineAction(Icons.Filled.Keyboard, "Saisir le numéro", Modifier.weight(1f)) { editing = blank() to true }
                     OutlineAction(Icons.Filled.PhotoCamera, "Photo de la carte", Modifier.weight(1f)) { attach.takePhoto() }
                 }
-                OutlineAction(Icons.Filled.Image, if (reading) "Lecture de l’image…" else "Importer une image", Modifier.fillMaxWidth()) { if (!reading) importer.pickImages() }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -542,7 +542,7 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
 /** Fiche de la carte : magasin, numéro, code de paiement facultatif, couleur. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: Boolean? = null, onDone: () -> Unit) {
+private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardRead? = null, onDone: () -> Unit) {
     val platform = LocalPlatform.current
     val importedImage = remember(initial.id) { if (imported != null && initial.photo) platform.loadImage(Cards.photoFile(initial.id).path) else null }
     var store by remember { mutableStateOf(initial.store) }
@@ -565,11 +565,15 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: Boole
                         Spacer(Modifier.width(10.dp))
                     }
                     Column(Modifier.weight(1f)) {
-                        if (imported) {
-                            Text("Numéro lu dans l’image.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1C7C3A))
-                            Text("Vérifiez-le avant d’enregistrer.", fontSize = 13.sp, color = Muted)
+                        val found = listOfNotNull(
+                            "code-barres".takeIf { imported.barcode }, "numéro".takeIf { !imported.barcode && imported.code.isNotEmpty() },
+                            "magasin".takeIf { imported.store.isNotEmpty() },
+                        )
+                        if (found.isNotEmpty()) {
+                            Text("Lu sur l’image : " + found.joinToString(", ") + ".", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1C7C3A))
+                            Text(if (imported.code.isEmpty()) "Saisissez le numéro, ou gardez l’image pour la caisse." else "Vérifiez avant d’enregistrer.", fontSize = 13.sp, color = Muted)
                         } else {
-                            Text("Aucun code lu dans l’image.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB54708))
+                            Text("Rien de lu sur l’image.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB54708))
                             Text(if (initial.photo) "Saisissez le numéro, ou gardez l’image : elle sera montrée en caisse." else "Saisissez le numéro.", fontSize = 13.sp, color = Muted)
                         }
                     }
@@ -609,7 +613,7 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: Boole
             Button(enabled = store.isNotBlank() && (code.isNotBlank() || initial.photo), onClick = {
                 val fmt = if (code == initial.code && initial.code.isNotEmpty()) initial.format else Cards.guessFormat(code)
                 // Code lu dans l'image importée : la carte s'affiche avec son code-barres, l'image n'est pas gardée.
-                val dropImage = imported == true && initial.photo && code.isNotBlank()
+                val dropImage = imported?.barcode == true && initial.photo && code.isNotBlank()
                 if (dropImage) Cards.photoFile(initial.id).delete()
                 Cards.put(initial.copy(store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay, photo = initial.photo && !dropImage))
                 onDone()
