@@ -22,6 +22,8 @@
     docs: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z",
     pc: "M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z",
     more: "M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+    del: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+    x: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
     down: "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z",
     right: "M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z",
     cartic: "M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0 0 20 4H5.21l-.94-2H1z",
@@ -73,6 +75,16 @@
     S().prod[normalize(name)] = c; LU.save();
   }
   const ownCat = c => !DEFAULTS.includes(c);
+  // catégories vidées par un déplacement : gardées affichées (vides) dans cette liste
+  const keptCats = id => (S().kept && S().kept[id]) || [];
+  function keepIfEmptied(st, cat, exceptId) {
+    if (st.items.some(i => i.id !== exceptId && i.status === "todo" && categoryOf(i) === cat)) return;
+    S().kept = S().kept || {}; const k = keptCats(st.id); if (!k.includes(cat)) S().kept[st.id] = k.concat(cat);
+  }
+  function dropEmptyCategory(st, c) {
+    if (S().kept && S().kept[st.id]) S().kept[st.id] = S().kept[st.id].filter(x => x !== c);
+    if (ownCat(c)) removeCategory(c); else LU.save();
+  }
   function removeCategory(c) {
     if (!ownCat(c)) return;
     S().cats = cats().filter(x => x !== c);
@@ -115,7 +127,7 @@
   const shortDue = t => fmtUtc(t, { weekday: "short", day: "numeric", month: "short" });
   // date de demande d'une action : celle choisie, sinon le jour de l'ajout (minuit UTC)
   const isoDay = t => { if (!t) return ""; const d = new Date(t); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`; };
-  const askedDay = x => { if (x.asked) return x.asked; if (!x.addedAt) return 0; const d = new Date(x.addedAt); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const askedDay = x => { if (x.asked > 0) return x.asked; if (x.asked < 0 || !x.addedAt) return 0; /* -1 : date de demande effacée */ const d = new Date(x.addedAt); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
   // liste partagée avec une autre personne (le PC et le connecteur sont « moi »)
   const isShared = st => st.members.some(m => m.active && m.dev !== S().ident.dev);
   const COLORS = ["#2A4BC8", "#E8730C", "#1F9A4A", "#7A3EB1", "#B42318", "#0E7C86"];
@@ -248,7 +260,7 @@
     const byCat = new Map();
     for (const x of mine(st.id, rows)) { const c = categoryOf(x); if (!byCat.has(c)) byCat.set(c, []); byCat.get(c).push(x); }
     // dans « À prendre », une catégorie créée reste visible même vide (on peut y glisser des produits, ou la supprimer)
-    const cs = status === "todo" ? cats().filter(c => byCat.has(c) || ownCat(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
+    const cs = status === "todo" ? cats().filter(c => byCat.has(c) || ownCat(c) || keptCats(st.id).includes(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
     const keys = cs.map(c => ui.tab + "|" + c);
     const label = `<b>${rows.length}</b> produit${rows.length > 1 ? "s" : ""} dans <b>${byCat.size}</b> catégorie${byCat.size > 1 ? "s" : ""}`;
     let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-line" data-act="newcat">+ Nouvelle catégorie</button><button class="btn-grad right" data-act="add">+ Ajouter un produit</button>` : "");
@@ -258,7 +270,7 @@
     for (const c of cs) {
       const xs = byCat.get(c) || [], k = ui.tab + "|" + c, shut = closed.has(k);
       const hasNew = xs.some(x => hl.has(x.id));
-      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}${xs.length ? "" : `<button class="btn-line" style="margin-left:auto;height:28px" data-act="delcat" data-v="${esc(c)}" aria-label="Supprimer la catégorie ${esc(c)}">Supprimer</button>`}</div>`;
+      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}${xs.length ? "" : `<button class="icon-del" style="margin-left:auto" data-act="delcat" data-v="${esc(c)}" aria-label="Supprimer la catégorie ${esc(c)}" title="Supprimer la catégorie">${ic("del", "#8a9286", 20)}</button>`}</div>`;
       if (!shut) html += xs.map(x => row(x, st, status, hl, `<span>${esc(detail(x))}</span>`)).join("");
       html += `</section>`;
     }
@@ -287,7 +299,7 @@
     } else if (so.k === "asked") {
       const map = new Map();
       for (const x of m.slice().sort((a, b) => askedDay(a) - askedDay(b))) { const t = askedDay(x); if (!map.has(t)) map.set(t, []); map.get(t).push(x); }
-      groups = [...map.entries()].sort((a, b) => a[0] - b[0]).map(([t, xs]) => [t ? "Demandé le " + fmtUtc(t, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Date de demande inconnue", xs]);
+      groups = [...map.entries()].sort((a, b) => a[0] - b[0]).map(([t, xs]) => [t ? "Demandé le " + fmtUtc(t, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) : "Sans date de demande", xs]);
     } else if (so.k === "prio") {
       groups = [3, 2, 1].map(p => [prio(p)[0], m.filter(x => Math.min(3, Math.max(1, x.prio || 2)) === p)]).filter(g => g[1].length);
     } else {
@@ -297,6 +309,7 @@
     }
     if (!so.asc) {
       if (so.k === "date") { const head = ["En retard", "Date passée", "Sans date"]; groups = groups.filter(g => head.includes(g[0])).concat(groups.filter(g => !head.includes(g[0])).reverse().map(([t, xs]) => [t, xs.slice().reverse()])); }
+      else if (so.k === "asked") groups = groups.filter(g => g[0] === "Sans date de demande").concat(groups.filter(g => g[0] !== "Sans date de demande").reverse());
       else groups = groups.reverse();
     }
     const n = rows.length;
@@ -388,12 +401,13 @@
     if (!x) return;
     let pr = Math.min(3, Math.max(1, x.prio || 2));
     const d = dialog(`<h2>Reporter</h2><b>${esc(x.name)}</b>
-      <label>Date d’objectif<input type="date" id="due" value="${isoDay(x.due)}"></label>
+      <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Date d’objectif</div><div class="dw"><input type="date" id="due" value="${isoDay(x.due)}" aria-label="Date d’objectif"><button class="clr" data-x="clr" aria-label="Effacer la date" title="Effacer la date">${ic("x", "#4a5370", 20)}</button></div></div>
       <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.p) { pr = +b.dataset.p; d.querySelectorAll("#prio button").forEach(y => { const on = y === b; y.classList.toggle("on", on); y.style.background = on ? prio(+y.dataset.p)[1] : ""; y.style.borderColor = on ? prio(+y.dataset.p)[1] : ""; }); }
+      if (b.dataset.x === "clr") d.querySelector("#due").value = "";
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "ok") {
         const v = d.querySelector("#due").value, m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
@@ -412,37 +426,46 @@
   function itemDialog(st, x) {
     const todo = st.isTodo, isNew = !x;
     x = x || { name: "", qty: 1, unit: "piece", brand: "", to: st.isAction ? "" : S().ident.dev, prio: 2, due: 0, req: "" };
-    let due = x.due || 0;
+    // dates : 0 = aucune ; chacune s'efface par sa croix (2.5.6)
+    const dates = { due: x.due || 0, asked: isNew ? todayUtc() : askedDay(x) };
+    let calFor = null;
+    const dateBlock = (f, label) => `<div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">${label}</div><div class="dw"><button class="btn-line datebtn" data-x="date" data-f="${f}">${ic("cal", BLUE, 20)}<span id="${f}Txt"></span></button><button class="clr" data-x="clr" data-f="${f}" aria-label="Effacer la date" title="Effacer la date">${ic("x", "#4a5370", 20)}</button></div><div id="calbox-${f}"></div></div>`;
     const respNames = [...new Set([...st.items.flatMap(i => [st.isAction ? (i.to || "").trim() : "", (i.req || "").trim()]), ...st.members.filter(m => m.active).map(m => m.name)].filter(Boolean))];
     let unit = x.unit, pr = Math.min(3, Math.max(1, x.prio || 2));
     const curCat = isNew ? "" : categoryOf(x);
     const known = [...new Set(Object.values(S().lists).flatMap(L => LU.state(L).items.map(i => i.name)))].slice(0, 400);
     const members = st.members.filter(m => m.active);
     const assignee = x.to || st.creator || S().ident.dev;
-    const d = dialog(`<h2>${isNew ? (todo ? "Nouvelle tâche" : "Nouveau produit") : (todo ? "Tâche" : "Produit")}</h2>
+    const d = dialog(`<div class="dh"><h2>${isNew ? (todo ? "Nouvelle tâche" : "Nouveau produit") : (todo ? "Tâche" : "Produit")}</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer" title="Supprimer">${ic("del", "#b42318", 24)}</button>`}</div>
       <label>${st.isAction ? "Action" : todo ? "À faire" : "Nom"}<input type="text" id="nm" list="known" value="${esc(x.name)}" maxlength="120"></label>
       <datalist id="known">${known.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
       ${todo ? `
         <label>Demandeur<input type="text" id="req" list="resps" value="${esc(x.req || "")}" maxlength="80"></label>
         <datalist id="resps">${respNames.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
-        ${st.isAction ? `<label>Date de demande<input type="date" id="asked" value="${isoDay(isNew ? todayUtc() : askedDay(x))}"></label>
-        <label>Responsable<input type="text" id="to" list="resps" value="${esc(x.to || "")}" maxlength="80" placeholder="${esc(memberName(st, st.creator))}"></label>`
+        ${st.isAction ? `<label>Responsable<input type="text" id="to" list="resps" value="${esc(x.to || "")}" maxlength="80" placeholder="${esc(memberName(st, st.creator))}"></label>`
         : `<label>Responsable<select id="to">${members.map(m => `<option value="${esc(m.dev)}" ${m.dev === assignee ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>`}
         <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
-        <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Date d’objectif</div><button class="btn-line datebtn" data-x="date">${ic("cal", BLUE, 20)}<span id="dueTxt"></span></button><div id="calbox"></div></div>` : `
+        ${st.isAction ? dateBlock("asked", "Date de demande") : ""}${dateBlock("due", "Date d’objectif")}` : `
         <div style="display:flex;gap:12px;align-items:flex-end"><label style="width:120px">Quantité<input type="number" id="qty" min="0" step="any" value="${esc(num(x.qty).replace(",", "."))}"></label>
         <div class="chips" id="unit">${[["piece", "Pièces"], ["kg", "Kg"], ["l", "L"]].map(([u, l]) => `<button data-u="${u}" class="${u === unit ? "on" : ""}">${l}</button>`).join("")}</div></div>
         <label>Catégorie<select id="cat"><option value="">${isNew ? "Automatique" : ""}</option>${cats().map(c => `<option ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="+new">+ Nouvelle catégorie…</option></select></label>`}
       <label>Description<textarea id="brand">${esc(x.brand)}</textarea></label>
-      <div class="acts">${isNew ? "" : `<button class="btn-red" data-x="del">Supprimer</button>`}<span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
+      <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
     if (todo) capInput(d.querySelector("#req"));
     if (st.isAction) capInput(d.querySelector("#to"));
     // calendrier par mois (lundi en premier), ouvert sous le bouton de date
     let calMonth = 0;
-    const showDue = () => { const t = d.querySelector("#dueTxt"); if (t) t.textContent = due ? longDue(due) : "Choisir une date"; };
+    const showDue = () => {
+      for (const f of ["due", "asked"]) {
+        const t = d.querySelector(`#${f}Txt`); if (t) t.textContent = dates[f] ? longDue(dates[f]) : "Choisir une date";
+        const c = d.querySelector(`.clr[data-f="${f}"]`); if (c) c.style.display = dates[f] ? "" : "none";
+      }
+    };
     const drawCal = () => {
-      const box = d.querySelector("#calbox"); if (!box) return;
+      for (const f of ["due", "asked"]) { const b = d.querySelector(`#calbox-${f}`); if (b && f !== calFor) b.innerHTML = ""; }
+      const box = calFor && d.querySelector(`#calbox-${calFor}`); if (!box) return;
+      const due = dates[calFor];
       if (!calMonth) { box.innerHTML = ""; return; }
       const m0 = new Date(calMonth), y = m0.getUTCFullYear(), mo = m0.getUTCMonth();
       const n = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(), off = (m0.getUTCDay() + 6) % 7;
@@ -466,19 +489,20 @@
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.u) { unit = b.dataset.u; d.querySelectorAll("#unit button").forEach(y => y.classList.toggle("on", y === b)); }
       if (b.dataset.p) { pr = +b.dataset.p; d.querySelectorAll("#prio button").forEach(y => { const on = y === b; y.classList.toggle("on", on); y.style.background = on ? prio(+y.dataset.p)[1] : ""; y.style.borderColor = on ? prio(+y.dataset.p)[1] : ""; }); }
-      if (b.dataset.x === "date") { const t = due || Date.now(); const dt = new Date(t); calMonth = calMonth ? 0 : Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), 1); drawCal(); }
+      if (b.dataset.x === "date") { const f = b.dataset.f; const t = dates[f] || Date.now(); const dt = new Date(t); calMonth = calMonth && calFor === f ? 0 : Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth(), 1); calFor = f; drawCal(); }
+      if (b.dataset.x === "clr") { dates[b.dataset.f] = 0; if (calFor === b.dataset.f) calMonth = 0; showDue(); drawCal(); }
       if (b.dataset.c) { const dt = new Date(calMonth); calMonth = Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + (b.dataset.c === "next" ? 1 : -1), 1); drawCal(); }
-      if (b.dataset.day) { due = +b.dataset.day; calMonth = 0; showDue(); drawCal(); }
-      if (b.dataset.q) { const now = new Date(); due = b.dataset.q === "-1" ? 0 : Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + +b.dataset.q); calMonth = 0; showDue(); drawCal(); }
+      if (b.dataset.day) { dates[calFor] = +b.dataset.day; calMonth = 0; showDue(); drawCal(); }
+      if (b.dataset.q) { const now = new Date(); dates[calFor] = b.dataset.q === "-1" ? 0 : Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + +b.dataset.q); calMonth = 0; showDue(); drawCal(); }
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "del") { if (confirm(`Supprimer « ${x.name} » ?`)) { LU.deleteItem(st.id, x.id); close(); } }
       if (b.dataset.x === "ok") {
         const name = d.querySelector("#nm").value.trim(); if (!name) return;
         const f = { name, brand: d.querySelector("#brand").value.trim(), qty: 1, unit: "piece" };
         if (todo) {
-          f.todo = { to: d.querySelector("#to").value.trim(), prio: pr, due };
+          f.todo = { to: d.querySelector("#to").value.trim(), prio: pr, due: dates.due };
           f.todo.req = d.querySelector("#req").value.trim();
-          if (st.isAction) { const a = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d.querySelector("#asked").value); const t = a ? Date.UTC(+a[1], +a[2] - 1, +a[3]) : 0; if (t && (isNew || t !== askedDay(x) || x.asked)) f.todo.asked = t; }
+          if (st.isAction) { const t = dates.asked; if (isNew || t !== askedDay(x) || x.asked) f.todo.asked = t > 0 ? t : -1; }
           if (!isNew) { f.qty = x.qty; f.unit = x.unit; }
         } else {
           const q = parseFloat(String(d.querySelector("#qty").value).replace(",", "."));
@@ -580,7 +604,7 @@
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
       case "newcat": { if (newCategory()) render(); break; }
-      case "delcat": { e.stopPropagation(); removeCategory(v); render(); break; }
+      case "delcat": { e.stopPropagation(); const st = curList(); if (st) dropEmptyCategory(st, v); else removeCategory(v); render(); break; }
       case "foldall": { const keys = JSON.parse(el.dataset.keys); const c = new Set(S().closed); keys.forEach(k => v === "1" ? c.add(k) : c.delete(k)); S().closed = [...c]; LU.save(); render(); break; }
       case "sort": { const status = ui.tab === "shop" ? "todo" : ui.tab; const so = ui.sort[status] || { k: "person", asc: true }; ui.sort[status] = so.k === v ? { k: v, asc: !so.asc } : { k: v, asc: true }; saveUi(); render(); break; }
       case "remove": {
@@ -656,7 +680,7 @@
       all.splice(at, 0, d.item);
       S().order[st.id] = all;
       const x = st.items.find(i => i.id === d.item);
-      if (!st.isTodo && x && sec && sec.dataset.cat && sec.dataset.cat !== categoryOf(x)) setCategory(x.name, sec.dataset.cat);
+      if (!st.isTodo && x && sec && sec.dataset.cat && sec.dataset.cat !== categoryOf(x)) { const from = categoryOf(x); setCategory(x.name, sec.dataset.cat); if (x.status === "todo") keepIfEmptied(st, from, x.id); }
       LU.save();
     } else if (d.cat) {
       const sec = e.target.closest(".cat"); if (sec && sec.dataset.cat && sec.dataset.cat !== d.cat) {

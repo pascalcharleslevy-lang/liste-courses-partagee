@@ -79,10 +79,11 @@ object Repo {
             val o = JSONObject(shopFile.readText())
             val c = o.optJSONArray("cats")?.let { a -> List(a.length()) { a.getString(it) } }
             val od = o.optJSONObject("order") ?: JSONObject()
+            val ko = o.optJSONObject("kept") ?: JSONObject()
             _shop.value = ShopLayout(c, od.keys().asSequence().associateWith { l ->
                 val m = od.getJSONObject(l)
                 m.keys().asSequence().associateWith { k -> val a = m.getJSONArray(k); List(a.length()) { a.getString(it) } }
-            })
+            }, ko.keys().asSequence().associateWith { l -> val a = ko.getJSONArray(l); List(a.length()) { a.getString(it) }.toSet() })
         }
         seenFile = base.child("seen.json")
         runCatching {
@@ -255,7 +256,11 @@ object Repo {
 
     // ---------- Ordre de Courses / Reportés / Caddie : suit Ajout, sauf les déplacements faits dans ces onglets ----------
 
-    data class ShopLayout(val cats: List<String>? = null, val order: Map<String, Map<String, List<String>>> = emptyMap())
+    /** [kept] : par liste, catégories vidées par un déplacement, gardées affichées (vides, avec corbeille). */
+    data class ShopLayout(
+        val cats: List<String>? = null, val order: Map<String, Map<String, List<String>>> = emptyMap(),
+        val kept: Map<String, Set<String>> = emptyMap(),
+    )
     private lateinit var shopFile: PFile
     private val _shop = MutableStateFlow(ShopLayout())
     val shopLayout: StateFlow<ShopLayout> = _shop
@@ -331,6 +336,26 @@ object Repo {
         return true
     }
 
+    /** Après un déplacement : la catégorie [cat] laissée vide reste affichée dans cette liste (choix de Pascal, 2.5.6). */
+    fun keepIfEmptied(listId: String, all: List<Item>, cat: String) {
+        if (all.any { categoryOf(it) == cat }) return
+        val sl = _shop.value
+        val cur = sl.kept[listId].orEmpty()
+        if (cat in cur) return
+        _shop.value = sl.copy(kept = sl.kept + (listId to (cur + cat)))
+        saveShop()
+    }
+
+    /** Catégorie à afficher même vide dans cette liste : créée sur ce téléphone, ou vidée par un déplacement. */
+    fun showsEmpty(listId: String, cat: String, sl: ShopLayout = _shop.value) = isOwnCategory(cat) || cat in sl.kept[listId].orEmpty()
+
+    /** Corbeille d'une catégorie vide : une catégorie créée est supprimée ; une catégorie de départ est seulement masquée. */
+    fun dropEmptyCategory(listId: String, cat: String) {
+        val sl = _shop.value
+        sl.kept[listId]?.let { if (cat in it) { _shop.value = sl.copy(kept = sl.kept + (listId to (it - cat))); saveShop() } }
+        removeCategory(cat)
+    }
+
     /** Un déplacement de produit dans Ajout s'impose aux autres onglets pour sa catégorie. */
     fun clearShopOrder(listId: String, cat: String) {
         val sl = _shop.value
@@ -347,7 +372,9 @@ object Repo {
         _shop.value.order.forEach { (l, m) ->
             val mo = JSONObject(); m.forEach { (c, ids) -> mo.put(c, JSONArray(ids)) }; od.put(l, mo)
         }
-        shopFile.writeText(o.put("order", od).toString())
+        val ko = JSONObject()
+        _shop.value.kept.forEach { (l, cs) -> if (cs.isNotEmpty()) ko.put(l, JSONArray(cs.toList())) }
+        shopFile.writeText(o.put("order", od).put("kept", ko).toString())
     }
 
     /** Produit remis à prendre depuis le Caddie ou les Reportés (surligné quelques secondes à sa place). */
@@ -631,7 +658,7 @@ object Repo {
         val st = store.trim().ifEmpty { src?.store.orEmpty() }
         if (kind == "shop" && st.isNotEmpty()) op(id, "store") { put("store", st) }
         src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach {
-            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due, it.requester.ifEmpty { null }, it.asked.takeIf { a -> a > 0 }).takeIf { kind != "shop" })
+            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due, it.requester.ifEmpty { null }, it.asked.takeIf { a -> a != 0L }).takeIf { kind != "shop" })
         }
         return id
     }

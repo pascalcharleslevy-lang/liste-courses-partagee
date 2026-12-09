@@ -111,3 +111,7 @@ val LocalPlatform = staticCompositionLocalOf<AppPlatform> { error("Pas de platef
 
 /** Style de texte sans marge de police (Android) pour un centrage exact dans les bulles. */
 expect val NoFontPadding: PlatformTextStyle?
+
+/** Bouton retour du téléphone (barre Android) : fait comme la flèche retour de l'écran (rien sur iPhone). */
+@androidx.compose.runtime.Composable
+expect fun SystemBack(enabled: Boolean = true, onBack: () -> Unit)
