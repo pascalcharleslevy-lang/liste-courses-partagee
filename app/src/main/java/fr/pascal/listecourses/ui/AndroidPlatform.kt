@@ -233,6 +233,9 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
         true
     }.getOrDefault(false)
 
+    override fun readCardCode(p: Picked): Pair<String, String>? =
+        runCatching { ImageCode.read(app.contentResolver, (p as UriPicked).uri) }.getOrNull()
+
     override fun fetchLogo(domain: String, path: String): Boolean {
         val urls = listOf(
             "https://www.$domain/apple-touch-icon.png",

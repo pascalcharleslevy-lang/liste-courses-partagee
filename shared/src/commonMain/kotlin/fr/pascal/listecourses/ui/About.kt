@@ -46,6 +46,9 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.7" to listOf(
+            "Mes cartes : « Importer une image » ajoute une carte depuis une photo ou une capture d’écran. Le code-barres ou QR code est lu sur le téléphone, numéro à vérifier ; si rien n’est lu, saisissez le numéro ou gardez l’image pour la caisse.",
+        ),
         "2.5.6" to listOf(
             "Fiches Modifier : supprimer = la corbeille rouge, tout en haut à droite.",
             "Chaque date choisie s’efface avec la petite croix à côté, sans en mettre une autre (fiches, Reporter, PC).",
