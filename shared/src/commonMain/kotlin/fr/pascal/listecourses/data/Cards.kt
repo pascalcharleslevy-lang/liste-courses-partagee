@@ -4,11 +4,12 @@ import fr.pascal.listecourses.json.JSONArray
 import fr.pascal.listecourses.json.JSONObject
 import fr.pascal.listecourses.platform.PFile
 import fr.pascal.listecourses.platform.child
+import fr.pascal.listecourses.platform.nowMs
 import fr.pascal.listecourses.platform.randomUuid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Carte de fidélité gardée sur ce téléphone seulement (jamais synchronisée). */
+/** Carte de fidélité : sur ce téléphone et les PC reliés (canal personnel chiffré), jamais ailleurs sauf partage. */
 data class LoyaltyCard(
     val id: String,
     /** Magasin : relie la carte aux listes qui ont le même magasin (majuscules et accents ignorés). */
@@ -23,6 +24,8 @@ data class LoyaltyCard(
     val photo: Boolean = false,
     /** Code de paiement facultatif (chiffres), montré caché en caisse. */
     val payCode: String = "",
+    /** Dernière modification (ms) : la plus récente gagne entre le téléphone et ses PC. */
+    val up: Long = 0L,
 )
 
 /**
@@ -50,23 +53,82 @@ object Cards {
                 val o = a.getJSONObject(i)
                 LoyaltyCard(
                     o.getString("id"), o.optString("store"), o.optString("code"), o.optString("format", "CODE_128"),
-                    o.optLong("color", COLORS[0]), o.optBoolean("photo"), o.optString("pay"),
+                    o.optLong("color", COLORS[0]), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
                 )
             }
         }.getOrDefault(emptyList())
+        runCatching {
+            val o = JSONObject(delFile().readText())
+            o.keys().forEach { deleted[it] = o.optLong(it) }
+        }
     }
+
+    /** Cartes supprimées (id → date), pour que le PC relié les supprime aussi. */
+    private val deleted = LinkedHashMap<String, Long>()
+    private fun delFile(): PFile = photoDir.child("deleted.json")
+    private fun saveDeleted() = runCatching {
+        val o = JSONObject(); deleted.forEach { (k, v) -> o.put(k, v) }
+        delFile().writeText(o.toString())
+    }
+
+    fun toJson(c: LoyaltyCard): JSONObject = JSONObject().put("id", c.id).put("store", c.store).put("code", c.code).put("format", c.format)
+        .put("color", c.color).put("photo", c.photo).put("pay", c.payCode).put("up", c.up)
+
+    private fun fromJson(o: JSONObject) = LoyaltyCard(
+        o.optString("id"), o.optString("store"), o.optString("code"), o.optString("format", "CODE_128"),
+        o.optLong("color", COLORS[0]), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
+    )
+
+    /** Toutes les cartes et les suppressions, pour le PC relié. */
+    fun syncJson(): JSONObject {
+        val d = JSONObject(); deleted.forEach { (k, v) -> d.put(k, v) }
+        return JSONObject().put("list", JSONArray(_cards.value.map { toJson(it) })).put("del", d)
+    }
+
+    /**
+     * Cartes reçues du PC relié : la modification la plus récente gagne, une suppression plus récente
+     * qu'une modification l'emporte. Renvoie les cartes dont la photo manque ici.
+     */
+    fun merge(o: JSONObject): List<String> {
+        var changed = false
+        val l = _cards.value.toMutableList()
+        o.optJSONObject("del")?.let { d ->
+            d.keys().forEach { id ->
+                val t = d.optLong(id)
+                if (t > (deleted[id] ?: 0L)) { deleted[id] = t; changed = true }
+                val i = l.indexOfFirst { it.id == id }
+                if (i >= 0 && l[i].up <= t) { l.removeAt(i); runCatching { photoFile(id).delete() }; changed = true }
+            }
+        }
+        o.optJSONArray("list")?.let { a ->
+            for (k in 0 until a.length()) {
+                val r = fromJson(a.optJSONObject(k) ?: continue)
+                if (r.id.isEmpty() || (deleted[r.id] ?: -1L) >= r.up) continue
+                val i = l.indexOfFirst { it.id == r.id }
+                if (i < 0) { l.add(r); changed = true } else if (r.up > l[i].up) { l[i] = r; changed = true }
+            }
+        }
+        if (changed) { _cards.value = l; save(); saveDeleted() }
+        return l.filter { it.photo && !runCatching { photoFile(it.id).exists() }.getOrDefault(false) }.map { it.id }
+    }
+
+    /** Une photo vient d'arriver : rafraîchir l'affichage. */
+    fun touch() { _cards.value = _cards.value.toList() }
+
+    /** Cartes sans photo ici alors qu'elles en ont une. */
+    fun missingPhotos(): List<String> = _cards.value.filter { it.photo && !runCatching { photoFile(it.id).exists() }.getOrDefault(false) }.map { it.id }
 
     private fun save() = runCatching {
         file.writeText(JSONArray(_cards.value.map {
-            JSONObject().put("id", it.id).put("store", it.store).put("code", it.code).put("format", it.format)
-                .put("color", it.color).put("photo", it.photo).put("pay", it.payCode)
+            toJson(it)
         }).toString())
     }
 
     fun newId() = randomUuid().take(12)
 
     /** Ajoute ou remplace la carte (même id). */
-    fun put(c: LoyaltyCard) {
+    fun put(card: LoyaltyCard) {
+        val c = card.copy(up = maxOf(nowMs(), card.up + 1))
         val l = _cards.value.toMutableList()
         val i = l.indexOfFirst { it.id == c.id }
         if (i >= 0) l[i] = c else l.add(c)
@@ -77,7 +139,65 @@ object Cards {
     fun delete(id: String) {
         _cards.value = _cards.value.filter { it.id != id }
         runCatching { photoFile(id).delete() }
-        save()
+        deleted[id] = nowMs()
+        save(); saveDeleted()
+    }
+
+    // ---------- Partage par WhatsApp, mail… : texte lisible + lien qui ajoute les cartes dans ListUp ----------
+
+    const val LINK_BASE = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/carte"
+
+    /** Texte à partager pour ces cartes ; le code de paiement seulement si [withPay]. */
+    fun shareText(cs: List<LoyaltyCard>, withPay: Boolean): String {
+        val text = cs.joinToString("\n\n") { c ->
+            buildString {
+                append("💳 Carte de fidélité ").append(c.store)
+                if (c.code.isNotEmpty()) append("\nNuméro : ").append(c.code).append("\nCode-barres : ").append(c.format.replace('_', '-'))
+                if (withPay && c.payCode.isNotEmpty()) append("\nCode de paiement : ").append(c.payCode)
+            }
+        }
+        val withCode = cs.filter { it.code.isNotEmpty() }
+        if (withCode.isEmpty()) return text
+        val a = JSONArray(withCode.map { c ->
+            JSONObject().put("s", c.store).put("n", c.code).put("f", c.format).put("c", c.color)
+                .also { if (withPay && c.payCode.isNotEmpty()) it.put("p", c.payCode) }
+        })
+        return text + "\n\n" + (if (withCode.size > 1) "Ajouter ces cartes à ListUp : " else "Ajouter la carte à ListUp : ") +
+            LINK_BASE + "#" + b64url(a.toString().encodeToByteArray())
+    }
+
+    /** Cartes contenues dans un lien de partage (« …/carte#… »), ou null. */
+    fun parseLink(text: String): List<LoyaltyCard>? {
+        val frag = Regex("carte#([A-Za-z0-9_-]+)").find(text)?.groupValues?.get(1) ?: return null
+        return runCatching {
+            val a = JSONArray(unb64url(frag).decodeToString())
+            List(a.length()) { i ->
+                val o = a.getJSONObject(i)
+                LoyaltyCard(newId(), o.optString("s").take(60), o.optString("n").take(80), o.optString("f", "CODE_128").take(20),
+                    o.optLong("c", COLORS[i % COLORS.size]), false, o.optString("p").filter { it.isDigit() }.take(12))
+            }.filter { it.code.isNotEmpty() }
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun allKnown(cs: List<LoyaltyCard>) = cs.all { c -> _cards.value.any { it.code == c.code && sameStore(it.store, c.store) } }
+
+    /** Ajoute les cartes reçues, sauf celles déjà présentes (même magasin et même numéro). Renvoie le nombre ajouté. */
+    fun addReceived(cs: List<LoyaltyCard>): Int {
+        var n = 0
+        cs.forEach { c ->
+            if (_cards.value.any { it.code == c.code && sameStore(it.store, c.store) }) return@forEach
+            put(c); n++
+        }
+        return n
+    }
+
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun b64url(b: ByteArray) = kotlin.io.encoding.Base64.UrlSafe.encode(b).trimEnd('=')
+
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun unb64url(s: String): ByteArray {
+        var t = s; while (t.length % 4 != 0) t += "="
+        return kotlin.io.encoding.Base64.UrlSafe.decode(t)
     }
 
     fun photoFile(id: String): PFile = photoDir.child("$id.jpg")

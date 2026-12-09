@@ -11,10 +11,13 @@
  *   PC → téléphone   {k:"hi", tid, ver, ua, lists:[{id,key,name}], gone:[ids]}   toutes les 20 s
  *   téléphone → PC   {k:"id", dev, name, lists:[…], gone:[…], org:{cats,prod}}   en réponse
  *   l'un ou l'autre  {k:"bye"}                                                    PC délié
+ *   l'un ou l'autre  {k:"photo", id, i, c, d}                                     photo d'une carte (base64, en morceaux)
+ * Depuis la 2.6.0, « lay » (écran Listes : ordre, groupes, date « at ») et « cards » ({list, del} : cartes de fidélité)
+ * vont dans les deux sens, avec « need » (photos de cartes manquantes) : la modification la plus récente gagne.
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.5.6";
+  const VERSION = "2.6.0";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -130,11 +133,15 @@
     return {
       tid: "zzpc" + rand(8), priv: newPriv(), pid: rand(12), pkey: rand(24), ident: null, linkedAt: 0,
       lists: {}, gone: {}, seen: {}, cats: null, prod: {}, closed: [], order: {}, todoFirst: false, names: {}, myFiles: [],
+      lay: { order: [], groups: [], groupOf: {}, closed: [], first: "shop", at: 0 }, cards: { list: [], del: {} }, ok: [], connlog: [], handled: [],
     };
   }
   let S;
   try { S = JSON.parse(localStorage.getItem(STORE) || "null"); } catch { S = null; }
   if (!S || !S.tid) S = fresh();
+  // champs ajoutés en 2.6.0
+  S.lay = S.lay || { order: [], groups: [], groupOf: {}, closed: [], first: S.first || (S.todoFirst ? "todo" : "shop"), at: 0 };
+  S.cards = S.cards || { list: [], del: {} }; S.ok = S.ok || []; S.connlog = S.connlog || []; S.handled = S.handled || [];
   let saveTimer = 0;
   function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
   function saveNow() { clearTimeout(saveTimer); try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { console.warn("stockage", e); } }
@@ -163,7 +170,8 @@
   function state(L) {
     const c = stCache.get(L.id);
     if (c && c.n === L.ops.length && c.L === L) return c.st;
-    let name = "Liste", kind = "shop", creator = "";
+    let name = "Liste", kind = "shop", creator = "", store = "";
+    const products = {};
     const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map(), vers = {};
     for (const op of opsSorted(L.ops)) {
       if (op.ver) vers[op.dev] = op.ver;
@@ -171,6 +179,8 @@
       switch (op.t) {
         case "name": name = op.name ?? name; if (!creator) creator = op.dev || ""; break;
         case "kind": kind = op.kind ?? kind; break;
+        case "store": store = String(op.store || "").trim(); break;
+        case "product": if (i) { const [q, u] = readQty(op, 1, "piece"); products[i] = { code: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, source: op.source || "" }; } break;
         case "add": if (!items.has(i) && !deleted.has(i)) {
           const [q, u] = readQty(op, 1, "piece");
           items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: ["todo", "cart", "later"].includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, addedDev: op.dev || "", ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "", addedAt: at, asked: op.asked || 0 });
@@ -187,7 +197,7 @@
       }
     }
     const st = {
-      id: L.id, name, kind, creator, isTodo: kind === "todo" || kind === "action", isAction: kind === "action",
+      id: L.id, name, kind, creator, store, products, isTodo: kind === "todo" || kind === "action", isAction: kind === "action",
       kindKey: kind === "todo" || kind === "action" ? kind : "shop",
       items: [...items.values()].sort((a, b) => a.order - b.order),
       members: [...members.values()].map(m => Object.assign(m, { ver: vers[m.dev] || "" })),
@@ -213,12 +223,24 @@
     broadcast(L, [o]);
     return o;
   }
-  function createList(name, kind) {
+  function createList(name, kind, from, onlyLater, store) {
     const id = newId(12);
     S.lists[id] = { id, key: newId(24), ops: [] };
     delete S.gone[id];
     op(id, "name", null, { name }); op(id, "kind", null, { kind }); op(id, "member", null, { target: S.ident.dev, name: S.ident.name, state: "active" });
+    // comme Repo.createList : magasin, et « Repartir d'une liste » (tout, ou seulement les reportés)
+    const src = from && S.lists[from] ? state(S.lists[from]) : null;
+    const st = String(store || "").trim() || (src ? src.store : "");
+    if (kind === "shop" && st) op(id, "store", null, { store: st });
+    if (src) for (const x of src.items.filter(x => !onlyLater || x.status === "later"))
+      addItem(id, { name: x.name, qty: x.qty, unit: x.unit, brand: x.brand, todo: kind !== "shop" ? { to: x.to, prio: x.prio, due: x.due, req: x.req || null, asked: x.asked || null } : null });
     listsChanged(); return id;
+  }
+  function setStore(listId, store) { const L = S.lists[listId]; if (!L || state(L).store === String(store).trim()) return; op(listId, "store", null, { store: String(store).trim() }); }
+  /** Diffuser mon organisation (comme Repo.broadcastLayout) : catégories, catégorie de chaque produit, ordre. */
+  function broadcastLayout(listId, cats, prod, order) {
+    const o = op(listId, "layout", null, { cats, prod, order });
+    if (o) { S.handled.push(o.id); save(); }
   }
   function deleteLocal(listId) {
     delete S.lists[listId]; S.gone[listId] = Date.now(); delete S.order[listId];
@@ -239,6 +261,8 @@
   function addItem(listId, f) {
     const id = newId(12);
     const fill = { name: f.name, qty: f.qty, unit: f.unit, brand: f.brand || "", s: "todo" };
+    if (f.code) fill.code = f.code;
+    if (f.ray) fill.ray = f.ray;
     if (f.todo) Object.assign(fill, { to: f.todo.to, prio: f.todo.prio, due: f.todo.due });
     if (f.todo && f.todo.req != null) fill.req = f.todo.req;
     if (f.todo && f.todo.asked != null) fill.asked = f.todo.asked;
@@ -256,6 +280,33 @@
   const rename = (listId, name) => op(listId, "name", null, { name });
   const ask = (listId, text, item) => op(listId, "ask", newId(12), item ? { text, item } : { text });
   const answer = (listId, qid, text) => op(listId, "answer", qid, { text });
+  const rememberProduct = (listId, p) => op(listId, "product", p.code, { name: p.name, brand: p.brand, qty: p.qty, unit: p.unit, source: p.source || "saisie" });
+  const restore = (listId, itemId, s) => op(listId, "restore", itemId, { s });
+
+  // ------------------------------------------------------------ conflits (comme ListDoc.mergeFull)
+  const conflicts = []; // {listId, itemId, itemName, text, restore}
+  const isItemChange = o => o.t === "status" || o.t === "edit" || o.t === "del";
+  const verb = o => o.t === "status" ? (o.s === "cart" ? "l’a coché" : o.s === "later" ? "l’a reporté" : "l’a remis à prendre") : o.t === "edit" ? "l’a modifié" : "l’a supprimé";
+  function findConflicts(L, incoming, newOps) {
+    if (!S.ident) return [];
+    const theirIds = new Set(incoming.map(o => o.id));
+    const mineUnknown = L.ops.filter(o => !theirIds.has(o.id) && o.dev === S.ident.dev && isItemChange(o) && !newOps.includes(o));
+    const theirsNew = newOps.filter(isItemChange);
+    const out = [], st = state(L);
+    for (const itemId of new Set(mineUnknown.map(o => o.i))) {
+      const theirs = theirsNew.filter(o => o.i === itemId); if (!theirs.length) continue;
+      const mine = mineUnknown.filter(o => o.i === itemId);
+      const a = mine.reduce((m, o) => (o.c || 0) > (m.c || 0) ? o : m), b = theirs.reduce((m, o) => (o.c || 0) > (m.c || 0) ? o : m);
+      if (a.t === b.t && (a.t === "del" || (a.t === "status" && a.s === b.s))) continue;
+      const delVsCart = (a.t === "del" && b.t === "status" && b.s === "cart") || (b.t === "del" && a.t === "status" && a.s === "cart");
+      if (!delVsCart && (a.t === "del" || b.t === "del")) continue;
+      const x = st.items.find(i => i.id === itemId), add = L.ops.find(o => o.t === "add" && o.i === itemId);
+      out.push({ listId: L.id, itemId, itemName: x ? x.name : add ? add.name : "Produit", text: `${a.who} ${verb(a)}, ${b.who} ${verb(b)} pendant la coupure.`, restore: delVsCart });
+    }
+    return out;
+  }
+  function dismissConflict(itemId) { const i = conflicts.findIndex(c => c.itemId === itemId); if (i >= 0) { conflicts.splice(i, 1); emit(); } }
+  function keepAlert(ids) { ids.forEach(dismissConflict); S.ok = [...new Set(S.ok.concat(ids))]; save(); emit(); }
   async function addTicket(listId, file, item) {
     const id = newId(12);
     await filePut(id, file);
@@ -308,6 +359,7 @@
     let p = peers.get(dev);
     if (!p) { p = { dev, name, L, of: of || "", ver: ver || "", out: 0, in: 0, ready: new Map(), parts: new Map(), common: new Set(), last: Date.now() }; peers.set(dev, p); send(p, hello(false)); emit(); }
     if (of) p.of = of; if (ver) p.ver = ver; if (name) p.name = name;
+    logPeers();
     return p;
   }
   function send(p, obj) {
@@ -322,12 +374,19 @@
   }
   function broadcast(L, ops) { for (const p of peers.values()) if (p.common.has(L.id) && !removedFrom(L, p.dev)) ops.forEach(o => send(p, { t: "op", l: L.id, op: o })); }
   const removedFrom = (L, dev) => state(L).members.some(x => x.dev === dev && !x.active);
-  function merge(L, ops) {
-    const ids = new Set(L.ops.map(o => o.id)); let n = 0;
+  function merge(L, ops, full) {
+    const ids = new Set(L.ops.map(o => o.id)); let n = 0; const added = [];
     for (const o of ops) if (o && o.id && !ids.has(o.id)) {
-      L.ops.push(o); ids.add(o.id); n++;
+      L.ops.push(o); ids.add(o.id); n++; added.push(o);
       if (o.t === "add" && S.ident && o.dev !== S.ident.dev) arrivals[o.i] = Date.now();
       if (o.t === "member" && S.ident && o.target === S.ident.dev && o.state === "removed") setTimeout(() => S.lists[L.id] && deleteLocal(L.id), 0);
+    }
+    if (n && full) {
+      const cs = findConflicts(L, ops, added);
+      if (cs.length) {
+        for (const c of cs) { dismissConflict(c.itemId); conflicts.push(c); }
+        cs.filter(c => c.restore).forEach(c => restore(L.id, c.itemId, "cart"));
+      }
     }
     if (n) { save(); emit(); if (L.ops.some(o => o.t === "ticket")) setTimeout(blossomRound, 1000); }
     return n;
@@ -348,7 +407,7 @@
         const key = p.dev + "|" + m.l; const buf = pendingOps.get(key) || { of: m.of, parts: new Map() };
         if (buf.of !== m.of) { buf.of = m.of; buf.parts.clear(); }
         buf.parts.set(m.part, m.ops || []); pendingOps.set(key, buf);
-        if (buf.parts.size === buf.of) { pendingOps.delete(key); merge(L, [...buf.parts.values()].flat()); p.common.add(L.id); }
+        if (buf.parts.size === buf.of) { pendingOps.delete(key); merge(L, [...buf.parts.values()].flat(), true); p.common.add(L.id); }
         break;
       }
       case "op": if (L && m.op && !removedFrom(L, p.dev)) merge(L, [m.op]); break;
@@ -402,6 +461,70 @@
     for (const p of peers.values()) send(p, hello(false));
   }
 
+  // ------------------------------------------------------------ journal des connexions (comme ConnLog.kt, propre à ce PC)
+  function logPeers() {
+    const t = Date.now();
+    const live = new Map();
+    for (const p of peers.values()) { const d = p.of || p.dev; if (S.ident && d === S.ident.dev) continue; live.set(d, p.name); }
+    let ch = false;
+    for (const e of S.connlog) if (e.open) { if (live.has(e.dev)) e.end = t; else { e.end = t; e.open = false; ch = true; } }
+    const opened = new Set(S.connlog.filter(e => e.open).map(e => e.dev));
+    for (const [d, n] of live) if (!opened.has(d)) { S.connlog.push({ dev: d, name: n || "", via: "par Internet", start: t, end: t, open: true }); ch = true; }
+    S.connlog = S.connlog.filter(e => t - e.end < 30 * 86400000);
+    save(); if (ch) emit();
+  }
+
+  // ------------------------------------------------------------ cartes de fidélité (comme Cards.kt) et écran Listes
+  function cardPut(c) {
+    const l = S.cards.list, i = l.findIndex(x => x.id === c.id);
+    c = Object.assign({}, c, { up: Math.max(Date.now(), (c.up || 0) + 1) });
+    if (i >= 0) l[i] = c; else l.push(c);
+    save(); emit(); sayHi(); return c;
+  }
+  function cardDelete(id) {
+    S.cards.list = S.cards.list.filter(c => c.id !== id); S.cards.del[id] = Date.now();
+    filePut("card:" + id, null).catch(() => {});
+    save(); emit(); sayHi();
+  }
+  const cardPhoto = id => fileGet("card:" + id);
+  async function setCardPhoto(id, blob) { await filePut("card:" + id, blob); sayHi(); }
+  function mergeCards(o) {
+    let ch = false; const l = S.cards.list;
+    for (const [id, t] of Object.entries(o.del || {})) {
+      if (t > (S.cards.del[id] || 0)) { S.cards.del[id] = t; ch = true; }
+      const i = l.findIndex(c => c.id === id); if (i >= 0 && (l[i].up || 0) <= t) { l.splice(i, 1); ch = true; }
+    }
+    for (const r of o.list || []) {
+      if (!r || !r.id || (S.cards.del[r.id] ?? -1) >= (r.up || 0)) continue;
+      const i = l.findIndex(c => c.id === r.id);
+      if (i < 0) { l.push(r); ch = true; } else if ((r.up || 0) > (l[i].up || 0)) { l[i] = r; ch = true; }
+    }
+    if (ch) { save(); emit(); }
+  }
+  const missing = new Set();
+  async function missingPhotos() {
+    const out = [];
+    for (const c of S.cards.list) if (c.photo && !(await cardPhoto(c.id))) out.push(c.id);
+    missing.clear(); out.forEach(x => missing.add(x)); return out;
+  }
+  async function sendPhoto(id) {
+    const b = await cardPhoto(id); if (!b) return;
+    const bytes = new Uint8Array(await b.arrayBuffer()); let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const d = btoa(s), parts = d.match(/[\s\S]{1,24000}/g) || [""];
+    parts.forEach((x, i) => queue(selfChan(), { k: "photo", id, i, c: parts.length, d: x }));
+  }
+  const photoParts = new Map();
+  async function onPhoto(m) {
+    if (!m.id || !(m.c >= 1 && m.c <= 400) || !(m.i >= 0 && m.i < m.c) || !S.cards.list.some(c => c.id === m.id)) return;
+    let b = photoParts.get(m.id); if (!b || b.length !== m.c) { b = new Array(m.c).fill(null); photoParts.set(m.id, b); }
+    b[m.i] = m.d || ""; if (b.some(x => x === null)) return;
+    photoParts.delete(m.id);
+    const bin = atob(b.join("")), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    await filePut("card:" + m.id, new Blob([u], { type: "image/jpeg" })); emit();
+  }
+  function setLay(l) { S.lay = Object.assign({}, l, { at: Math.max(Date.now(), (S.lay.at || 0) + 1) }); save(); emit(); sayHi(); }
+
   // ------------------------------------------------------------ canal personnel avec le téléphone
   function browserName() {
     const u = navigator.userAgent;
@@ -410,11 +533,13 @@
   const listRefs = () => Object.values(S.lists).map(L => ({ id: L.id, key: L.key, name: state(L).name }));
   function sayHi() {
     const gone = Object.keys(S.gone).filter(id => Date.now() - S.gone[id] < 30 * 86400000).map(id => ({ id, at: S.gone[id] }));
-    queue(selfChan(), { k: "hi", tid: S.tid, ver: VERSION, ua: browserName(), lists: S.ident ? listRefs() : [], gone });
+    queue(selfChan(), { k: "hi", tid: S.tid, ver: VERSION, ua: browserName(), lists: S.ident ? listRefs() : [], gone,
+      lay: S.lay, cards: S.cards, need: [...missing] });
   }
   let onLinked = null, onUnlinked = null;
   function onSelf(m) {
     if (m.k === "bye") return unlinkLocal();
+    if (m.k === "photo") return onPhoto(m);
     if (m.k !== "id" || !m.dev) return;
     const first = !S.ident;
     if (S.ident && S.ident.dev !== m.dev) return;
@@ -425,6 +550,11 @@
       if (m.org && m.org.prod) S.prod = m.org.prod;
     }
     S.phoneSeen = Date.now();
+    // téléphone 2.6.0 et plus : écran Listes et cartes de fidélité
+    if (m.lay && (m.lay.at || 0) > (S.lay.at || 0)) S.lay = m.lay;
+    if (m.cards) mergeCards(m.cards);
+    (m.need || []).slice(0, 5).forEach(id => sendPhoto(id));
+    missingPhotos();
     let added = false;
     for (const id of m.gone || []) if (S.lists[id]) { delete S.lists[id]; S.gone[id] = Date.now(); added = true; }
     for (const r of m.lists || []) {
@@ -518,6 +648,7 @@
         if (p.gap && now - p.gap > 10000 && p.ready.size) { p.in = Math.min(...p.ready.keys()); deliver(p); }
         if (now - (p.last || 0) > 75000) { peers.delete(p.dev); emit(); }
       }
+      logPeers();
     }, 20000);
     setInterval(blossomRound, 30000);
   }
@@ -525,6 +656,7 @@
   G.LU = {
     VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, deleteList, deleteLocal, removeMember, addItem, editItem,
     setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, unlink, arrivals,
+    setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },
     _t: { sha256, hex, sign, pubKey, topic, encryptStr, decryptStr, encryptFile, decryptFile, onEvent },

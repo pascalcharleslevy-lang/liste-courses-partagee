@@ -255,9 +255,16 @@ fun App() {
     LaunchedEffect(notice) {
         notice?.let { snackbar.showSnackbar(it); Repo.notice.value = null }
     }
+    // cartes de fidélité reçues (lien « …/carte#… ») : à confirmer avant de les ajouter
+    var receivedCards by remember { mutableStateOf<List<fr.pascal.listecourses.data.LoyaltyCard>?>(null) }
     LaunchedEffect(incoming) {
         val t = incoming ?: return@LaunchedEffect
         Incoming.text.value = null
+        if (t.contains("carte#")) {
+            val cs = fr.pascal.listecourses.data.Cards.parseLink(t)
+            if (cs != null) receivedCards = cs else snackbar.showSnackbar("Pas de carte dans ce message.")
+            return@LaunchedEffect
+        }
         val id = Repo.joinFromText(t)
         if (id != null) {
             platform.listsChanged()
@@ -266,8 +273,24 @@ fun App() {
         } else snackbar.showSnackbar("Pas d’invitation dans ce message.")
     }
 
+    receivedCards?.let { cs ->
+        AlertDialog(
+            onDismissRequest = { receivedCards = null },
+            title = { Text(if (cs.size > 1) "Ajouter ces ${cs.size} cartes à Mes cartes ?" else "Ajouter cette carte à Mes cartes ?") },
+            text = { Text(cs.joinToString("\n") { it.store.ifBlank { "Carte" } + " · …" + it.code.takeLast(4) + if (it.payCode.isNotEmpty()) " · avec code de paiement" else "" }) },
+            confirmButton = {
+                Button(onClick = {
+                    val n = fr.pascal.listecourses.data.Cards.addReceived(cs)
+                    receivedCards = null
+                    Repo.notice.value = when { n == 0 -> "Déjà dans Mes cartes."; n == 1 -> "Carte ajoutée à Mes cartes."; else -> "$n cartes ajoutées à Mes cartes." }
+                }) { Text("Ajouter") }
+            },
+            dismissButton = { TextButton(onClick = { receivedCards = null }) { Text("Non") } },
+        )
+    }
     val offer by Incoming.offer.collectAsState()
-    offer?.let { t ->
+    offer?.takeIf { it.contains("carte#") }?.let { t -> Incoming.offer.value = null; Incoming.text.value = t }
+    offer?.takeIf { !it.contains("carte#") }?.let { t ->
         val nm = Regex("rejoindre#[A-Za-z0-9-]+\\.[A-Za-z0-9]+\\.?(\\S*)").find(t)?.groupValues?.get(1)
             ?.let { runCatching { uriDecode(it) }.getOrNull() }?.takeIf { it.isNotBlank() }
         AlertDialog(

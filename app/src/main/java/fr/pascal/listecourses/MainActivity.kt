@@ -98,6 +98,11 @@ class MainActivity : ComponentActivity() {
         val t = runCatching { cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString() }.getOrNull() ?: return
         if (t == lastClip) return
         lastClip = t
+        if (t.contains("carte#")) {
+            val cs = fr.pascal.listecourses.data.Cards.parseLink(t) ?: return
+            if (!fr.pascal.listecourses.data.Cards.allKnown(cs) && Incoming.text.value == null) Incoming.offer.value = t
+            return
+        }
         val id = Regex("rejoindre#([A-Za-z0-9-]+)\\.[A-Za-z0-9]+").find(t)?.groupValues?.get(1) ?: return
         if (Repo.lists.value.none { it.id == id } && Incoming.text.value == null) Incoming.offer.value = t
     }
@@ -119,11 +124,12 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         intent ?: return
         val extra = intent.getStringExtra("i")
-        val text = if (extra != null) "rejoindre#$extra" else when (intent.action) {
+        val card = intent.getStringExtra("c")
+        val text = if (card != null) "carte#$card" else if (extra != null) "rejoindre#$extra" else when (intent.action) {
             Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
             Intent.ACTION_VIEW -> intent.dataString
             else -> null
         }
-        if (text != null && text.contains("rejoindre#")) Incoming.text.value = text
+        if (text != null && (text.contains("rejoindre#") || text.contains("carte#"))) Incoming.text.value = text
     }
 }

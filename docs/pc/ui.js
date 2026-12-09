@@ -26,6 +26,24 @@
     x: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
     down: "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z",
     right: "M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z",
+    card: "M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z",
+    folder: "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
+    warn: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
+    store: "M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z",
+    sharei: "M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z",
+    scan: "M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M19 5h-6v6h6V5zm-6 8h1.5v1.5H13V13zm1.5 1.5H16V16h-1.5v-1.5zM16 13h1.5v1.5H16V13zm-3 3h1.5v1.5H13V16zm1.5 1.5H16V19h-1.5v-1.5zM16 16h1.5v1.5H16V16zm1.5-1.5H19V16h-1.5v-1.5zm0 3H19V19h-1.5v-1.5zM22 7h-2V4h-3V2h5v5zm0 15v-5h-2v3h-3v2h5zM2 22h5v-2H4v-3H2v5zM2 2v5h2V4h3V2H2z",
+    edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
+    eye: "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
+    eyeoff: "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z",
+    check: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+    img: "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z",
+    kbd: "M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z",
+    cam: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z",
+    clip: "M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z",
+    lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+    sun: "M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7 1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91 1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z",
+    copy: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
+    arrow: "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
     cartic: "M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49A1.003 1.003 0 0 0 20 4H5.21l-.94-2H1z",
   };
   const ic = (k, fill = "#5b6276", s = 24) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24"><path fill="${fill}"${k === "act" ? ' fill-rule="evenodd"' : ""} d="${P[k]}"/></svg>`;
@@ -99,7 +117,30 @@
     return items.map((x, i) => [x, i]).sort((a, b) => (pos.has(a[0].id) ? pos.get(a[0].id) : pos.size + a[1]) - (pos.has(b[0].id) ? pos.get(b[0].id) : pos.size + b[1])).map(p => p[0]);
   }
 
-  // ------------------------------------------------------------ formats
+  // ------------------------------------------------------------ magasins (comme Stores.kt) : logo pris sur le site de l'enseigne
+  const STORES = [["E.Leclerc", "e.leclerc", "#1F6FD1"], ["E.Leclerc Drive", "leclercdrive.fr", "#1F6FD1"], ["Carrefour", "carrefour.fr", "#1D4FA3"], ["Carrefour Market", "carrefour.fr", "#1D4FA3"], ["Carrefour City", "carrefour.fr", "#1D4FA3"], ["Carrefour Express", "carrefour.fr", "#1D4FA3"], ["Auchan", "auchan.fr", "#D6001C"], ["Auchan Supermarché", "auchan.fr", "#D6001C"], ["Intermarché", "intermarche.com", "#E2001A"], ["Super U", "magasins-u.com", "#0060A8"], ["Hyper U", "magasins-u.com", "#0060A8"], ["U Express", "magasins-u.com", "#0060A8"], ["Lidl", "lidl.fr", "#0050AA"], ["Aldi", "aldi.fr", "#00005F"], ["Netto", "netto.fr", "#FFD500"], ["Leader Price", "leaderprice.fr", "#E30613"], ["Casino", "supercasino.fr", "#00873E"], ["Géant Casino", "geantcasino.fr", "#00873E"], ["Monoprix", "monoprix.fr", "#C0262D"], ["Franprix", "franprix.fr", "#E5007D"], ["Cora", "cora.fr", "#D2001E"], ["Match", "supermarchesmatch.fr", "#E30613"], ["Spar", "spar.fr", "#00843D"], ["Vival", "vival.fr", "#E4002B"], ["Grand Frais", "grandfrais.com", "#4A8E2B"], ["Picard", "picard.fr", "#1B3B8C"], ["Thiriet", "thiriet.com", "#00539F"], ["Biocoop", "biocoop.fr", "#7AB800"], ["Naturalia", "naturalia.fr", "#6E9E2F"], ["La Vie Claire", "lavieclaire.com", "#00965E"], ["Bio c' Bon", "bio-c-bon.eu", "#5AA02C"], ["Metro", "metro.fr", "#002D72"], ["Costco", "costco.fr", "#E31837"], ["Action", "action.com", "#0067B1"], ["Gifi", "gifi.fr", "#E6007E"], ["La Foir'Fouille", "lafoirfouille.fr", "#E30613"], ["Ikea", "ikea.com", "#0058A3"], ["Maisons du Monde", "maisonsdumonde.com", "#2B2B2B"], ["Conforama", "conforama.fr", "#E30613"], ["But", "but.fr", "#E30613"], ["Leroy Merlin", "leroymerlin.fr", "#78BE20"], ["Castorama", "castorama.fr", "#0078D7"], ["Brico Dépôt", "bricodepot.fr", "#E30613"], ["Bricomarché", "bricomarche.com", "#E30613"], ["Mr.Bricolage", "mr-bricolage.fr", "#E30613"], ["Weldom", "weldom.fr", "#E30613"], ["Truffaut", "truffaut.com", "#006B3F"], ["Jardiland", "jardiland.com", "#009A44"], ["Botanic", "botanic.com", "#5C8F2B"], ["Gamm vert", "gammvert.fr", "#64A70B"], ["Decathlon", "decathlon.fr", "#0082C3"], ["Intersport", "intersport.fr", "#003DA5"], ["Go Sport", "go-sport.com", "#00A0DF"], ["Fnac", "fnac.com", "#E1A925"], ["Cultura", "cultura.com", "#8A1E83"], ["Darty", "darty.com", "#E30613"], ["Boulanger", "boulanger.com", "#E5007E"], ["Sephora", "sephora.fr", "#000000"], ["Nocibé", "nocibe.fr", "#000000"], ["Marionnaud", "marionnaud.fr", "#1E1E1E"], ["Yves Rocher", "yves-rocher.fr", "#00704A"], ["Kiabi", "kiabi.com", "#0072BB"], ["Zara", "zara.com", "#000000"], ["H&M", "hm.com", "#E50010"], ["Uniqlo", "uniqlo.com", "#FF0000"], ["Celio", "celio.com", "#000000"], ["Maxi Zoo", "maxizoo.fr", "#004B93"], ["Animalis", "animalis.com", "#00A19A"], ["Nicolas", "nicolas.com", "#7A0019"], ["V and B", "vandb.fr", "#8C1C2B"], ["Cdiscount", "cdiscount.com", "#003399"], ["Amazon", "amazon.fr", "#232F3E"], ["Pharmacie", "", "#00A651"], ["Boulangerie", "", "#B07A3B"], ["Marché", "", "#4A8E2B"]].map(([name, domain, color]) => ({ name, domain, color }));
+  const snorm = s => normalize(s).replace(/[^a-z0-9 ]/g, " ").trim();
+  const findStore = st => { if (!st || !st.trim()) return null; const n = snorm(st).replace(/ /g, ""); return STORES.find(c => snorm(c.name).replace(/ /g, "") === n) || null; };
+  const initials = st => { const w = String(st).split(/[\s.'&-]+/).filter(Boolean); return !w.length ? "?" : w.length === 1 ? w[0][0].toUpperCase() : (w[0][0] + "." + w[1][0]).toUpperCase(); };
+  // logo : apple-touch-icon du site, sinon l'icône de DuckDuckGo, sinon les initiales sur la couleur de l'enseigne
+  function storeLogo(st, size) {
+    const c = findStore(st);
+    if (!c || !c.domain) return `<span class="slogo ini" style="width:${size}px;height:${size}px;background:${c ? c.color : BLUE}">${esc(initials(st))}</span>`;
+    const urls = [`https://www.${c.domain}/apple-touch-icon.png`, `https://${c.domain}/apple-touch-icon.png`, `https://icons.duckduckgo.com/ip3/${c.domain}.ico`];
+    return `<img class="slogo" width="${size}" height="${size}" alt="" src="${urls[0]}" data-urls="${esc(JSON.stringify(urls.slice(1)))}" data-ini="${esc(initials(st))}" data-col="${c.color}">`;
+  }
+  document.addEventListener("error", e => {
+    const im = e.target; if (!(im instanceof HTMLImageElement) || !im.classList.contains("slogo")) return;
+    const rest = JSON.parse(im.dataset.urls || "[]");
+    if (rest.length) { im.dataset.urls = JSON.stringify(rest.slice(1)); im.src = rest[0]; return; }
+    const sp = document.createElement("span"); sp.className = "slogo ini"; sp.style.cssText = `width:${im.width}px;height:${im.height}px;background:${im.dataset.col}`; sp.textContent = im.dataset.ini; im.replaceWith(sp);
+  }, true);
+  const storePill = st => { const c = findStore(st); return `<span class="spill" style="background:${c ? c.color : "#5d6680"}">${esc(st)}</span>`; };
+  const sameStore = (a, b) => a && b && normalize(a).replace(/[^a-z0-9]/g, "") === normalize(b).replace(/[^a-z0-9]/g, "");
+  const cardsFor = st => st ? S().cards.list.filter(c => sameStore(c.store, st)) : [];
+  const knownStores = () => { const m = new Map(); for (const n of [...lists().map(l => l.store), ...S().cards.list.map(c => c.store)].filter(Boolean)) { const k = normalize(n); m.set(k, (m.get(k) || [n, 0])); m.get(k)[1]++; } return [...m.values()].sort((a, b) => b[1] - a[1]).map(x => x[0]); };
+
+
   function num(x) { if (x === Math.floor(x)) return String(x); return String(Math.round(x * 1000) / 1000).replace(".", ","); }
   function formatQty(q, u) { return u === "kg" ? num(q) + " kg" : u === "l" ? num(q) + " L" : num(q) + (q > 1 ? " pièces" : " pièce"); }
   const firstLine = s => String(s || "").split("\n")[0];
@@ -140,7 +181,16 @@
   const nameColor = (st, n) => { const m = st.members.find(m => m.active && m.name.toLowerCase() === n.toLowerCase()); return m ? memberColor(st, m.dev) : COLORS[hashStr(n.toLowerCase()) % COLORS.length]; };
   const respColor = (st, x) => st.isAction ? nameColor(st, respName(st, x)) : memberColor(st, assigneeOf(st, x));
   const KINDS = [["shop", "cartic", "Shopping"], ["todo", "shop", "To do"], ["action", "act", "Action"]];
-  const firstKind = () => S().first || (S().todoFirst ? "todo" : "shop");
+  const firstKind = () => S().lay.first || "shop";
+  const lay = () => S().lay;
+  // listes dans l'ordre choisi (le même que sur le téléphone), les nouvelles en fin
+  function arranged(ls) { const pos = new Map(lay().order.map((id, i) => [id, i])); return ls.map((l, i) => [l, i]).sort((a, b) => (pos.has(a[0].id) ? pos.get(a[0].id) : pos.size + a[1]) - (pos.has(b[0].id) ? pos.get(b[0].id) : pos.size + b[1])).map(x => x[0]); }
+  const groupOf = id => { const g = lay().groupOf[id]; return g && lay().groups.includes(g) ? g : null; };
+  function setGroup(listId, g) {
+    const l = JSON.parse(JSON.stringify(lay())); g = g && g.trim();
+    if (g) { l.groupOf[listId] = g; if (!l.groups.includes(g)) l.groups.push(g); } else delete l.groupOf[listId];
+    LU.setLay(l);
+  }
   const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
   const longDue = t => { const s = fmtUtc(t, new Date(t).getUTCFullYear() === new Date().getFullYear() ? { weekday: "long", day: "numeric", month: "long" } : { weekday: "long", day: "numeric", month: "long", year: "numeric" }); return capF(s); };
   const PRIO = { 3: ["Haute", "#D92D20"], 2: ["Normale", "#E8730C"], 1: ["Basse", "#1F9A4A"] };
@@ -177,7 +227,7 @@
     const y = window.scrollY;
     app.innerHTML = `<div class="shell">${sidebar(ls, st)}<main>${st ? mainView(st) : `<div class="empty">Aucune liste. Créez-en une avec « + Nouvelle liste », ou attendez celles du téléphone.</div>`}</main></div>`;
     window.scrollTo(0, y);
-    if (st && ui.tab === "docs") loadThumbs(st);
+    if (st) loadThumbs(st);
   }
   function renderLink() {
     let qr = "";
@@ -194,26 +244,42 @@
   function sidebar(ls, st) {
     const unreadAll = ls.reduce((a, l) => a + LU.unread(l).length, 0);
     const fk = firstKind(), order = [fk, ...KINDS.map(k => k[0]).filter(k => k !== fk)];
+    const L = lay(), all = arranged(ls);
+    // haut comme l'écran Listes du téléphone : logo (À propos), ListUp, Mes cartes, messagerie
     let html = `<aside>
-      <div class="head"><img src="logo.png" alt="Logo ListUp"><div><b>ListUp</b><small>${LU.VERSION}</small></div>
-        <button class="icon-btn" style="margin-left:auto" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
+      <div class="head"><button class="logo-btn" data-act="about" aria-label="À propos de ListUp"><img src="logo.png" alt=""></button><b>ListUp</b>
+        <button class="icon-btn" style="margin-left:auto" data-act="cards" aria-label="Mes cartes de fidélité" title="Mes cartes">${ic("card", BLUE)}</button>
+        <button class="icon-btn" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
       <button class="btn-grad" data-act="newlist">+ Nouvelle liste</button>
-      <div style="display:flex;gap:8px"><div class="seg">
+      <div style="display:flex;gap:8px"><button class="btn-line grp" data-act="groups" ${ls.length ? "" : "disabled"}>+ Groupe</button><div class="seg">
         ${KINDS.map(([k, i, l]) => `<button class="${fk === k ? "on" : ""}" data-act="order" data-v="${k}" title="${l} en premier" aria-label="${l} en premier">${ic(i, fk === k ? "#fff" : BLUE, 20)}</button>`).join("")}</div></div>`;
+    const lrow = l => {
+      const n = LU.unread(l).length, logo = !l.isTodo && findStore(l.store);
+      return `<div class="lrow ${st && l.id === st.id ? "on" : ""} ${flash.has(l.id) ? "flash" : ""}" draggable="true" data-list="${l.id}" data-act="open" data-id="${l.id}">
+        <span class="lic ${logo ? "w" : ""}">${logo ? storeLogo(l.store, 28) : ic(KINDS.find(k => k[0] === l.kindKey)[1], BLUE, 20)}</span>
+        <span class="nm"><b>${esc(displayName(l))}</b><small>${!l.isTodo && l.store ? storePill(l.store) + " " : ""}${l.items.filter(x => x.status === "todo" || (l.isTodo && x.status === "later")).length} ${l.isTodo ? "à faire" : "à prendre"} · ${esc(l.members.filter(m => m.active).map(m => m.name).join(", "))}</small></span>
+        ${n ? `<span class="dot" title="${n} message(s) non lu(s)"></span>` : ""}
+        <button class="more" data-act="listmenu" data-id="${l.id}" aria-label="Gérer ${esc(displayName(l))}">${ic("more", "#5d6680", 20)}</button></div>`;
+    };
     for (const kind of order) {
-      const of = ls.filter(l => l.kindKey === kind);
+      const of = all.filter(l => l.kindKey === kind);
       if (!of.length) continue;
       const K = KINDS.find(k => k[0] === kind);
       html += `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
-      for (const l of of) {
-        const n = LU.unread(l).length;
-        html += `<div class="lrow ${st && l.id === st.id ? "on" : ""}" data-act="open" data-id="${l.id}"><span class="nm">${esc(displayName(l))}</span>${n ? `<span class="dot" title="${n} message(s) non lu(s)"></span>` : ""}
-          <button class="more" data-act="listmenu" data-id="${l.id}" aria-label="Gérer ${esc(displayName(l))}">${ic("more", "#5d6680", 20)}</button></div>`;
+      html += of.filter(l => !groupOf(l.id)).map(lrow).join("");
+      for (const g of L.groups.filter(g => of.some(l => groupOf(l.id) === g))) {
+        const inside = of.filter(l => groupOf(l.id) === g), shut = L.closed.includes(g);
+        html += `<div class="grp" data-grp="${esc(g)}"><div class="gh" draggable="true" data-grpdrag="${esc(g)}"><span class="gt" data-act="fold-grp" data-v="${esc(g)}">${ic("folder", BLUE, 18)}<b>${esc(g)} · ${inside.length}</b>${ic(shut ? "right" : "down", BLUE, 20)}</span>
+          <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("more", "#5d6680", 20)}</button></div>
+          ${shut ? "" : `<div class="gin">${inside.map(lrow).join("")}</div>`}</div>`;
       }
     }
     html += `<div class="foot"><span>PC relié au téléphone de ${esc(S().ident.name)}</span><button data-act="unlink">Délier ce PC</button></div></aside>`;
     return html;
   }
+  // listes sorties d'un groupe : surlignées 5 minutes
+  const flash = new Set();
+  const flashIds = ids => { ids.forEach(id => flash.add(id)); setTimeout(() => { ids.forEach(id => flash.delete(id)); render(); }, 5 * 60000); };
 
   const TABS = [["share", "Partager"], ["shop", null], ["cart", null], ["later", "Reportés"], ["docs", "Joindre des documents"]];
   const tabLabel = (k, todo) => k === "shop" ? (todo ? "À faire" : "Courses") : k === "cart" ? (todo ? "Faits" : "Pris") : TABS.find(t => t[0] === k)[1];
@@ -223,7 +289,9 @@
     // To do / Action liste : pas d'onglet Reportés (reporter = changer date et priorité), les anciens reportés restent à faire
     if (todo && ui.tab === "later") ui.tab = "shop";
     const counts = { shop: st.items.filter(x => x.status === "todo" || (todo && x.status === "later")).length, later: st.items.filter(x => x.status === "later").length, cart: st.items.filter(x => x.status === "cart").length };
-    let html = `<header class="top"><div class="t"><b>${esc(displayName(st))}</b><small>${tabLabel(ui.tab, todo)}</small></div>
+    const cs = !todo && ["shop", "later", "cart"].includes(ui.tab) ? cardsFor(st.store) : [];
+    let html = `<header class="top"><div class="t"><b>${esc(displayName(st))}</b><small>${!todo && st.store ? storePill(st.store) + " " : ""}${tabLabel(ui.tab, todo)}</small></div>
+      ${cs.length ? `<button class="icon-btn cardbtn" style="background:${cardColor(cs[0])}" data-act="showcard" aria-label="Carte ${esc(st.store)}">${ic("card", "#fff")}</button>` : ""}
       ${isShared(st) ? `<button class="icon-btn" data-act="chat" aria-label="Messages de la liste">${ic("msg", BLUE)}${LU.unread(st).length ? `<span class="badge">${LU.unread(st).length}</span>` : ""}</button>` : ""}
       <nav class="tabs">${TABS.filter(([k]) => !(todo && k === "later")).map(([k]) => `<button class="${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" title="${tabLabel(k, todo)}" aria-label="${tabLabel(k, todo)}">${ic(k, ui.tab === k ? BLUE : "#5b6276")}${counts[k] ? `<span class="n">${counts[k]}</span>` : ""}</button>`).join("")}</nav></header>`;
     if (ui.tab === "share") return html + shareView(st);
@@ -240,11 +308,28 @@
       `<button class="rb ok" data-act="status" data-id="${x.id}" data-v="cart" aria-label="${st.isTodo ? "Fait" : "Pris"} : ${esc(x.name)}">${ic("ok", "#fff", 20)}</button>`;
     return msg + `<button class="rb back" data-act="status" data-id="${x.id}" data-v="todo" aria-label="Remettre ${esc(x.name)}">${ic("back", BLUE, 20)}</button>`;
   }
-  function row(x, st, status, hl, extra) {
-    return `<div class="row ${hl.has(x.id) ? "hl" : ""}" draggable="true" data-item="${x.id}">
-      <div class="handle" title="Glisser pour déplacer">${hl.has(x.id) ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
+  // ⚠ : produit en double, ou touché par deux personnes pendant une coupure (comme WarnButton)
+  const dupsOf = (x, st) => S().ok.includes(x.id) ? [] : st.items.filter(i => i.id !== x.id && !S().ok.includes(i.id) && normalize(i.name) === normalize(x.name));
+  function warnBtn(x, st) {
+    const c = LU.conflicts.find(c => c.itemId === x.id), d = dupsOf(x, st);
+    if (!c && !d.length) return "";
+    return `<button class="rb warn" data-act="warn" data-id="${x.id}" aria-label="Alerte sur ${esc(x.name)}">${ic("warn", "#c2410c", 20)}</button>`;
+  }
+  // dernière photo jointe au produit, en vignette
+  function photoBadge(x, st) {
+    const t = st.tickets.filter(t => t.item === x.id).pop(); if (!t) return "";
+    const th = thumbs.get(t.id);
+    return `<span class="pbadge" data-act="opendoc" data-id="${t.id}" data-th="${t.id}">${th ? `<img src="${th}" alt="">` : esc(ext(t))}</span>`;
+  }
+  function row(x, st, status, hl, extra, due) {
+    return `<div class="row ${hl.has(x.id) ? "hl" : ""}" draggable="true" data-item="${x.id}"${due != null ? ` data-due="${due}"` : ""}>
+      <div class="handle" title="Glisser pour déplacer">${hl.has(x.id) ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>${warnBtn(x, st)}${photoBadge(x, st)}
       <div class="txt" data-act="edit" data-id="${x.id}"><b>${esc(x.name)}</b>${extra}</div>${buttons(x, st, status)}</div>`;
   }
+  const hourOf = t => new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const localDay = t => new Date(t).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
+  const dayFmt = t => fmtUtc(t, { day: "2-digit", month: "2-digit" });
+  const byName = x => x.statusBy === S().ident.name ? "vous" : x.statusBy;
 
   function countBar(n, label, keys, extra) {
     const closed = new Set(S().closed);
@@ -263,7 +348,7 @@
     const cs = status === "todo" ? cats().filter(c => byCat.has(c) || ownCat(c) || keptCats(st.id).includes(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
     const keys = cs.map(c => ui.tab + "|" + c);
     const label = `<b>${rows.length}</b> produit${rows.length > 1 ? "s" : ""} dans <b>${byCat.size}</b> catégorie${byCat.size > 1 ? "s" : ""}`;
-    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-line" data-act="newcat">+ Nouvelle catégorie</button><button class="btn-grad right" data-act="add">+ Ajouter un produit</button>` : "");
+    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-line" data-act="newcat">+ Nouvelle catégorie</button><button class="btn-grad right" data-act="add">+ Ajouter</button>` : "");
     if (!cs.length) return html + `<div class="empty">${status === "todo" ? "Rien à prendre." : status === "later" ? "Rien de reporté." : "Rien dans le caddie."}</div>`;
     const closed = new Set(S().closed);
     html += `<div class="grid">`;
@@ -271,7 +356,8 @@
       const xs = byCat.get(c) || [], k = ui.tab + "|" + c, shut = closed.has(k);
       const hasNew = xs.some(x => hl.has(x.id));
       html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}${xs.length ? "" : `<button class="icon-del" style="margin-left:auto" data-act="delcat" data-v="${esc(c)}" aria-label="Supprimer la catégorie ${esc(c)}" title="Supprimer la catégorie">${ic("del", "#8a9286", 20)}</button>`}</div>`;
-      if (!shut) html += xs.map(x => row(x, st, status, hl, `<span>${esc(detail(x))}</span>`)).join("");
+      if (!shut) html += xs.map(x => row(x, st, status, hl, `<span>${esc(detail(x))}</span>` + (status === "todo" ? "" :
+        `<span style="color:${status === "cart" ? BLUE : "#a4510b"}">${status === "cart" ? "Pris par " : "Reporté par "}${esc(byName(x))} · ${hourOf(x.statusAt)}</span>`))).join("");
       html += `</section>`;
     }
     return html + `</div>`;
@@ -314,16 +400,19 @@
     }
     const n = rows.length;
     const label = `<b>${n}</b> ${status === "todo" ? "à faire" : status === "later" ? (n > 1 ? "reportés" : "reporté") : (n > 1 ? "faits" : "fait")}`;
-    const sorts = `<div class="sorts">${[["req", "Demandeur"], ...(st.isAction ? [["asked", "Demande"]] : []), ["person", "Responsable"], ["date", "Échéance"], ["prio", "Priorité"]].map(([k, l]) => `<button class="${so.k === k ? "on" : ""}" data-act="sort" data-v="${k}">${l}${so.k === k ? (so.asc ? " ↓" : " ↑") : ""}</button>`).join("")}</div>`;
-    let html = countBar(n, label, [], sorts + (status === "todo" ? `<button class="btn-grad right" data-act="add">+ Ajouter une tâche</button>` : ""));
+    // sur 2 lignes, parts égales (Action : 3 puis 2 ; To do : 2 puis 2), comme le téléphone
+    const sl = [["req", "Demandeur"], ...(st.isAction ? [["asked", "Demande"]] : []), ["person", "Responsable"], ["date", "Échéance"], ["prio", "Priorité"]];
+    const per = Math.ceil(sl.length / 2), lines = [sl.slice(0, per), sl.slice(per)];
+    const sorts = `<div class="sorts">${lines.map(line => `<div class="sline">${line.map(([k, l]) => `<button class="${so.k === k ? "on" : ""}" data-act="sort" data-v="${k}">${l}${so.k === k ? (so.asc ? " ↓" : " ↑") : ""}</button>`).join("")}</div>`).join("")}</div>`;
+    let html = countBar(n, label, [], sorts + (status === "todo" ? `<button class="btn-grad right" data-act="add">+ Ajouter</button>` : ""));
     if (!n) return html + `<div class="empty">${status === "todo" ? "Rien à faire." : status === "later" ? "Rien de reporté." : "Rien de fait pour l’instant."}</div>`;
     html += `<div class="grid">`;
     for (const [t, xs] of groups) {
       html += `<section class="cat"><div class="ch">${esc(t.toUpperCase())} · ${xs.length}</div>`;
       html += xs.map(x => {
         const [pn, pc] = prio(x.prio);
-        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills">${(x.req || "").trim() ? `<span class="pill" style="background:${nameColor(st, x.req.trim())}">${esc(x.req.trim())}</span><span aria-label="demande à" style="color:#8a93a8">→</span>` : ""}<span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${x.due ? `<small>${esc(shortDue(x.due))}</small>` : ""}</div>`;
-        return row(x, st, status, hl, extra);
+        const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills">${(x.req || "").trim() ? `<span class="pill" style="background:${nameColor(st, x.req.trim())}">${esc(x.req.trim())}</span><span aria-label="demande à" style="color:#8a93a8">→</span>` : ""}<span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${x.due ? (status !== "cart" && x.due < today ? `<small class="late">en retard · ${dayFmt(x.due)}</small>` : `<small>avant le ${dayFmt(x.due)}</small>`) : ""}${status !== "todo" ? `<small style="color:${status === "cart" ? BLUE : "#a4510b"}">${status === "cart" ? "fait par " : "reporté par "}${esc(byName(x))} le ${localDay(x.statusAt)}</small>` : ""}</div>`;
+        return row(x, st, status, hl, extra, so.k === "date" ? String(x.due || 0) : null);
       }).join("");
       html += `</section>`;
     }
@@ -346,8 +435,16 @@
         ${pcs.map(p => `<div class="dev"><span class="k">PC</span>${bubble("net")}${p.ver ? `<small>${esc(p.ver)}</small>` : ""}</div>`).join("")}
       </div>`;
     }
-    html += `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-grad" data-act="sharelist">Partager la liste</button><button class="btn-line" style="height:46px" data-act="invite">Copier le lien</button></div></div>`;
-    return html;
+    html += `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-grad" data-act="sharelist">Partager la liste</button><button class="btn-line" style="height:46px" data-act="invite">Copier le lien</button></div>`;
+    const others = active.filter(m => m.dev !== id.dev);
+    if (others.length && !st.isTodo) html += `<button class="btn-line wide" data-act="broadcast">Diffuser mon organisation de liste</button>`;
+    // journal des connexions (tenu par ce PC), replié par défaut
+    const names = new Map(st.members.map(m => [m.dev, m.name]));
+    const log = S().connlog.filter(e => names.has(e.dev)).sort((a, b) => b.start - a.start);
+    const fmt = t => new Date(t).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) + " à " + new Date(t).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }).replace(":", "h");
+    html += `<button class="jh" data-act="journal">JOURNAL DES CONNEXIONS ${ic(ui.journal ? "down" : "right", "#8a8f99", 20)}</button>`;
+    if (ui.journal) html += log.length ? log.map(e => `<div class="jrow"><div><b>${esc(names.get(e.dev) || e.name)}</b><small>${e.open ? "connecté depuis le " + fmt(e.start) : "du " + fmt(e.start) + " au " + fmt(e.end)}</small></div><span style="color:#1f9a4a">Internet</span></div>`).join("") : `<div class="jrow"><small>Aucune connexion notée pour l’instant.</small></div>`;
+    return html + `</div>`;
   }
 
   const thumbs = new Map();
@@ -385,13 +482,28 @@
     // type choisi avant, avec les boutons Shopping / To do / Action
     const kind = firstKind(), K = KINDS.find(k => k[0] === kind) || KINDS[0];
     const title = { shop: "Nouvelle Shopping list", todo: "Nouvelle To do list", action: "Nouvelle Action liste" }[kind] || "Nouvelle liste";
+    const same = arranged(lists()).filter(l => l.kindKey === kind);
+    let from = null, onlyLater = false;
     const d = dialog(`<h2 style="display:flex;align-items:center;gap:8px">${ic(K[1], BLUE)}${title}</h2><label>Nom<input type="text" id="nm" maxlength="80"></label>
+      ${kind === "shop" ? storeField("") : ""}
+      ${same.length ? `<div style="font-size:13px;color:#5d6680">Repartir d’une liste (facultatif)</div><div class="chips" id="from">${same.map(l => `<button data-f="${l.id}">${esc(displayName(l))} (${l.items.length})</button>`).join("")}</div><div class="chips" id="only"></div>` : ""}
       <div class="acts"><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Créer</button></div>`);
-    capInput(d.querySelector("#nm"));
+    capInput(d.querySelector("#nm")); storeHint(d);
+    const drawOnly = () => {
+      const o = d.querySelector("#only"); if (!o) return;
+      const src = same.find(l => l.id === from);
+      o.innerHTML = src && kind === "shop" ? `<button data-o="0" class="${onlyLater ? "" : "on"}">Tous (${src.items.length})</button><button data-o="1" class="${onlyLater ? "on" : ""}">Seulement reportés (${src.items.filter(x => x.status === "later").length})</button>` : "";
+    };
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.f) { from = from === b.dataset.f ? null : b.dataset.f; d.querySelectorAll("#from button").forEach(y => y.classList.toggle("on", y.dataset.f === from)); drawOnly(); }
+      if (b.dataset.o) { onlyLater = b.dataset.o === "1"; drawOnly(); }
       if (b.dataset.x === "cancel") close();
-      if (b.dataset.x === "ok") { const n = d.querySelector("#nm").value.trim(); if (!n) return; ui.cur = LU.createList(n, kind); ui.tab = "shop"; saveUi(); close(); render(); }
+      if (b.dataset.x === "ok") {
+        const store = kind === "shop" ? d.querySelector("#store").value.trim() : "";
+        const n = d.querySelector("#nm").value.trim() || ({ todo: "À faire", action: "Actions" }[kind] || store || "Courses");
+        ui.cur = LU.createList(n, kind, from, onlyLater, store); ui.tab = "shop"; saveUi(); close(); render();
+      }
     });
     d.querySelector("#nm").addEventListener("keydown", e => { if (e.key === "Enter") d.querySelector('[data-x="ok"]').click(); });
   }
@@ -423,6 +535,20 @@
     });
   }
 
+  // propositions à la saisie (comme Repo.suggestions) : produits déjà utilisés, par nom ou description
+  function suggestions(query, max = 5) {
+    const q = normalize(query); if (q.length < 2) return [];
+    const all = lists().flatMap(l => l.items.map(i => [i, i.statusAt || 0]).concat(Object.values(l.products).map(p => [Object.assign({ ray: "" }, p), 0]))).sort((a, b) => b[1] - a[1]).map(a => a[0]);
+    const seen = new Set(), out = [];
+    for (const x of all) {
+      const n = normalize(x.name), b = normalize(x.brand || "");
+      if (seen.has(n + "|" + b)) continue; seen.add(n + "|" + b);
+      const r = n.startsWith(q) ? 0 : n.split(" ").some(w => w.startsWith(q)) ? 1 : b.startsWith(q) ? 2 : (n.includes(q) || b.includes(q)) ? 3 : -1;
+      if (r >= 0) out.push([r, x]);
+    }
+    return out.sort((a, b) => a[0] - b[0]).slice(0, max).map(a => a[1]);
+  }
+
   function itemDialog(st, x) {
     const todo = st.isTodo, isNew = !x;
     x = x || { name: "", qty: 1, unit: "piece", brand: "", to: st.isAction ? "" : S().ident.dev, prio: 2, due: 0, req: "" };
@@ -437,8 +563,8 @@
     const members = st.members.filter(m => m.active);
     const assignee = x.to || st.creator || S().ident.dev;
     const d = dialog(`<div class="dh"><h2>${isNew ? (todo ? "Nouvelle tâche" : "Nouveau produit") : (todo ? "Tâche" : "Produit")}</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer" title="Supprimer">${ic("del", "#b42318", 24)}</button>`}</div>
-      <label>${st.isAction ? "Action" : todo ? "À faire" : "Nom"}<input type="text" id="nm" list="known" value="${esc(x.name)}" maxlength="120"></label>
-      <datalist id="known">${known.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
+      <label>${st.isAction ? "Action" : todo ? "À faire" : "Nom"}<input type="text" id="nm" value="${esc(x.name)}" maxlength="120" autocomplete="off"></label>
+      <div class="sugg" id="sugg"></div>
       ${todo ? `
         <label>Demandeur<input type="text" id="req" list="resps" value="${esc(x.req || "")}" maxlength="80"></label>
         <datalist id="resps">${respNames.map(n => `<option value="${esc(n)}">`).join("")}</datalist>
@@ -450,9 +576,35 @@
         <div class="chips" id="unit">${[["piece", "Pièces"], ["kg", "Kg"], ["l", "L"]].map(([u, l]) => `<button data-u="${u}" class="${u === unit ? "on" : ""}">${l}</button>`).join("")}</div></div>
         <label>Catégorie<select id="cat"><option value="">${isNew ? "Automatique" : ""}</option>${cats().map(c => `<option ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="+new">+ Nouvelle catégorie…</option></select></label>`}
       <label>Description<textarea id="brand">${esc(x.brand)}</textarea></label>
+      <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Photos et documents</div><div class="phs" id="phs"></div></div>
+      ${!todo && isNew ? `<button class="btn-line wide" data-x="scan">${ic("scan", BLUE, 20)} Scanner un code-barres</button>` : ""}
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
     if (todo) capInput(d.querySelector("#req"));
+    // propositions : un produit déjà utilisé remplit tous les champs
+    let code = "", source = "", ray = "";
+    const fill = p => {
+      d.querySelector("#nm").value = p.name; d.querySelector("#brand").value = p.brand || "";
+      if (!todo) { d.querySelector("#qty").value = num(p.qty || 1).replace(",", "."); unit = p.unit || "piece"; d.querySelectorAll("#unit button").forEach(y => y.classList.toggle("on", y.dataset.u === unit)); if (p.ray) ray = p.ray; }
+      d.querySelector("#sugg").innerHTML = "";
+    };
+    let sugg = [];
+    const showSugg = q => {
+      sugg = suggestions(q).filter(p => !(p.name === d.querySelector("#nm").value && (p.brand || "") === d.querySelector("#brand").value));
+      d.querySelector("#sugg").innerHTML = sugg.map((p, i) => `<button data-sg="${i}"><b>${esc(p.name)}</b>${p.brand ? `<small>${esc(firstLine(p.brand))}</small>` : ""}${todo ? "" : `<small>${esc(formatQty(p.qty, p.unit))}</small>`}</button>`).join("");
+    };
+    d.querySelector("#nm").addEventListener("input", e => showSugg(e.target.value));
+    d.querySelector("#brand").addEventListener("input", e => showSugg(e.target.value));
+    // photos et documents du produit
+    const pending = [];
+    const drawPh = () => {
+      const have = isNew ? [] : st.tickets.filter(t => t.item === x.id);
+      d.querySelector("#phs").innerHTML = have.map(t => `<span class="pbadge big" data-doc="${t.id}" data-th="${t.id}">${thumbs.get(t.id) ? `<img src="${thumbs.get(t.id)}" alt="">` : esc(ext(t))}</span>`).join("") +
+        pending.map(f => `<span class="pbadge big">${esc((f.name.split(".").pop() || "DOC").toUpperCase().slice(0, 4))}</span>`).join("") +
+        `<button class="pbadge big add" data-x="addph" aria-label="Joindre une photo ou un document">${ic("cam", BLUE, 22)}</button><input type="file" id="phf" multiple hidden>`;
+      d.querySelector("#phf").addEventListener("change", e => { for (const f of e.target.files) { if (f.size > 10 * 1024 * 1024) toast(`« ${f.name} » dépasse 10 Mo.`); else pending.push(f); } drawPh(); });
+    };
+    drawPh();
     if (st.isAction) capInput(d.querySelector("#to"));
     // calendrier par mois (lundi en premier), ouvert sous le bouton de date
     let calMonth = 0;
@@ -494,6 +646,10 @@
       if (b.dataset.c) { const dt = new Date(calMonth); calMonth = Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + (b.dataset.c === "next" ? 1 : -1), 1); drawCal(); }
       if (b.dataset.day) { dates[calFor] = +b.dataset.day; calMonth = 0; showDue(); drawCal(); }
       if (b.dataset.q) { const now = new Date(); dates[calFor] = b.dataset.q === "-1" ? 0 : Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + +b.dataset.q); calMonth = 0; showDue(); drawCal(); }
+      if (b.dataset.sg) fill(sugg[+b.dataset.sg]);
+      if (b.dataset.x === "addph") d.querySelector("#phf").click();
+      if (b.dataset.doc) { const t = st.tickets.find(t => t.id === b.dataset.doc); if (t) openDoc(st, t); }
+      if (b.dataset.x === "scan") scanProduct(p => { code = p.code; source = p.source; fill(p); if (p.ray) ray = p.ray; });
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "del") { if (confirm(`Supprimer « ${x.name} » ?`)) { LU.deleteItem(st.id, x.id); close(); } }
       if (b.dataset.x === "ok") {
@@ -510,7 +666,10 @@
           const c = d.querySelector("#cat").value;
           if (c && c !== curCat) setCategory(name, c);
         }
-        if (isNew) LU.addItem(st.id, f); else LU.editItem(st.id, x.id, f);
+        if (code) { f.code = code; if (!todo) LU.rememberProduct(st.id, { code, name, brand: f.brand, qty: f.qty, unit: f.unit, source: source || "saisie" }); }
+        if (ray) f.ray = ray;
+        const itemId = isNew ? LU.addItem(st.id, f) : (LU.editItem(st.id, x.id, f), x.id);
+        pending.forEach(file => LU.addTicket(st.id, file, itemId));
         close(); render();
       }
     });
@@ -554,6 +713,348 @@
   });
   modal.addEventListener("click", e => { const b = e.target.closest("[data-x='cancel']"); if (b && modal.querySelector(".chat")) { chatCtx = null; close(); } });
 
+  function deleteGroup(g) {
+    const inside = lists().filter(l => groupOf(l.id) === g);
+    const msg = inside.length ? (inside.length > 1 ? `Les ${inside.length} listes du groupe` : "La liste du groupe") + ` (${inside.map(displayName).join(", ")}) ` + (inside.length > 1 ? "sont gardées : elles sortent du groupe." : "est gardée : elle sort du groupe.") : "Ce groupe est vide.";
+    if (!confirm(`Supprimer « ${g} » ?\n${msg}`)) return;
+    const l = JSON.parse(JSON.stringify(lay()));
+    const freed = Object.keys(l.groupOf).filter(k => l.groupOf[k] === g);
+    l.groups = l.groups.filter(x => x !== g); freed.forEach(k => delete l.groupOf[k]); l.closed = l.closed.filter(x => x !== g);
+    LU.setLay(l); flashIds(freed); render();
+  }
+  // « + Groupe » : tous les groupes (corbeille), ranger des listes dans un nouveau groupe
+  function groupsDialog() {
+    const ls = arranged(lists());
+    let pick = new Set();
+    const d = dialog(`<h2>Groupes</h2>
+      <div id="glist"></div>
+      <label>Nouveau groupe<input type="text" id="gn" maxlength="60" placeholder="Vacances"></label>
+      <div style="font-size:13px;color:#5d6680">Listes à y ranger</div><div class="chips" id="gl">${ls.map(l => `<button data-l="${l.id}">${esc(displayName(l))}</button>`).join("")}</div>
+      <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Fermer</button><button class="btn-grad" data-x="ok">Créer</button></div>`);
+    const drawG = () => { d.querySelector("#glist").innerHTML = lay().groups.map(g => `<div class="gline">${ic("folder", BLUE, 18)}<span>${esc(g)} · ${ls.filter(l => groupOf(l.id) === g).length}</span><button class="icon-del" data-del="${esc(g)}" aria-label="Supprimer le groupe ${esc(g)}">${ic("del", "#b42318", 20)}</button></div>`).join(""); };
+    drawG(); capInput(d.querySelector("#gn"));
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.l) { pick.has(b.dataset.l) ? pick.delete(b.dataset.l) : pick.add(b.dataset.l); b.classList.toggle("on"); }
+      if (b.dataset.del) { close(); deleteGroup(b.dataset.del); }
+      if (b.dataset.x === "cancel") close();
+      if (b.dataset.x === "ok") {
+        const g = cap(d.querySelector("#gn").value.trim()); if (!g) return;
+        const l = JSON.parse(JSON.stringify(lay())); if (!l.groups.includes(g)) l.groups.push(g); pick.forEach(id => l.groupOf[id] = g);
+        LU.setLay(l); close(); render();
+      }
+    });
+  }
+  // magasin d'une Shopping list (op « store », partagé avec les participants)
+  function storeField(v) {
+    return `<label>Magasin<input type="text" id="store" list="stores" maxlength="60" value="${esc(v || "")}"></label>
+      <datalist id="stores">${[...new Set([...knownStores(), ...STORES.map(c => c.name)])].map(n => `<option value="${esc(n)}">`).join("")}</datalist><div id="storehint"></div>`;
+  }
+  function storeHint(d) {
+    const inp = d.querySelector("#store"), h = d.querySelector("#storehint"); if (!inp || !h) return;
+    const up = () => { const cs = cardsFor(inp.value.trim()); h.innerHTML = cs.length ? `<div class="hint">${ic("card", BLUE, 18)}Carte ${esc(cs[0].store)} reliée</div>` : ""; };
+    inp.addEventListener("input", up); up(); capInput(inp);
+  }
+  function storeDialog(st) {
+    const d = dialog(`<h2>Magasin</h2>${storeField(st.store)}<div class="acts"><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">OK</button></div>`);
+    storeHint(d);
+    d.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.x === "cancel") close(); if (b.dataset.x === "ok") { LU.setStore(st.id, d.querySelector("#store").value); close(); render(); } });
+  }
+
+  // ------------------------------------------------------------ fenêtre par-dessus une autre (scanner, choix)
+  function overlay(html, cls) {
+    const v = document.createElement("div"); v.className = "veil top2";
+    v.innerHTML = `<div class="dlg ${cls || ""}" role="dialog" aria-modal="true">${html}</div>`;
+    document.body.appendChild(v);
+    const dlg = v.querySelector(".dlg");
+    dlg.close = () => { if (dlg.onclose) dlg.onclose(); v.remove(); };
+    v.addEventListener("mousedown", e => { if (e.target === v) dlg.close(); });
+    return dlg;
+  }
+
+  // ------------------------------------------------------------ scanner par la webcam (ZXing, chargé à la demande)
+  let zx = null;
+  function loadZxing() {
+    if (window.ZXing) return Promise.resolve(window.ZXing);
+    if (!zx) zx = new Promise((ok, ko) => { const sc = document.createElement("script"); sc.src = "zxing.min.js?v=" + LU.VERSION; sc.onload = () => ok(window.ZXing); sc.onerror = ko; document.head.appendChild(sc); });
+    return zx;
+  }
+  const ZNAMES = ["AZTEC", "CODABAR", "CODE_39", "CODE_93", "CODE_128", "DATA_MATRIX", "EAN_8", "EAN_13", "ITF", "MAXICODE", "PDF_417", "QR_CODE", "RSS_14", "RSS_EXPANDED", "UPC_A", "UPC_E", "UPC_EAN_EXTENSION"];
+  const fmtName = r => { const f = r.getBarcodeFormat(); return typeof f === "number" ? (ZNAMES[f] || "CODE_128") : String(f); };
+  /** Ouvre la webcam et rend le premier code lu : cb(code, format). */
+  async function scanCode(title, cb) {
+    const d = overlay(`<div class="dh"><h2>${esc(title)}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+      <div class="cam"><video id="v" playsinline muted></video><div class="aim"></div></div><div class="muted" id="cs">Visez le code-barres avec la webcam.</div>`, "scan");
+    let reader = null, done = false;
+    d.onclose = () => { done = true; try { reader && reader.reset(); } catch {} };
+    d.addEventListener("click", e => { if (e.target.closest("[data-x='x']")) d.close(); });
+    try {
+      const Z = await loadZxing();
+      reader = new Z.BrowserMultiFormatReader();
+      await reader.decodeFromConstraints({ video: { facingMode: "environment" } }, d.querySelector("#v"), (r) => {
+        if (!r || done) return; done = true;
+        const code = r.getText(), f = fmtName(r); d.close(); cb(code, f);
+      });
+    } catch (e) {
+      const cs = d.querySelector("#cs"); if (cs) cs.textContent = "Webcam indisponible (refusée, absente ou bloquée par le PC).";
+    }
+  }
+  /** Lit un code-barres sur une image (fichier) : {code, format} ou null. */
+  async function readImageCode(file) {
+    try {
+      const Z = await loadZxing(), url = URL.createObjectURL(file);
+      const hints = new Map(); hints.set(Z.DecodeHintType.TRY_HARDER, true);
+      const r = await new Z.BrowserMultiFormatReader(hints).decodeFromImageUrl(url);
+      URL.revokeObjectURL(url);
+      return r ? { code: r.getText(), format: fmtName(r) } : null;
+    } catch { return null; }
+  }
+
+  // produits : toutes les bases gratuites en direct (comme ProductLookup.kt), résultat toujours à confirmer
+  const OPEN_FACTS = [["Open Food Facts", "https://world.openfoodfacts.org"], ["Open Beauty Facts", "https://world.openbeautyfacts.org"], ["Open Pet Food Facts", "https://world.openpetfoodfacts.org"], ["Open Products Facts", "https://world.openproductsfacts.org"]];
+  function parseQty(s) {
+    const all = [...String(s || "").matchAll(/(\d+(?:[.,]\d+)?)\s*(kg|g|mg|l|cl|ml|dl)\b/gi)]; const m = all.pop(); if (!m) return [1, "piece"];
+    const n = parseFloat(m[1].replace(",", ".")); if (!(n > 0)) return [1, "piece"];
+    return ({ kg: [n, "kg"], g: [n / 1000, "kg"], mg: [n / 1e6, "kg"], l: [n, "l"], dl: [n / 10, "l"], cl: [n / 100, "l"], ml: [n / 1000, "l"] })[m[2].toLowerCase()];
+  }
+  async function lookup(code, onBase) {
+    const known = lists().map(l => l.products[code]).find(Boolean);
+    const jobs = OPEN_FACTS.map(([label, base]) => fetch(`${base}/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_fr,brands,quantity`).then(r => r.ok ? r.json() : null).then(j => {
+      const p = j && j.status === 1 && j.product; const name = p && String(p.product_name_fr || p.product_name || "").trim();
+      const r = name ? (([q, u]) => ({ code, name, brand: String(p.brands || "").split(",")[0].trim(), qty: q, unit: u, source: label }))(parseQty(p.quantity)) : null;
+      onBase(label, r); return r;
+    }).catch(() => { onBase(label, null); return null; }));
+    jobs.push(fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(code)}`).then(r => r.ok ? r.json() : null).then(j => {
+      const it = j && j.items && j.items[0]; const t = it && String(it.title || "").trim();
+      const r = t ? (([q, u]) => ({ code, name: t, brand: String(it.brand || "").trim(), qty: q, unit: u, source: "UPCitemdb" }))(parseQty(it.size)) : null;
+      onBase("UPCitemdb", r); return r;
+    }).catch(() => { onBase("UPCitemdb", null); return null; }));
+    const found = [known && Object.assign({}, known, { source: (known.source || "") + " (déjà scanné)" }), ...(await Promise.all(jobs))].filter(Boolean);
+    const seen = new Set(); return found.filter(p => { const k = (p.name.trim() + "|" + p.brand.trim()).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  }
+  /** Scanner un produit : code → bases → choix à confirmer → cb(produit) ; « retour à la saisie manuelle » partout. */
+  function scanProduct(cb) {
+    scanCode("Scanner un code-barres", async code => {
+      const bases = [...OPEN_FACTS.map(b => b[0]), "UPCitemdb"];
+      const d = overlay(`<h2>Code ${esc(code)}</h2><div id="bs">${bases.map(b => `<div class="bline" data-b="${esc(b)}"><span>${esc(b)}</span><small>…</small></div>`).join("")}</div>
+        <div class="acts"><button class="btn-line" data-x="manual">Retour à la saisie manuelle</button></div>`);
+      d.addEventListener("click", e => { if (e.target.closest("[data-x='manual']")) d.close(); });
+      const found = await lookup(code, (b, r) => { const el = d.querySelector(`[data-b="${CSS.escape(b)}"] small`); if (el) el.textContent = r ? "trouvé" : "rien"; });
+      if (!document.body.contains(d)) return;
+      d.innerHTML = `<h2>${found.length ? (found.length > 1 ? "Quel produit ?" : "Est-ce ce produit ?") : "Produit inconnu"}</h2>
+        ${found.map((p, i) => `<button class="pick" data-i="${i}"><b>${esc(p.name)}</b><small>${esc([p.brand, formatQty(p.qty, p.unit), p.source].filter(Boolean).join(" · "))}</small></button>`).join("")}
+        ${found.length ? "" : `<div class="muted">Aucune base ne connaît ce code. Saisissez le produit : il sera retenu pour la prochaine fois.</div>`}
+        <div class="acts"><button class="btn-line" data-x="manual">Retour à la saisie manuelle</button></div>`;
+      d.addEventListener("click", e => {
+        const b = e.target.closest("button"); if (!b) return;
+        if (b.dataset.i) { d.close(); cb(found[+b.dataset.i]); }
+        if (b.dataset.x === "manual") { d.close(); if (!found.length) cb({ code, name: "", brand: "", qty: 1, unit: "piece", source: "saisie" }); }
+      });
+    });
+  }
+
+  // ------------------------------------------------------------ Mes cartes (comme ui/Cards.kt)
+  const CARD_COLORS = [0xFF1F6FD1, 0xFFC0262D, 0xFFE0A100, 0xFF0E8A6A, 0xFF6A4BC8, 0xFFE8730C, 0xFF333A4D];
+  const cardColor = c => "#" + ("000000" + ((Number(c.color) || CARD_COLORS[0]) % 0x1000000).toString(16)).slice(-6);
+  const newCardId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 12);
+  function eanOk(c) { const d = [...c].map(Number), last = d.pop(); let s = 0; d.reverse().forEach((v, i) => s += i % 2 === 0 ? v * 3 : v); return (10 - s % 10) % 10 === last; }
+  function guessFormat(code) { const c = String(code).replace(/\s/g, ""); if (/^\d+$/.test(c)) { if (c.length === 13 && eanOk(c)) return "EAN_13"; if (c.length === 8 && eanOk(c)) return "EAN_8"; if (c.length === 12 && eanOk(c)) return "UPC_A"; } return "CODE_128"; }
+  function pretty(code, f) { if (f === "EAN_13" && code.length === 13) return code[0] + " " + code.slice(1, 7) + " " + code.slice(7); if (f === "EAN_8" && code.length === 8) return code.slice(0, 4) + " " + code.slice(4); if (code.length > 8 && /^\d+$/.test(code)) return code.match(/.{1,4}/g).join(" "); return code; }
+  // code-barres redessiné (JsBarcode pour les codes à barres, qrcode.js pour le QR code)
+  const JSB = { EAN_13: "EAN13", EAN_8: "EAN8", UPC_A: "UPC", UPC_E: "UPCE", CODE_128: "CODE128", CODE_39: "CODE39", ITF: "ITF", CODABAR: "codabar" };
+  function barcodeHtml(c, big) {
+    if (!c.code) return "";
+    if (c.format === "QR_CODE") { try { const q = qrcode(0, "M"); q.addData(c.code); q.make(); return `<div class="bc qr">${q.createSvgTag({ cellSize: big ? 8 : 5, margin: 2, scalable: true })}</div>`; } catch { return ""; } }
+    if (!JSB[c.format] || !window.JsBarcode) return `<div class="bc none">Code ${esc(c.format.replace(/_/g, "-"))} : montrez le numéro.</div>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    try { JsBarcode(svg, c.code, { format: JSB[c.format], displayValue: false, margin: 8, height: big ? 140 : 80, width: big ? 3 : 2 }); } catch { try { JsBarcode(svg, c.code, { format: "CODE128", displayValue: false, margin: 8, height: big ? 140 : 80 }); } catch { return ""; } }
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    return `<div class="bc">${svg.outerHTML}</div>`;
+  }
+  // texte partagé (comme Cards.shareText) : lisible + lien qui ajoute les cartes dans ListUp
+  function b64u(str) { const b = new TextEncoder().encode(str); let s = ""; b.forEach(x => s += String.fromCharCode(x)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function unb64u(f) { let s = f.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const bin = atob(s); return new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))); }
+  function cardsShareText(cs, withPay) {
+    const text = cs.map(c => `💳 Carte de fidélité ${c.store}` + (c.code ? `\nNuméro : ${c.code}\nCode-barres : ${c.format.replace(/_/g, "-")}` : "") + (withPay && c.pay ? `\nCode de paiement : ${c.pay}` : "")).join("\n\n");
+    const wc = cs.filter(c => c.code); if (!wc.length) return text;
+    const a = wc.map(c => Object.assign({ s: c.store, n: c.code, f: c.format, c: Number(c.color) }, withPay && c.pay ? { p: c.pay } : {}));
+    return text + "\n\n" + (wc.length > 1 ? "Ajouter ces cartes à ListUp : " : "Ajouter la carte à ListUp : ") + "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/carte#" + b64u(JSON.stringify(a));
+  }
+  async function shareTextOut(t) {
+    if (navigator.share) { try { await navigator.share({ title: "ListUp", text: t }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
+    try { await navigator.clipboard.writeText(t); toast("Copié : collez-le dans un mail ou un message."); } catch { prompt("Copiez ce texte :", t); }
+  }
+  // cartes reçues (page « carte » ou texte collé) : à confirmer, sans doublon
+  function parseCardLink(text) {
+    const m = /carte#([A-Za-z0-9_-]+)/.exec(text || ""); if (!m) return null;
+    try { const a = JSON.parse(unb64u(m[1])); const out = a.filter(o => o && o.n).map((o, i) => ({ id: newCardId(), store: String(o.s || "").slice(0, 60), code: String(o.n).slice(0, 80), format: String(o.f || "CODE_128").slice(0, 20), color: Number(o.c) || CARD_COLORS[i % 7], photo: false, pay: String(o.p || "").replace(/\D/g, "").slice(0, 12) })); return out.length ? out : null; } catch { return null; }
+  }
+  function receiveCards(cs) {
+    const d = overlay(`<h2>${cs.length > 1 ? `Ajouter ces ${cs.length} cartes à Mes cartes ?` : "Ajouter cette carte à Mes cartes ?"}</h2>
+      <div>${cs.map(c => `<div>${esc(c.store || "Carte")} · …${esc(c.code.slice(-4))}${c.pay ? " · avec code de paiement" : ""}</div>`).join("")}</div>
+      <div class="acts"><button class="btn-line" data-x="no">Non</button><button class="btn-grad" data-x="ok">Ajouter</button></div>`);
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.x === "ok") { let n = 0; for (const c of cs) if (!S().cards.list.some(x => x.code === c.code && sameStore(x.store, c.store))) { LU.cardPut(c); n++; } toast(n === 0 ? "Déjà dans Mes cartes." : n === 1 ? "Carte ajoutée à Mes cartes." : `${n} cartes ajoutées à Mes cartes.`); }
+      d.close(); render();
+    });
+  }
+
+  let wallet = null; // null = fermé ; {pick:Set|null, pay:bool, detail:id|null}
+  function walletView() { wallet = { pick: null, pay: false }; drawWallet(); }
+  function drawWallet() {
+    let el = document.getElementById("wallet");
+    if (!wallet) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "wallet"; el.className = "veil top2"; document.body.appendChild(el); el.addEventListener("mousedown", e => { if (e.target === el) { wallet = null; drawWallet(); } }); el.addEventListener("click", walletClick); el.addEventListener("change", walletChange); }
+    const cs = S().cards.list, sel = wallet.pick;
+    const tiles = cs.map(c => { const on = !sel || sel.has(c.id); return `<div class="ctile ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">
+      <div class="ct">${findStore(c.store) && findStore(c.store).domain ? storeLogo(c.store, 26) : ""}<b>${esc(c.store || "Carte")}</b>${sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", "#fff", 16)}</button>`}</div>
+      <small>${c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : ""}</small></div>`; }).join("");
+    const n = sel ? sel.size : 0;
+    el.innerHTML = `<div class="dlg wallet" role="dialog" aria-modal="true">
+      <div class="dh">${sel ? `<button class="icon-del" data-w="cancel" aria-label="Annuler">${ic("x", "#5d6680", 24)}</button><h2 style="flex:1">Cartes à partager</h2>` : `<h2 style="flex:1">Mes cartes</h2>${cs.length ? `<button class="icon-btn" data-w="share" aria-label="Partager des cartes" title="Partager">${ic("sharei", BLUE)}</button>` : ""}<button class="icon-del" data-w="close" aria-label="Fermer">${ic("x", "#5d6680", 24)}</button>`}</div>
+      ${cs.length ? `<div class="ctiles">${tiles}</div>` : `<div class="muted">Aucune carte.</div>`}
+      ${sel ? `<div class="sel"><span>${n ? `${n} carte${n > 1 ? "s cochées" : " cochée"}` : "Aucune carte cochée"}</span><button class="lnk" data-w="all">${n === cs.length ? "Tout décocher" : "Tout cocher"}</button></div>
+        ${cs.some(c => sel.has(c.id) && c.pay) ? `<label class="cb"><input type="checkbox" id="wpay" ${wallet.pay ? "checked" : ""}> Avec les codes de paiement</label>` : ""}
+        <button class="btn-grad big" data-w="go" ${n ? "" : "disabled"}>${n ? `Partager ${n} carte${n > 1 ? "s" : ""}` : "Partager"}</button>` : `
+        <div class="sec" style="padding-left:0">AJOUTER UNE CARTE</div>
+        <button class="btn-grad big" data-w="scan">${ic("scan", "#fff", 20)} Scanner la carte</button>
+        <button class="btn-line wide" data-w="import">${ic("img", BLUE, 20)} Importer une carte</button>
+        <div style="display:flex;gap:8px"><button class="btn-line wide" data-w="type">${ic("kbd", BLUE, 20)} Saisir le numéro</button><button class="btn-line wide" data-w="photo">${ic("cam", BLUE, 20)} Photo de la carte</button></div>
+        <div class="muted small">${ic("lock", "#5d6680", 16)} Sur votre téléphone et ce PC (chiffré). Envoyées ailleurs seulement si vous les partagez.</div>`}
+      <input type="file" id="wimp" accept="image/*" hidden><input type="file" id="wph" accept="image/*" hidden></div>`;
+  }
+  function walletClick(e) {
+    const t = e.target.closest("[data-w],[data-ed],[data-c]"); if (!t) return;
+    const w = t.dataset.w;
+    if (t.dataset.ed) { e.stopPropagation(); cardDetail(t.dataset.ed); return; }
+    if (t.dataset.c && !w) { if (wallet.pick) { wallet.pick.has(t.dataset.c) ? wallet.pick.delete(t.dataset.c) : wallet.pick.add(t.dataset.c); drawWallet(); } else cardShow(t.dataset.c); return; }
+    if (w === "close") { wallet = null; drawWallet(); }
+    if (w === "share") { wallet.pick = new Set(); wallet.pay = false; drawWallet(); }
+    if (w === "cancel") { wallet.pick = null; drawWallet(); }
+    if (w === "all") { const cs = S().cards.list; wallet.pick = wallet.pick.size === cs.length ? new Set() : new Set(cs.map(c => c.id)); drawWallet(); }
+    if (w === "go") { const cs = S().cards.list.filter(c => wallet.pick.has(c.id)); if (cs.length) shareTextOut(cardsShareText(cs, wallet.pay)); wallet.pick = null; drawWallet(); }
+    if (w === "scan") scanCode("Scanner la carte", (code, f) => cardEdit({ id: newCardId(), store: "", code, format: f, color: CARD_COLORS[S().cards.list.length % 7], photo: false, pay: "" }, true));
+    if (w === "type") cardEdit({ id: newCardId(), store: "", code: "", format: "CODE_128", color: CARD_COLORS[S().cards.list.length % 7], photo: false, pay: "" }, true);
+    if (w === "import") document.getElementById("wimp").click();
+    if (w === "photo") document.getElementById("wph").click();
+  }
+  async function walletChange(e) {
+    const f = e.target.files && e.target.files[0]; if (!f) return; e.target.value = "";
+    const id = newCardId(), base = { id, store: "", code: "", format: "CODE_128", color: CARD_COLORS[S().cards.list.length % 7], photo: false, pay: "" };
+    if (e.target.id === "wph") { await LU.setCardPhoto(id, f); cardEdit(Object.assign(base, { photo: true }), true, f); return; }
+    toast("Lecture de l’image…");
+    const r = await readImageCode(f); toastEl.hidden = true;
+    if (r) cardEdit(Object.assign(base, { code: r.code, format: r.format }), true, null, "Lu sur l’image : code-barres. Vérifiez le numéro et le magasin.");
+    else { await LU.setCardPhoto(id, f); cardEdit(Object.assign(base, { photo: true }), true, f, "Rien de lu sur l’image : saisissez le numéro, ou gardez l’image pour la caisse."); }
+  }
+  // fiche d'une carte : magasin, numéro, code de paiement, couleur ; supprimer
+  function cardEdit(c, isNew, photo, note) {
+    let color = Number(c.color) || CARD_COLORS[0];
+    const d = overlay(`<div class="dh"><h2>Carte de fidélité</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer la carte">${ic("del", "#b42318", 24)}</button>`}</div>
+      ${note ? `<div class="hint">${esc(note)}</div>` : ""}
+      ${storeField(c.store)}
+      <label>Numéro<input type="text" id="cn" value="${esc(c.code)}" maxlength="80"></label>
+      <label>Code de paiement (facultatif)<input type="text" id="cp" value="${esc(c.pay || "")}" inputmode="numeric" maxlength="12" placeholder="Chiffres seulement"></label>
+      <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Couleur</div><div class="colors">${CARD_COLORS.map(k => `<button data-col="${k}" class="${k === color ? "on" : ""}" style="background:${cardColor({ color: k })}" aria-label="Couleur"></button>`).join("")}</div></div>
+      <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
+    storeHint(d);
+    d.querySelector("#cp").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, "").slice(0, 12));
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.col) { color = +b.dataset.col; d.querySelectorAll(".colors button").forEach(y => y.classList.toggle("on", y === b)); }
+      if (b.dataset.x === "cancel") { if (isNew && c.photo) LU.cardDelete(c.id); d.close(); }
+      if (b.dataset.x === "del") { if (confirm(`Supprimer la carte ${c.store} ?`)) { LU.cardDelete(c.id); d.close(); drawWallet(); } }
+      if (b.dataset.x === "ok") {
+        const store = d.querySelector("#store").value.trim(), code = d.querySelector("#cn").value.trim();
+        if (!store && !code && !c.photo) return;
+        const format = code === c.code && c.code ? c.format : guessFormat(code);
+        LU.cardPut(Object.assign({}, c, { store, code, format, color, pay: d.querySelector("#cp").value }));
+        d.close(); drawWallet(); render();
+      }
+    });
+  }
+  const closeTop = () => { const all = document.querySelectorAll(".veil.top2:not(#wallet)"); const v = all[all.length - 1]; if (v) v.remove(); };
+  // détail : code-barres, code de paiement caché, Montrer en caisse, Partager, Modifier
+  async function cardDetail(id) {
+    const c = S().cards.list.find(x => x.id === id); if (!c) return;
+    const ph = c.photo ? await LU.cardPhoto(c.id) : null;
+    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+      ${barcodeHtml(c, false)}${c.code ? `<div class="cnum">${esc(pretty(c.code, c.format))}</div>` : ""}
+      ${ph ? `<img class="cph" src="${URL.createObjectURL(ph)}" alt="Photo de la carte">` : ""}
+      ${c.pay ? `<div class="pay"><span>Code de paiement</span><b id="pv">••••</b><button class="icon-del" data-x="eye" aria-label="Voir le code">${ic("eye", BLUE, 22)}</button></div>` : ""}
+      <div class="muted small">${ic("lock", "#5d6680", 16)} Sur votre téléphone et ce PC. Envoyée ailleurs seulement si vous la partagez.</div>
+      <button class="btn-grad big" data-x="show">Montrer en caisse</button>
+      <div style="display:flex;gap:8px"><button class="btn-line wide" data-x="edit">${ic("edit", BLUE, 20)} Modifier</button><button class="btn-line wide" data-x="share">${ic("sharei", BLUE, 20)} Partager la carte</button></div>`);
+    let shown = false;
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.x === "x") d.close();
+      if (b.dataset.x === "eye") { shown = !shown; d.querySelector("#pv").textContent = shown ? c.pay : "••••"; b.innerHTML = ic(shown ? "eyeoff" : "eye", BLUE, 22); }
+      if (b.dataset.x === "show") cardShow(c.id);
+      if (b.dataset.x === "edit") { d.close(); cardEdit(c, false); }
+      if (b.dataset.x === "share") {
+        const s = overlay(`<h2>Partager la carte ${esc(c.store)}</h2>${c.code ? `<div>Numéro : ${esc(pretty(c.code, c.format))}</div>` : ""}
+          ${c.pay ? `<div><b>Code de paiement : ${esc(c.pay)}</b></div><label class="cb"><input type="checkbox" id="sp"> Partager aussi le code de paiement</label>` : ""}
+          <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="btn-grad" data-x="go">Partager</button></div>`);
+        s.addEventListener("click", ev => { const bb = ev.target.closest("button"); if (!bb) return; if (bb.dataset.x === "go") shareTextOut(cardsShareText([c], !!(s.querySelector("#sp") && s.querySelector("#sp").checked))); s.close(); });
+      }
+    });
+  }
+  // en caisse : plein écran blanc, gros code-barres, code de paiement caché
+  async function cardShow(id) {
+    const c = S().cards.list.find(x => x.id === id); if (!c) return;
+    const ph = c.photo ? await LU.cardPhoto(c.id) : null;
+    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 28)}</button></div>
+      ${barcodeHtml(c, true)}${c.code ? `<div class="cnum big">${esc(pretty(c.code, c.format))}</div>` : ""}
+      ${ph ? `<img class="cph" src="${URL.createObjectURL(ph)}" alt="Photo de la carte">` : ""}
+      ${c.pay ? `<div class="pay"><span>Code de paiement</span><b id="pv">••••</b><button class="icon-del" data-x="eye" aria-label="Voir le code">${ic("eye", BLUE, 22)}</button></div>` : ""}`, "show");
+    let shown = false;
+    d.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.x === "x") d.close(); if (b.dataset.x === "eye") { shown = !shown; d.querySelector("#pv").textContent = shown ? c.pay : "••••"; } });
+  }
+
+  // ------------------------------------------------------------ À propos (comme ui/About.kt)
+  const CHANGES = [
+    ["2.6.0", ["Mes cartes : bouton Partager en haut à droite. Cochez les cartes, puis envoyez-les par WhatsApp, mail… avec ou sans les codes de paiement.",
+      "Une carte reçue s’ajoute à Mes cartes en touchant le lien du message (après confirmation).",
+      "PC : mêmes fonctions et mêmes écrans que le téléphone (À propos, groupes de listes, magasin et logo, ⚠ des conflits, Diffuser mon organisation, journal des connexions, photos dans la fiche, suggestions, Repartir d’une liste, scan par la webcam).",
+      "PC : Mes cartes, chiffrées entre le téléphone et ses PC reliés. Les groupes et l’ordre des listes sont les mêmes sur le téléphone et le PC."]],
+  ];
+  function aboutView() {
+    const [v, lines] = CHANGES.find(c => c[0] === LU.VERSION) || CHANGES[0];
+    const d = overlay(`<button class="aclose" data-x="x" aria-label="Fermer">${ic("x", "#9aa3b5", 22)}</button>
+      <div class="awall"><img src="wallpaper.jpg" alt="ListUp"></div>
+      <div class="abody"><img class="aqr" src="qr.png" alt="QR code de téléchargement" title="Copier le lien de téléchargement" data-x="qr" role="button" tabindex="0">
+        <div class="adl">Télécharger ListUp</div><div class="aver">${esc(LU.VERSION)}</div>
+        <div class="anews"><b>Nouveautés de la version ${esc(v)}</b>${lines.map(l => `<div>•&nbsp;&nbsp;${esc(l)}</div>`).join("")}</div></div>`, "about");
+    d.addEventListener("click", e => {
+      const b = e.target.closest("[data-x]"); if (!b) return;
+      if (b.dataset.x === "x") d.close();
+      if (b.dataset.x === "qr") shareTextOut("📲 ListUp, l’appli de listes partagées (Android) :\nhttps://pascalcharleslevy-lang.github.io/liste-courses-partagee/");
+    });
+  }
+
+  // cartes reçues par la page « carte » (même site) ou collées
+  function checkImport() {
+    let f = null; try { f = localStorage.getItem("listup-pc-import"); localStorage.removeItem("listup-pc-import"); } catch {}
+    const cs = f && parseCardLink("carte#" + f); if (cs) receiveCards(cs);
+  }
+  document.addEventListener("paste", e => {
+    if (e.target.closest && e.target.closest("input,textarea")) return;
+    const t = e.clipboardData && e.clipboardData.getData("text"); const cs = parseCardLink(t);
+    if (cs && !cs.every(c => S().cards.list.some(x => x.code === c.code && sameStore(x.store, c.store)))) receiveCards(cs);
+  });
+
+  async function openDoc(st, t) {
+    toast("Ouverture…");
+    const b = await LU.ticketFile(st.id, t);
+    if (!b) { toast("Fichier pas encore disponible : le téléphone qui l’a ajouté doit être en ligne."); return; }
+    const u = URL.createObjectURL(b);
+    if (isImg(t) || (t.mime || "") === "application/pdf") window.open(u, "_blank", "noopener");
+    else { const a = document.createElement("a"); a.href = u; a.download = t.file || "document"; a.click(); }
+    toastEl.hidden = true;
+  }
+
   // menus
   let menuEl = null;
   function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
@@ -579,8 +1080,13 @@
       case "listmenu": {
         e.stopPropagation();
         const L = S().lists[id]; if (!L) return; const ls = LU.state(L);
+        const g = groupOf(id);
         menu(el, [
           { label: "Renommer", run: () => { const n = prompt("Nouveau nom", displayName(ls)); if (n && n.trim()) LU.rename(id, cap(n.trim())); } },
+          ...(ls.isTodo ? [] : [{ label: "Magasin…", run: () => storeDialog(ls) }]),
+          ...lay().groups.filter(x => x !== g).map(x => ({ label: `Ranger dans « ${x} »`, run: () => { setGroup(id, x); render(); } })),
+          { label: "Nouveau groupe…", run: () => { const n = prompt("Nouveau groupe", ""); if (n && n.trim()) { setGroup(id, cap(n.trim())); render(); } } },
+          ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
           { label: "Supprimer", red: true, run: () => {
             const shared = ls.members.filter(m => m.active).length > 1;
             if (confirm(shared ? `Vous désinscrire de « ${displayName(ls)} » ? La liste reste pour les autres participants.` : `Supprimer « ${displayName(ls)} » ?`)) LU.deleteList(id);
@@ -589,7 +1095,26 @@
         break;
       }
       case "newlist": newListDialog(); break;
-      case "order": S().first = v; S().todoFirst = v === "todo"; LU.save(); render(); break;
+      case "order": LU.setLay(Object.assign({}, lay(), { first: v })); render(); break;
+      case "about": aboutView(); break;
+      case "cards": walletView(); break;
+      case "showcard": { const cs = cardsFor(st && st.store); if (cs.length === 1) cardShow(cs[0].id); else menu(el, cs.map(c => ({ label: c.store + (c.code ? " · …" + c.code.slice(-4) : ""), run: () => cardShow(c.id) }))); break; }
+      case "groups": groupsDialog(); break;
+      case "fold-grp": { const l = JSON.parse(JSON.stringify(lay())); l.closed = l.closed.includes(v) ? l.closed.filter(x => x !== v) : l.closed.concat(v); LU.setLay(l); render(); break; }
+      case "grpmenu": {
+        e.stopPropagation();
+        menu(el, [
+          { label: "Renommer", run: () => {
+            const n = prompt("Renommer le groupe", v); const t = n && cap(n.trim());
+            if (!t || t === v || lay().groups.includes(t)) return;
+            const l = JSON.parse(JSON.stringify(lay()));
+            l.groups = l.groups.map(g => g === v ? t : g); for (const k of Object.keys(l.groupOf)) if (l.groupOf[k] === v) l.groupOf[k] = t;
+            l.closed = l.closed.map(g => g === v ? t : g); LU.setLay(l); render();
+          } },
+          { label: "Supprimer le groupe", red: true, run: () => deleteGroup(v) },
+        ]);
+        break;
+      }
       case "allmsg": {
         const ls = lists().filter(l => l.questions.length).sort((a, b) => LU.unread(b).length - LU.unread(a).length);
         menu(el, ls.length ? ls.map(l => { const n = LU.unread(l).length; return { label: displayName(l) + (n ? `  ·  ${n} non lu${n > 1 ? "s" : ""}` : ""), run: () => { ui.cur = l.id; saveUi(); render(); chatDialog(l.id, null); } }; }) : [{ label: "Aucun message pour l’instant", off: true }]);
@@ -599,6 +1124,14 @@
       case "chat": chatDialog(st.id, null); break;
       case "chatitem": chatDialog(st.id, id); break;
       case "status": LU.setStatus(st.id, id, v); break;
+      case "warn": {
+        const x = st.items.find(i => i.id === id); if (!x) break;
+        const c = LU.conflicts.find(c => c.itemId === id), d = dupsOf(x, st);
+        const msg = c ? c.text : `En double : ${[...new Set([x, ...d].map(i => i.addedBy || "?"))].join(" et ")} l’ont ajouté.`;
+        menu(el, [{ label: msg, off: true }, { label: "Garder", run: () => { LU.keepAlert([id, ...d.map(i => i.id)]); render(); } },
+          { label: "Retirer", red: true, run: () => { LU.deleteItem(st.id, id); LU.dismissConflict(id); if (d.length === 1) LU.keepAlert(d.map(i => i.id)); } }]);
+        break;
+      }
       case "postpone": postponeDialog(st, st.items.find(x => x.id === id)); break;
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
@@ -625,8 +1158,18 @@
         break;
       }
       case "pick": document.getElementById("file").click(); break;
-      case "opendoc": {
-        const t = st.tickets.find(x => x.id === id); if (!t) return;
+      case "journal": ui.journal = !ui.journal; render(); break;
+      case "broadcast": {
+        const others = st.members.filter(m => m.active && m.dev !== S().ident.dev).map(m => m.name).join(", ");
+        if (!confirm(`Diffuser votre organisation à ${others} ?\nCatégories et leur ordre, catégorie de chaque produit, ordre des produits. Chacun pourra accepter ou refuser.`)) break;
+        const prod = {}; st.items.forEach(x => prod[normalize(x.name)] = categoryOf(x));
+        const order = mine(st.id, st.items).slice().sort((a, b) => catIndex(categoryOf(a)) - catIndex(categoryOf(b))).map(x => x.id);
+        LU.broadcastLayout(st.id, cats(), prod, order); toast("Organisation envoyée");
+        break;
+      }
+      case "opendoc": { const t = st.tickets.find(x => x.id === id); if (t) openDoc(st, t); break; }
+      case "__unused": {
+        const t = null; if (!t) return;
         toast("Ouverture…");
         const b = await LU.ticketFile(st.id, t);
         if (!b) { toast("Fichier pas encore disponible : le téléphone qui l’a ajouté doit être en ligne."); return; }
@@ -650,8 +1193,8 @@
 
   // glisser-déposer : produits (ordre personnel, changement de catégorie), catégories, fichiers
   app.addEventListener("dragstart", e => {
-    const r = e.target.closest && e.target.closest("[data-item],[data-catdrag]"); if (!r) return;
-    dragging = r.dataset.item ? { item: r.dataset.item } : { cat: r.dataset.catdrag };
+    const r = e.target.closest && e.target.closest("[data-item],[data-catdrag],[data-list],[data-grpdrag]"); if (!r) return;
+    dragging = r.dataset.item ? { item: r.dataset.item, due: r.dataset.due } : r.dataset.list ? { list: r.dataset.list } : r.dataset.grpdrag ? { grp: r.dataset.grpdrag } : { cat: r.dataset.catdrag };
     e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", "x");
   });
   app.addEventListener("dragend", () => { dragging = null; document.querySelectorAll(".drag-over").forEach(x => x.classList.remove("drag-over")); if (renderPending) { renderPending = false; render(); } });
@@ -659,6 +1202,13 @@
     const drop = e.target.closest && e.target.closest("#drop");
     if (drop && !dragging) { e.preventDefault(); drop.classList.add("over"); return; }
     if (!dragging) return;
+    if (dragging.list || dragging.grp) {
+      const t = e.target.closest(dragging.list ? "[data-list],.gh,.sec" : ".grp"); if (!t) return;
+      e.preventDefault();
+      document.querySelectorAll(".drag-over").forEach(x => x.classList.remove("drag-over"));
+      (t.matches(".grp") ? t.querySelector(".gh") : t).classList.add("drag-over");
+      return;
+    }
     const t = e.target.closest(dragging.item ? "[data-item],.cat" : ".cat"); if (!t) return;
     e.preventDefault();
     document.querySelectorAll(".drag-over").forEach(x => x.classList.remove("drag-over"));
@@ -671,8 +1221,25 @@
     if (!dragging) return;
     e.preventDefault();
     const st = curList(); const d = dragging; dragging = null;
-    if (d.item && st) {
-      const target = e.target.closest("[data-item]"), sec = e.target.closest(".cat");
+    if (d.list) {
+      // écran Listes : déplacer une liste (avant celle visée), la ranger dans un groupe ou l'en sortir
+      const l = JSON.parse(JSON.stringify(lay()));
+      const target = e.target.closest("[data-list]"), gh = e.target.closest(".gh"), sec = e.target.closest(".sec");
+      const ids = arranged(lists()).map(x => x.id).filter(x => x !== d.list);
+      let at = target ? ids.indexOf(target.dataset.list) : ids.length; if (at < 0) at = ids.length;
+      ids.splice(at, 0, d.list); l.order = ids;
+      const before = groupOf(d.list);
+      const g = gh ? gh.parentElement.dataset.grp : target ? groupOf(target.dataset.list) : sec ? null : before;
+      if (g) l.groupOf[d.list] = g; else delete l.groupOf[d.list];
+      LU.setLay(l); if (before && !g) flashIds([d.list]);
+    } else if (d.grp) {
+      const sec = e.target.closest(".grp");
+      if (sec && sec.dataset.grp !== d.grp) { const l = JSON.parse(JSON.stringify(lay())); l.groups = l.groups.filter(x => x !== d.grp); l.groups.splice(l.groups.indexOf(sec.dataset.grp), 0, d.grp); LU.setLay(l); }
+    } else if (d.item && st) {
+      const target0 = e.target.closest("[data-item]"), sec = e.target.closest(".cat");
+      // tri par Échéance : on déplace seulement parmi les éléments de la même date (comme le téléphone)
+      const target = target0 && d.due != null && target0.dataset.due !== d.due ? null : target0;
+      if (d.due != null && !target) { render(); return; }
       const all = mine(st.id, st.items).map(x => x.id).filter(x => x !== d.item);
       let at = target ? all.indexOf(target.dataset.item) : -1;
       if (target && target.dataset.item === d.item) { render(); return; }
@@ -692,9 +1259,11 @@
 
   // ------------------------------------------------------------ démarrage
   LU.on(render);
-  LU.onLinked = () => { toast("PC relié."); render(); };
+  LU.onLinked = () => { toast("PC relié."); render(); checkImport(); };
   LU.onUnlinked = () => location.reload();
   setInterval(() => { if (!modal.innerHTML && !menuEl) render(); }, 60000); // surlignages qui s'éteignent
   render();
   LU.start();
+  if (S() && S().ident) checkImport();
+  LU.on(() => { if (wallet && !document.querySelector(".veil.top2:not(#wallet)")) drawWallet(); });
 })();

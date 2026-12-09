@@ -706,7 +706,7 @@ object Repo {
         saveListsLayout()
     }
 
-    // ---------- Onglet Listes : ordre et groupes, propres à ce téléphone (jamais synchronisés) ----------
+    // ---------- Onglet Listes : ordre et groupes, propres à ce téléphone et à ses PC reliés (jamais aux autres) ----------
 
     data class ListsLayout(
         val order: List<String> = emptyList(),
@@ -727,18 +727,40 @@ object Repo {
             val o = JSONObject(f.readText())
             fun arr(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
             val g = o.optJSONObject("groupOf") ?: JSONObject()
-            _listsLayout.value = ListsLayout(arr("order"), arr("groups"), g.keys().asSequence().associateWith { g.getString(it) }, arr("closed").toSet(),
-                o.optString("first", "").ifEmpty { if (o.optBoolean("todoFirst")) "todo" else "shop" })
+            _listsLayout.value = layoutFrom(o)
+            layoutAt = o.optLong("at")
         }
     }
 
-    private fun saveListsLayout() = runCatching {
+    private fun layoutFrom(o: JSONObject): ListsLayout {
+        fun arr(k: String) = o.optJSONArray(k)?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList()
+        val g = o.optJSONObject("groupOf") ?: JSONObject()
+        return ListsLayout(arr("order"), arr("groups"), g.keys().asSequence().associateWith { g.getString(it) }, arr("closed").toSet(),
+            o.optString("first", "").ifEmpty { if (o.optBoolean("todoFirst")) "todo" else "shop" })
+    }
+
+    /** Date de la dernière modification de l'écran Listes (la plus récente gagne entre le téléphone et ses PC). */
+    private var layoutAt = 0L
+
+    fun listsLayoutJson(): JSONObject {
         val l = _listsLayout.value
         val g = JSONObject(); l.groupOf.forEach { (k, v) -> g.put(k, v) }
-        listsFile.writeText(
-            JSONObject().put("order", JSONArray(l.order)).put("groups", JSONArray(l.groups))
-                .put("groupOf", g).put("closed", JSONArray(l.closed.toList())).put("first", l.first).put("todoFirst", l.first == "todo").toString()
-        )
+        return JSONObject().put("order", JSONArray(l.order)).put("groups", JSONArray(l.groups))
+            .put("groupOf", g).put("closed", JSONArray(l.closed.toList())).put("first", l.first).put("todoFirst", l.first == "todo").put("at", layoutAt)
+    }
+
+    /** Organisation de l'écran Listes reçue d'un PC relié : gardée si elle est plus récente. */
+    fun applyListsLayout(o: JSONObject) {
+        val at = o.optLong("at")
+        if (at <= layoutAt) return
+        _listsLayout.value = layoutFrom(o)
+        layoutAt = at
+        runCatching { listsFile.writeText(listsLayoutJson().toString()) }
+    }
+
+    private fun saveListsLayout() = runCatching {
+        layoutAt = maxOf(nowMs(), layoutAt + 1)
+        listsFile.writeText(listsLayoutJson().toString())
     }
 
     /** Les listes dans l'ordre choisi sur ce téléphone (les nouvelles en fin). */
