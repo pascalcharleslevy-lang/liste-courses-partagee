@@ -249,7 +249,7 @@ fun App() {
             title = { Text("${o.optString("who")} diffuse son organisation de « $lname »") },
             text = { Text("Catégories, leur ordre et ordre des produits. Accepter remplace votre organisation pour cette liste.") },
             dismissButton = { TextButton(onClick = { Repo.answerLayout(false) }) { Text("Refuser") } },
-            confirmButton = { Button(onClick = { Repo.answerLayout(true) }) { Text("Accepter") } },
+            confirmButton = { OkButton(onClick = { Repo.answerLayout(true) }) { Text("Accepter") } },
         )
     }
     LaunchedEffect(notice) {
@@ -279,7 +279,7 @@ fun App() {
             title = { Text(if (cs.size > 1) "Ajouter ces ${cs.size} cartes à Mes cartes ?" else "Ajouter cette carte à Mes cartes ?") },
             text = { Text(cs.joinToString("\n") { it.store.ifBlank { "Carte" } + " · …" + it.code.takeLast(4) + if (it.payCode.isNotEmpty()) " · avec code de paiement" else "" }) },
             confirmButton = {
-                Button(onClick = {
+                OkButton(onClick = {
                     val n = fr.pascal.listecourses.data.Cards.addReceived(cs)
                     receivedCards = null
                     Repo.notice.value = when { n == 0 -> "Déjà dans Mes cartes."; n == 1 -> "Carte ajoutée à Mes cartes."; else -> "$n cartes ajoutées à Mes cartes." }
@@ -297,7 +297,7 @@ fun App() {
             onDismissRequest = { Incoming.offer.value = null },
             title = { Text("Invitation copiée") },
             text = { Text(if (nm != null) "Rejoindre la liste « $nm » ?" else "Rejoindre cette liste ?") },
-            confirmButton = { Button(onClick = { Incoming.offer.value = null; Incoming.text.value = t }) { Text("Rejoindre") } },
+            confirmButton = { OkButton(onClick = { Incoming.offer.value = null; Incoming.text.value = t }) { Text("Rejoindre") } },
             dismissButton = { TextButton(onClick = { Incoming.offer.value = null }) { Text("Non") } },
         )
     }
@@ -472,7 +472,7 @@ fun App() {
                     val prog by platform.updateProgress.collectAsState()
                     Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Nouvelle version $v disponible", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                        if (prog == null) Button(onClick = { platform.installUpdate(updScope) }) { Text("Mettre à jour") }
+                        if (prog == null) OkButton(onClick = { platform.installUpdate(updScope) }) { Text("Mettre à jour") }
                     }
                     prog?.let { p -> LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) }
                 }
@@ -505,7 +505,7 @@ private fun NameScreen() {
             )
             Text("ListUp", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             OutlinedTextField(n, { n = cap(it) }, label = { Text("Votre prénom") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
-            GradientButton(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth().height(46.dp)) {
+            GradientButton(onClick = { Repo.setName(n) }, enabled = n.isNotBlank(), modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text("Continuer", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -648,9 +648,9 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 )
             },
             confirmButton = {
-                Button(
+                OkButton(
                     onClick = { groupDialog = null; freed(Repo.deleteGroup(g)) },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                    red = true,
                 ) { Text("Supprimer") }
             },
             dismissButton = { TextButton(onClick = { groupDialog = null }) { Text("Annuler") } },
@@ -659,7 +659,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             title = { Text("Renommer le groupe") },
             text = { OutlinedTextField(groupText, { groupText = cap(it) }, singleLine = true, keyboardOptions = CapKb) },
             confirmButton = {
-                Button(enabled = groupText.isNotBlank(), onClick = { Repo.renameGroup(g, groupText); groupDialog = null }) { Text("OK") }
+                OkButton(enabled = groupText.isNotBlank(), onClick = { Repo.renameGroup(g, groupText); groupDialog = null }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { groupDialog = null }) { Text("Annuler") } },
         )
@@ -746,7 +746,7 @@ private fun ListRow(
                 OutlinedTextField(text, { text = cap(it) }, singleLine = true, keyboardOptions = CapKb, placeholder = { if (dialog == "group") Text("Vacances") })
             },
             confirmButton = {
-                Button(enabled = text.isNotBlank(), onClick = {
+                OkButton(enabled = text.isNotBlank(), onClick = {
                     if (dialog == "rename") Repo.rename(l.id, text.trim()) else Repo.setListGroup(l.id, text.trim())
                     dialog = null
                 }) { Text("OK") }
@@ -760,9 +760,9 @@ private fun ListRow(
                 title = { Text("Supprimer « $nm » ?") },
                 text = { Text(if (shared) "Elle disparaît de ce téléphone ; les autres participants la gardent." else "Elle sera effacée définitivement.") },
                 confirmButton = {
-                    Button(
+                    OkButton(
                         onClick = { dialog = null; Repo.deleteList(l.id); platform.listsChanged() },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                        red = true,
                     ) { Text("Supprimer") }
                 },
                 dismissButton = { TextButton(onClick = { dialog = null }) { Text("Annuler") } },
@@ -810,7 +810,7 @@ private fun NewListDialog(lists: List<ListState>, kind: String, onDone: () -> ko
             }
         },
         confirmButton = {
-            Button(onClick = {
+            OkButton(onClick = {
                 val k = kind
                 val id = Repo.createList(name.ifBlank { when (k) { "todo" -> "À faire"; "action" -> "Actions"; else -> store.ifBlank { "Courses" } } }.trim(), from, onlyLater, k, if (k == "shop") store else "")
                 platform.listsChanged()
@@ -830,7 +830,7 @@ private fun GroupDialog(lists: List<ListState>, onDelete: (String) -> kotlin.Uni
     val layout by Repo.listsLayout.collectAsState()
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Groupes") },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) { Text("Groupes", modifier = Modifier.weight(1f)); CloseX(onDone) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom du groupe") }, keyboardOptions = CapKb, placeholder = { Text("Vacances") }, singleLine = true)
@@ -859,9 +859,8 @@ private fun GroupDialog(lists: List<ListState>, onDelete: (String) -> kotlin.Uni
             }
         },
         confirmButton = {
-            Button(enabled = name.isNotBlank() && pick.isNotEmpty(), onClick = { pick.forEach { Repo.setListGroup(it, name.trim()) }; onDone() }) { Text("Créer") }
+            OkButton(enabled = name.isNotBlank() && pick.isNotEmpty(), onClick = { pick.forEach { Repo.setListGroup(it, name.trim()) }; onDone() }) { Text("Créer") }
         },
-        dismissButton = { TextButton(onClick = onDone) { Text("Fermer") } },
     )
 }
 
@@ -897,7 +896,7 @@ private fun CategoryDialog(
     var free by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Row(verticalAlignment = Alignment.CenterVertically) { Text(title, modifier = Modifier.weight(1f)); CloseX(onDismiss) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!onlyNew) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -915,7 +914,7 @@ private fun CategoryDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
+        confirmButton = {},
     )
 }
 
@@ -1064,6 +1063,9 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     val listId = list.id
     val todoMode = list.isTodo
     val platform = LocalPlatform.current
+    // supprimer : toujours une confirmation (2.6.1)
+    var askDel by remember { mutableStateOf(false) }
+    if (askDel && item != null) ConfirmDelete("Supprimer « ${item.name} » ?", onYes = { askDel = false; Repo.deleteItem(listId, item.id); onDone() }, onNo = { askDel = false })
     var name by remember { mutableStateOf(item?.name ?: "") }
     var brand by remember { mutableStateOf(item?.brand ?: "") }
     var qty by remember { mutableStateOf(item?.let { formatQty(it.qty, it.unit).substringBefore(' ') } ?: "") }
@@ -1117,9 +1119,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
             // Modifier : supprimer = corbeille rouge seule, tout en haut à droite
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (item == null) "Ajouter" else "Modifier", modifier = Modifier.weight(1f))
-                if (item != null) IconButton(onClick = { Repo.deleteItem(listId, item.id); onDone() }, modifier = Modifier.size(RowBtn)) {
-                    Icon(Icons.Filled.Delete, "Supprimer", tint = Color(0xFFB42318))
-                }
+                if (item != null) TrashButton("Supprimer") { askDel = true }
             }
         },
         text = {
@@ -1239,7 +1239,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AttachFile, "Joindre un document", tint = CartBlue) } }
                 }
                 if (item == null && !todoMode) {
-                    OutlinedButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
+                    LineButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scanner un code-barres")
                     }
                     (msg ?: if (source.isNotEmpty()) "Code $code · $source" else null)?.let { Text(it, fontSize = 13.sp) }
@@ -1247,7 +1247,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
             }
         },
         confirmButton = {
-            Button(onClick = {
+            OkButton(onClick = {
                 val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
                 val n = name.trim(); val d = brand.trim()
                 if (n.isNotEmpty()) {
@@ -1310,9 +1310,9 @@ private fun ShareScreen(list: ListState) {
                 if (alone) Spacer(Modifier.width(0.dp))
                 else if (confirm == m.dev) {
                     TextButton(onClick = { confirm = null }) { Text("Annuler") }
-                    Button(onClick = { Repo.removeMember(list.id, m.dev, m.name); confirm = null },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text(if (self) "Se désinscrire" else "Retirer") }
-                } else OutlinedButton(onClick = { confirm = m.dev }) { Text(if (self) "Se désinscrire" else "Retirer") }
+                    OkButton(onClick = { Repo.removeMember(list.id, m.dev, m.name); confirm = null },
+                        red = true) { Text(if (self) "Se désinscrire" else "Retirer") }
+                } else LineButton(onClick = { confirm = m.dev }) { Text(if (self) "Se désinscrire" else "Retirer") }
             }
             // une personne, ses appareils : son téléphone et ses PC reliés (ListUp dans le navigateur)
             if (self) {
@@ -1329,7 +1329,7 @@ private fun ShareScreen(list: ListState) {
         item {
             GradientButton(onClick = {
                 platform.shareInvite(Repo.inviteText(list.id))
-            }, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+            }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Icon(Icons.Filled.Share, null, tint = Color.White); Spacer(Modifier.width(8.dp))
                 Text("Partager la liste", color = Color.White, fontWeight = FontWeight.SemiBold)
             }
@@ -1337,15 +1337,15 @@ private fun ShareScreen(list: ListState) {
         val others = active.filter { it.dev != Repo.deviceId }
         if (others.isNotEmpty()) item {
             var ask by remember { mutableStateOf(false) }
-            OutlinedButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth(), border = BorderStroke(1.5.dp, CartBlue)) {
-                Text("Diffuser mon organisation de liste", color = CartBlue, fontWeight = FontWeight.SemiBold)
+            LineButton(onClick = { ask = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Diffuser mon organisation de liste")
             }
             if (ask) AlertDialog(
                 onDismissRequest = { ask = false },
                 title = { Text("Diffuser votre organisation à ${others.joinToString(", ") { it.name }} ?") },
                 text = { Text("Catégories et leur ordre, catégorie de chaque produit, ordre des produits. Chacun pourra accepter ou refuser.") },
                 dismissButton = { TextButton(onClick = { ask = false }) { Text("Annuler") } },
-                confirmButton = { Button(onClick = { Repo.broadcastLayout(list.id); ask = false }) { Text("Diffuser") } },
+                confirmButton = { OkButton(onClick = { Repo.broadcastLayout(list.id); ask = false }) { Text("Diffuser") } },
             )
         }
         item { ConnJournal(list) }
@@ -1477,8 +1477,11 @@ private fun CatList(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(cat.uppercase() + " · " + xs.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
-                            if (xs.isEmpty()) IconButton(onClick = { Repo.dropEmptyCategory(list.id, cat) }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Filled.Delete, "Supprimer la catégorie $cat", tint = Color(0xFF8A9286), modifier = Modifier.size(20.dp))
+                            if (xs.isEmpty()) {
+                                // corbeille rouge comme partout, avec confirmation (2.6.1)
+                                var askDrop by remember(cat) { mutableStateOf(false) }
+                                TrashButton("Supprimer la catégorie $cat") { askDrop = true }
+                                if (askDrop) ConfirmDelete("Supprimer la catégorie « $cat » ?", onYes = { askDrop = false; Repo.dropEmptyCategory(list.id, cat) }, onNo = { askDrop = false })
                             }
                             Icon(
                                 if (shut) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown,
@@ -1622,7 +1625,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
             }
         },
         footer = {
-            item { OutlinedButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ Nouvelle catégorie") } }
+            item { LineButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ Nouvelle catégorie") } }
         },
     ) { x, handle, isNew ->
         ItemCard(
@@ -1988,7 +1991,7 @@ private fun PostponeDialog(list: ListState, x: Item, onDone: () -> kotlin.Unit) 
             }
         },
         confirmButton = {
-            Button(onClick = {
+            OkButton(onClick = {
                 if (prio != x.prio || due != x.due) Repo.editItem(
                     list.id, x.id, x.name, x.qty, x.unit, x.brand,
                     Repo.TodoInfo(x.assignee, prio, due),
@@ -2025,10 +2028,10 @@ private fun PhotosScreen(list: ListState) {
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { attach.pickImages() }, modifier = Modifier.weight(1f)) {
+                LineButton(onClick = { attach.pickImages() }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(6.dp)); Text("Galerie")
                 }
-                OutlinedButton(onClick = { attach.pickDocs() }, modifier = Modifier.weight(1f)) {
+                LineButton(onClick = { attach.pickDocs() }, modifier = Modifier.weight(1f)) {
                     Icon(Icons.Filled.AttachFile, null); Spacer(Modifier.width(6.dp)); Text("Document")
                 }
             }
@@ -2116,13 +2119,13 @@ private fun WarnButton(x: Item, conflicts: List<Conflict>, list: ListState, smal
                 Text(msg, fontSize = 13.sp)
                 Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { Repo.keepAlert(listOf(x.id) + dups.map { it.id }); show = false }) { Text("Garder") }
-                    Button(
+                    OkButton(
                         onClick = {
                             Repo.deleteItem(list.id, x.id); Repo.dismissConflict(x.id)
                             if (dups.size == 1) Repo.keepAlert(dups.map { it.id }) // il n'en reste qu'un : plus de doublon
                             show = false
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318)),
+                        red = true,
                     ) { Text("Retirer") }
                 }
             }
@@ -2147,7 +2150,7 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
     LaunchedEffect(list) { Repo.markSeen(list) }
     Scaffold(topBar = {
         TopAppBar(
-            navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Fermer") } },
+            navigationIcon = { IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue) } },
             title = {
                 Column {
                     Text("Messages", fontWeight = FontWeight.SemiBold)
@@ -2191,7 +2194,7 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
             Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(text, { text = it.copy(text = cap(it.text)) }, keyboardOptions = CapKb, placeholder = { Text("Votre question à tous") }, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(6.dp))
-                Button(onClick = {
+                OkButton(onClick = {
                     if (text.text.isNotBlank() && text.text.trim() != prefix.trim()) {
                         Repo.ask(list.id, text.text.trim(), itemId)
                         onClose()
@@ -2333,7 +2336,7 @@ private fun MonthCalendarDialog(initial: Long, onPick: (Long) -> kotlin.Unit, on
                 }
             }
         },
-        confirmButton = { GradientButton(onClick = { onPick(sel) }, modifier = Modifier) { Text("OK", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) } },
+        confirmButton = { OkButton(onClick = { onPick(sel) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
     )
 }

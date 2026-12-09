@@ -125,11 +125,11 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         }
                     }
                     IconButton(
-                        onClick = onCancel, modifier = Modifier.padding(12.dp).align(Alignment.TopStart),
+                        onClick = onCancel, modifier = Modifier.padding(12.dp).align(Alignment.TopStart).size(RowBtn),
                         colors = IconButtonDefaults.iconButtonColors(containerColor = Color(0x66000000)),
                     ) { Icon(Icons.Filled.Close, "Fermer", tint = Color.White) }
                     if (granted) IconButton(
-                        onClick = { platform.toggleTorch() }, modifier = Modifier.padding(12.dp).align(Alignment.TopEnd),
+                        onClick = { platform.toggleTorch() }, modifier = Modifier.padding(12.dp).align(Alignment.TopEnd).size(RowBtn),
                         colors = IconButtonDefaults.iconButtonColors(containerColor = Color(0x66000000)),
                     ) { Icon(Icons.Filled.FlashlightOn, "Lampe", tint = Color.White) }
                 }
@@ -141,7 +141,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                     ) {
                         Text("Aucune base ne connaît ce produit.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text("Saisissez-le : il sera retenu pour les prochains scans.", fontSize = 13.sp, color = Color(0xFF586055))
-                        Button(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Saisir à la main") }
+                        OkButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Saisir à la main") }
                         TextButton(onClick = { status.clear(); code = ""; phase = Phase.CAMERA }) { Text("Scanner un autre code") }
                     }
                 }
@@ -181,7 +181,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                             }
                         }
                         Spacer(Modifier.height(4.dp))
-                        androidx.compose.material3.OutlinedButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                        LineButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth()) {
                             Text(if (results.size > 1) "Aucun : retour à la saisie manuelle" else "Non : retour à la saisie manuelle")
                         }
                     }

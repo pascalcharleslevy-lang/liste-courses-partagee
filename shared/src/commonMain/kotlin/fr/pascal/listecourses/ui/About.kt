@@ -46,6 +46,13 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.1" to listOf(
+            "Même présentation sur tous les écrans : fond gris-bleu partout, boutons à contour bleu, bouton qui valide une fenêtre en dégradé bleu, gros boutons de même hauteur.",
+            "Supprimer demande toujours une confirmation (produit, tâche, carte, catégorie, liste, groupe) ; dans une fiche, c’est la corbeille rouge en haut à droite, carte comprise.",
+            "Fenêtres sans rien à enregistrer (Groupes, Catégorie, Messages sur PC) : elles se ferment par la croix en haut à droite.",
+            "Cette page : le nom ListUp est collé au logo, la version juste sous « Télécharger ListUp », la Sauvegarde tout en bas.",
+            "PC : fenêtres ListUp à la place des fenêtres grises du navigateur, tous les boutons carrés à la même taille, textes aux mêmes tailles que sur le téléphone.",
+        ),
         "2.6.0" to listOf(
             "Mes cartes : bouton Partager en haut à droite. Cochez les cartes, puis envoyez-les par WhatsApp, mail… avec ou sans les codes de paiement.",
             "Une carte reçue s’ajoute à Mes cartes en touchant le lien du message (après confirmation).",
@@ -179,7 +186,8 @@ fun AboutScreen(version: String, onClose: () -> Unit, onBackup: () -> Unit) {
             modifier = Modifier.offset(y = -up).width(w).height(h),
         )
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-            Spacer(Modifier.height(h * 0.605f - up))
+            // 2.6.1 : nom ListUp remonté dans l'image (collé au logo) ; QR 16 dp sous le nom
+            Spacer(Modifier.height(h * 0.58875f - up))
             // QR code (le plus petit possible : version 4, 33 modules + 2 de marge) vers la page de téléchargement
             // toucher le QR code : partager l'appli (mail, WhatsApp, SMS…)
             Image(
@@ -193,13 +201,11 @@ fun AboutScreen(version: String, onClose: () -> Unit, onBackup: () -> Unit) {
             )
             Text(
                 version, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp), textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp), textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.padding(horizontal = 16.dp)) { BackupAboutRow(onBackup) }
-            Spacer(Modifier.height(12.dp))
             Column(
-                Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(Color.White.copy(alpha = 0.08f))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
@@ -215,12 +221,14 @@ fun AboutScreen(version: String, onClose: () -> Unit, onBackup: () -> Unit) {
                     }
                 }
             }
+            // Sauvegarde tout en bas, sous les nouveautés (2.6.1)
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp)) { BackupAboutRow(onBackup) }
         }
         // seule fermeture : petite croix grise discrète, en haut à droite
         Box(
             Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(4.dp).size(46.dp)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Close, "Fermer", tint = Color(0xFF8A93A8), modifier = Modifier.size(20.dp)) }
+        ) { Icon(Icons.Filled.Close, "Fermer", tint = Color(0xFF8A93A8), modifier = Modifier.size(RowIcon)) }
     }
 }

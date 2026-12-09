@@ -224,7 +224,7 @@ fun StoreDialog(list: ListState, onDone: () -> Unit) {
         onDismissRequest = onDone,
         title = { Text("Magasin") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { StoreField(s) { s = it }; LinkedCardHint(s) } },
-        confirmButton = { Button(onClick = { Repo.setStore(list.id, s); onDone() }) { Text("OK") } },
+        confirmButton = { OkButton(onClick = { Repo.setStore(list.id, s); onDone() }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
     )
 }
@@ -572,7 +572,7 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = {
+            OkButton(onClick = {
                 platform.shareText(Cards.shareText(listOf(c), withPay))
                 onDone()
             }) { Text("Partager") }
@@ -598,7 +598,13 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
     val cancel = { if (isNew && initial.photo) Cards.photoFile(initial.id).delete(); onDone() }
     AlertDialog(
         onDismissRequest = cancel,
-        title = { Text("Carte de fidélité") },
+        title = {
+            // supprimer = corbeille rouge en haut à droite, comme les fiches produit et tâche (2.6.1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Carte de fidélité", modifier = Modifier.weight(1f))
+                if (!isNew) TrashButton("Supprimer la carte") { confirmDel = true }
+            }
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (imported != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -648,11 +654,10 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
                         )
                     }
                 }
-                if (!isNew) TextButton(onClick = { confirmDel = true }) { Text("Supprimer la carte", color = Color(0xFFB42318)) }
             }
         },
         confirmButton = {
-            Button(enabled = store.isNotBlank() && (code.isNotBlank() || initial.photo), onClick = {
+            OkButton(enabled = store.isNotBlank() && (code.isNotBlank() || initial.photo), onClick = {
                 val fmt = if (code == initial.code && initial.code.isNotEmpty()) initial.format else Cards.guessFormat(code)
                 // Code lu dans l'image importée : la carte s'affiche avec son code-barres, l'image n'est pas gardée.
                 val dropImage = imported?.barcode == true && initial.photo && code.isNotBlank()
@@ -667,7 +672,7 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
         onDismissRequest = { confirmDel = false },
         title = { Text("Supprimer la carte ${initial.store} ?") },
         confirmButton = {
-            Button(onClick = { Cards.delete(initial.id); confirmDel = false; onDone() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text("Supprimer") }
+            OkButton(onClick = { Cards.delete(initial.id); confirmDel = false; onDone() }, red = true) { Text("Supprimer") }
         },
         dismissButton = { TextButton(onClick = { confirmDel = false }) { Text("Annuler") } },
     )
