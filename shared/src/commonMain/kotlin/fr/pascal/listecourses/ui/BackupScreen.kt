@@ -184,7 +184,7 @@ fun BackupPasswordDialog(first: Boolean, change: Boolean, onDismiss: () -> Unit,
             }
         },
         confirmButton = {
-            Button(enabled = pw.isNotEmpty() && pw == confirm && (!change || current.isNotEmpty()), onClick = {
+            OkButton(enabled = pw.isNotEmpty() && pw == confirm && (!change || current.isNotEmpty()), onClick = {
                 if (change && !Backup.checkPassword(current)) { badCurrent = true; return@Button }
                 Backup.setPassword(pw)
                 onDone()
@@ -245,7 +245,7 @@ fun BackupScreen(onClose: () -> Unit) {
                         Text("sur ce téléphone", fontSize = 13.sp, color = BMuted)
                     }
                     // 2.5.6 : plus de gros bouton « Importer de Drive » ; la restauration est en bas (Nouveau téléphone)
-                    GradientButton(onClick = { need("save") }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                    GradientButton(onClick = { need("save") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                         Icon(Icons.Filled.CloudUpload, null, tint = Color.White); Spacer(Modifier.width(8.dp))
                         Text("Sauvegarder maintenant", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     }
@@ -262,7 +262,7 @@ fun BackupScreen(onClose: () -> Unit) {
                             )
                         }
                     }
-                    GradientButton(onClick = { need("save") }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                    GradientButton(onClick = { need("save") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                         Icon(Icons.Filled.CloudUpload, null, tint = Color.White); Spacer(Modifier.width(8.dp))
                         Text("Sauvegarder maintenant", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     }
@@ -386,7 +386,7 @@ private fun RestorePasswordDialog(file: PFile, onCancel: () -> Unit, onOpened: (
             }
         },
         confirmButton = {
-            Button(enabled = pw.isNotEmpty() && !busy, onClick = {
+            OkButton(enabled = pw.isNotEmpty() && !busy, onClick = {
                 busy = true
                 scope.launch {
                     try { onOpened(Backup.open(file, pw)) }
@@ -437,8 +437,8 @@ private fun RestorePreview(p: Backup.Preview, busy: Boolean, onCancel: () -> Uni
                 }
             }
             Box(Modifier.padding(12.dp)) {
-                if (p.empty) OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().height(RowBtn)) { Text("Fermer") }
-                else GradientButton(onClick = onApply, enabled = !busy, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                if (p.empty) LineButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Fermer") }
+                else GradientButton(onClick = onApply, enabled = !busy, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.Filled.CloudDownload, null, tint = Color.White); Spacer(Modifier.width(8.dp))
                     Text(if (busy) "Ajout en cours…" else "Ajouter au téléphone", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }

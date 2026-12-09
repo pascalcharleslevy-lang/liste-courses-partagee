@@ -80,7 +80,7 @@ fun PcScreen(onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Filled.ArrowBack, "Retour", tint = Blue) }
+                IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = Blue) }
                 Text("Relier un PC", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             Column(
@@ -144,7 +144,7 @@ fun PcScreen(onClose: () -> Unit) {
                                     fontSize = 13.sp, color = Muted,
                                 )
                             }
-                            OutlinedButton(onClick = { confirm = pc }, shape = RoundedCornerShape(12.dp)) { Text("Délier", color = Color(0xFFB42318)) }
+                            LineButton(onClick = { confirm = pc }, color = DangerRed) { Text("Délier") }
                         }
                     }
                 }
@@ -157,7 +157,7 @@ fun PcScreen(onClose: () -> Unit) {
             title = { Text("Délier ce PC ?") },
             text = { Text("Il n’aura plus accès à vos listes. Ses données y sont effacées dès qu’il est en ligne.") },
             confirmButton = {
-                Button(onClick = { PcLink.unlink(pc.pid); confirm = null }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB42318))) { Text("Délier") }
+                OkButton(onClick = { PcLink.unlink(pc.pid); confirm = null }, red = true) { Text("Délier") }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Annuler") } },
         )

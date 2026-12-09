@@ -14,7 +14,7 @@ private val Colors = lightColorScheme(
     onPrimary = Color.White,
     secondary = Color(0xFFA4510B),
     surface = Color(0xFFFFFFFF),
-    background = Color(0xFFF5F6F2),
+    background = Color(0xFFEEF1F8),
     surfaceVariant = Color(0xFFF1F3EE),
     secondaryContainer = Color(0xFFE4E9FA),
 )

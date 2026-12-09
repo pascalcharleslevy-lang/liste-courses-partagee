@@ -110,7 +110,7 @@
     S().closed = S().closed.filter(k => k.slice(k.indexOf("|") + 1) !== c);
     LU.save();
   }
-  function newCategory() { const n = prompt("Nouvelle catégorie"); return n && n.trim() ? addCategory(cap(n.trim())) : null; }
+  function newCategory(cb) { askText("Nouvelle catégorie", "", "Créer", n => cb(addCategory(n))); }
   function mine(listId, items) {
     const ord = S().order[listId]; if (!ord) return items;
     const pos = new Map(ord.map((id, i) => [id, i]));
@@ -250,7 +250,7 @@
       <div class="head"><button class="logo-btn" data-act="about" aria-label="À propos de ListUp"><img src="logo.png" alt=""></button><b>ListUp</b>
         <button class="icon-btn" style="margin-left:auto" data-act="cards" aria-label="Mes cartes de fidélité" title="Mes cartes">${ic("card", BLUE)}</button>
         <button class="icon-btn" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
-      <button class="btn-grad" data-act="newlist">+ Nouvelle liste</button>
+      <button class="btn-grad tall" data-act="newlist">+ Nouvelle liste</button>
       <div style="display:flex;gap:8px"><button class="btn-line grp" data-act="groups" ${ls.length ? "" : "disabled"}>+ Groupe</button><div class="seg">
         ${KINDS.map(([k, i, l]) => `<button class="${fk === k ? "on" : ""}" data-act="order" data-v="${k}" title="${l} en premier" aria-label="${l} en premier">${ic(i, fk === k ? "#fff" : BLUE, 20)}</button>`).join("")}</div></div>`;
     const lrow = l => {
@@ -302,18 +302,18 @@
 
   function buttons(x, st, status) {
     const unread = LU.unread(st).filter(u => u[1] === x.id).length;
-    const msg = !isShared(st) ? "" : `<button class="rb msg" data-act="chatitem" data-id="${x.id}" aria-label="Messages sur ${esc(x.name)}">${ic("msg", BLUE, 20)}${unread ? `<span class="badge">${unread}</span>` : ""}</button>`;
+    const msg = !isShared(st) ? "" : `<button class="rb msg" data-act="chatitem" data-id="${x.id}" aria-label="Messages sur ${esc(x.name)}">${ic("msg", BLUE, 24)}${unread ? `<span class="badge">${unread}</span>` : ""}</button>`;
     if (status === "todo") return msg +
-      `<button class="rb later" data-act="${st.isTodo ? "postpone" : "status"}" data-id="${x.id}" data-v="later" aria-label="Reporter ${esc(x.name)}">${ic("later", "#c46a12", 20)}</button>` +
-      `<button class="rb ok" data-act="status" data-id="${x.id}" data-v="cart" aria-label="${st.isTodo ? "Fait" : "Pris"} : ${esc(x.name)}">${ic("ok", "#fff", 20)}</button>`;
-    return msg + `<button class="rb back" data-act="status" data-id="${x.id}" data-v="todo" aria-label="Remettre ${esc(x.name)}">${ic("back", BLUE, 20)}</button>`;
+      `<button class="rb later" data-act="${st.isTodo ? "postpone" : "status"}" data-id="${x.id}" data-v="later" aria-label="Reporter ${esc(x.name)}">${ic("later", "#c46a12", 24)}</button>` +
+      `<button class="rb ok" data-act="status" data-id="${x.id}" data-v="cart" aria-label="${st.isTodo ? "Fait" : "Pris"} : ${esc(x.name)}">${ic("ok", "#fff", 24)}</button>`;
+    return msg + `<button class="rb back" data-act="status" data-id="${x.id}" data-v="todo" aria-label="Remettre ${esc(x.name)}">${ic("back", BLUE, 24)}</button>`;
   }
   // ⚠ : produit en double, ou touché par deux personnes pendant une coupure (comme WarnButton)
   const dupsOf = (x, st) => S().ok.includes(x.id) ? [] : st.items.filter(i => i.id !== x.id && !S().ok.includes(i.id) && normalize(i.name) === normalize(x.name));
   function warnBtn(x, st) {
     const c = LU.conflicts.find(c => c.itemId === x.id), d = dupsOf(x, st);
     if (!c && !d.length) return "";
-    return `<button class="rb warn" data-act="warn" data-id="${x.id}" aria-label="Alerte sur ${esc(x.name)}">${ic("warn", "#c2410c", 20)}</button>`;
+    return `<button class="rb warn" data-act="warn" data-id="${x.id}" aria-label="Alerte sur ${esc(x.name)}">${ic("warn", "#c2410c", 24)}</button>`;
   }
   // dernière photo jointe au produit, en vignette
   function photoBadge(x, st) {
@@ -348,14 +348,14 @@
     const cs = status === "todo" ? cats().filter(c => byCat.has(c) || ownCat(c) || keptCats(st.id).includes(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
     const keys = cs.map(c => ui.tab + "|" + c);
     const label = `<b>${rows.length}</b> produit${rows.length > 1 ? "s" : ""} dans <b>${byCat.size}</b> catégorie${byCat.size > 1 ? "s" : ""}`;
-    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-line" data-act="newcat">+ Nouvelle catégorie</button><button class="btn-grad right" data-act="add">+ Ajouter</button>` : "");
+    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-line" data-act="newcat">+ Nouvelle catégorie</button><button class="btn-grad tall right" data-act="add">+ Ajouter</button>` : "");
     if (!cs.length) return html + `<div class="empty">${status === "todo" ? "Rien à prendre." : status === "later" ? "Rien de reporté." : "Rien dans le caddie."}</div>`;
     const closed = new Set(S().closed);
     html += `<div class="grid">`;
     for (const c of cs) {
       const xs = byCat.get(c) || [], k = ui.tab + "|" + c, shut = closed.has(k);
       const hasNew = xs.some(x => hl.has(x.id));
-      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}${xs.length ? "" : `<button class="icon-del" style="margin-left:auto" data-act="delcat" data-v="${esc(c)}" aria-label="Supprimer la catégorie ${esc(c)}" title="Supprimer la catégorie">${ic("del", "#8a9286", 20)}</button>`}</div>`;
+      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}${xs.length ? "" : `<button class="icon-del" style="margin-left:auto" data-act="delcat" data-v="${esc(c)}" aria-label="Supprimer la catégorie ${esc(c)}" title="Supprimer la catégorie">${ic("del", "#b42318", 24)}</button>`}</div>`;
       if (!shut) html += xs.map(x => row(x, st, status, hl, `<span>${esc(detail(x))}</span>` + (status === "todo" ? "" :
         `<span style="color:${status === "cart" ? BLUE : "#a4510b"}">${status === "cart" ? "Pris par " : "Reporté par "}${esc(byName(x))} · ${hourOf(x.statusAt)}</span>`))).join("");
       html += `</section>`;
@@ -404,7 +404,7 @@
     const sl = [["req", "Demandeur"], ...(st.isAction ? [["asked", "Demande"]] : []), ["person", "Responsable"], ["date", "Échéance"], ["prio", "Priorité"]];
     const per = Math.ceil(sl.length / 2), lines = [sl.slice(0, per), sl.slice(per)];
     const sorts = `<div class="sorts">${lines.map(line => `<div class="sline">${line.map(([k, l]) => `<button class="${so.k === k ? "on" : ""}" data-act="sort" data-v="${k}">${l}${so.k === k ? (so.asc ? " ↓" : " ↑") : ""}</button>`).join("")}</div>`).join("")}</div>`;
-    let html = countBar(n, label, [], sorts + (status === "todo" ? `<button class="btn-grad right" data-act="add">+ Ajouter</button>` : ""));
+    let html = countBar(n, label, [], sorts + (status === "todo" ? `<button class="btn-grad tall right" data-act="add">+ Ajouter</button>` : ""));
     if (!n) return html + `<div class="empty">${status === "todo" ? "Rien à faire." : status === "later" ? "Rien de reporté." : "Rien de fait pour l’instant."}</div>`;
     html += `<div class="grid">`;
     for (const [t, xs] of groups) {
@@ -435,7 +435,7 @@
         ${pcs.map(p => `<div class="dev"><span class="k">PC</span>${bubble("net")}${p.ver ? `<small>${esc(p.ver)}</small>` : ""}</div>`).join("")}
       </div>`;
     }
-    html += `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-grad" data-act="sharelist">Partager la liste</button><button class="btn-line" style="height:46px" data-act="invite">Copier le lien</button></div>`;
+    html += `<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn-grad tall" data-act="sharelist">Partager la liste</button><button class="btn-line" style="height:46px" data-act="invite">Copier le lien</button></div>`;
     const others = active.filter(m => m.dev !== id.dev);
     if (others.length && !st.isTodo) html += `<button class="btn-line wide" data-act="broadcast">Diffuser mon organisation de liste</button>`;
     // journal des connexions (tenu par ce PC), replié par défaut
@@ -513,7 +513,7 @@
     if (!x) return;
     let pr = Math.min(3, Math.max(1, x.prio || 2));
     const d = dialog(`<h2>Reporter</h2><b>${esc(x.name)}</b>
-      <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Date d’objectif</div><div class="dw"><input type="date" id="due" value="${isoDay(x.due)}" aria-label="Date d’objectif"><button class="clr" data-x="clr" aria-label="Effacer la date" title="Effacer la date">${ic("x", "#4a5370", 20)}</button></div></div>
+      <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Date d’objectif</div><div class="dw"><input type="date" id="due" value="${isoDay(x.due)}" aria-label="Date d’objectif"><button class="clr" data-x="clr" aria-label="Effacer la date" title="Effacer la date">${ic("x", "#4a5370", 24)}</button></div></div>
       <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Priorité</div><div class="chips" id="prio">${[3, 2, 1].map(p => `<button data-p="${p}" class="${p === pr ? "on" : ""}" style="${p === pr ? `background:${prio(p)[1]};border-color:${prio(p)[1]}` : ""}">${prio(p)[0]}</button>`).join("")}</div></div>
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
     d.addEventListener("click", e => {
@@ -555,7 +555,7 @@
     // dates : 0 = aucune ; chacune s'efface par sa croix (2.5.6)
     const dates = { due: x.due || 0, asked: isNew ? todayUtc() : askedDay(x) };
     let calFor = null;
-    const dateBlock = (f, label) => `<div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">${label}</div><div class="dw"><button class="btn-line datebtn" data-x="date" data-f="${f}">${ic("cal", BLUE, 20)}<span id="${f}Txt"></span></button><button class="clr" data-x="clr" data-f="${f}" aria-label="Effacer la date" title="Effacer la date">${ic("x", "#4a5370", 20)}</button></div><div id="calbox-${f}"></div></div>`;
+    const dateBlock = (f, label) => `<div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">${label}</div><div class="dw"><button class="btn-line datebtn" data-x="date" data-f="${f}">${ic("cal", BLUE, 20)}<span id="${f}Txt"></span></button><button class="clr" data-x="clr" data-f="${f}" aria-label="Effacer la date" title="Effacer la date">${ic("x", "#4a5370", 24)}</button></div><div id="calbox-${f}"></div></div>`;
     const respNames = [...new Set([...st.items.flatMap(i => [st.isAction ? (i.to || "").trim() : "", (i.req || "").trim()]), ...st.members.filter(m => m.active).map(m => m.name)].filter(Boolean))];
     let unit = x.unit, pr = Math.min(3, Math.max(1, x.prio || 2));
     const curCat = isNew ? "" : categoryOf(x);
@@ -632,10 +632,12 @@
     const sel = d.querySelector("#cat");
     if (sel) sel.addEventListener("change", () => {
       if (sel.value !== "+new") return;
-      const c = newCategory();
-      if (!c) { sel.value = curCat; return; }
-      if (![...sel.options].some(o => o.value === c)) sel.add(new Option(c, c), sel.options[sel.options.length - 1]);
-      sel.value = c;
+      sel.value = curCat;
+      newCategory(c => {
+        if (!c) return;
+        if (![...sel.options].some(o => o.value === c)) sel.add(new Option(c, c), sel.options[sel.options.length - 1]);
+        sel.value = c;
+      });
     });
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -651,7 +653,7 @@
       if (b.dataset.doc) { const t = st.tickets.find(t => t.id === b.dataset.doc); if (t) openDoc(st, t); }
       if (b.dataset.x === "scan") scanProduct(p => { code = p.code; source = p.source; fill(p); if (p.ray) ray = p.ray; });
       if (b.dataset.x === "cancel") close();
-      if (b.dataset.x === "del") { if (confirm(`Supprimer « ${x.name} » ?`)) { LU.deleteItem(st.id, x.id); close(); } }
+      if (b.dataset.x === "del") askConfirm(`Supprimer « ${x.name} » ?`, "", "Supprimer", () => { LU.deleteItem(st.id, x.id); close(); });
       if (b.dataset.x === "ok") {
         const name = d.querySelector("#nm").value.trim(); if (!name) return;
         const f = { name, brand: d.querySelector("#brand").value.trim(), qty: 1, unit: "piece" };
@@ -691,7 +693,7 @@
     const typing = d.querySelector("input:focus");
     if (typing && !first) return; // ne pas effacer une réponse en cours
     const when = t => new Date(t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    d.innerHTML = `<h2>${item ? esc(item.name) : "Messages · " + esc(displayName(st))}</h2>
+    d.innerHTML = `<div class="dh"><h2>${item ? esc(item.name) : "Messages · " + esc(displayName(st))}</h2><button class="icon-del" data-x="cancel" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
       <form id="ask" style="display:flex;gap:8px"><input type="text" id="q" placeholder="${item ? "Message sur ce produit" : "Message à tous"}" style="flex:1;border:1px solid #dfe4f0;border-radius:10px;padding:10px 12px"><button class="btn-grad">Envoyer</button></form>
       ${qs.length ? "" : `<div class="empty" style="padding:8px 0">Aucun message.</div>`}
       ${qs.map(q => {
@@ -699,8 +701,7 @@
         return `<div class="q"><div class="who">${unread.has(q.id) ? `<span class="new">● </span>` : ""}${esc(q.who)} · ${when(q.at)}${it && !item ? " · " + esc(it.name) : ""}</div><div>${esc(q.text)}</div>
         ${q.answers.map(a => `<div class="ans"><div class="who">${esc(a.who)} · ${when(a.at)}</div>${esc(a.text)}</div>`).join("")}
         <form data-q="${q.id}"><input type="text" placeholder="Répondre"><button class="btn-line">Répondre</button></form></div>`;
-      }).join("")}
-      <div class="acts"><button class="btn-line" data-x="cancel">Fermer</button></div>`;
+      }).join("")}`;
     LU.markSeen(st);
     capInput(d.querySelector("#q"));
     if (first) d.querySelector("#q").focus();
@@ -716,22 +717,23 @@
   function deleteGroup(g) {
     const inside = lists().filter(l => groupOf(l.id) === g);
     const msg = inside.length ? (inside.length > 1 ? `Les ${inside.length} listes du groupe` : "La liste du groupe") + ` (${inside.map(displayName).join(", ")}) ` + (inside.length > 1 ? "sont gardées : elles sortent du groupe." : "est gardée : elle sort du groupe.") : "Ce groupe est vide.";
-    if (!confirm(`Supprimer « ${g} » ?\n${msg}`)) return;
+    askConfirm(`Supprimer « ${g} » ?`, msg, "Supprimer", () => {
     const l = JSON.parse(JSON.stringify(lay()));
     const freed = Object.keys(l.groupOf).filter(k => l.groupOf[k] === g);
     l.groups = l.groups.filter(x => x !== g); freed.forEach(k => delete l.groupOf[k]); l.closed = l.closed.filter(x => x !== g);
     LU.setLay(l); flashIds(freed); render();
+    });
   }
   // « + Groupe » : tous les groupes (corbeille), ranger des listes dans un nouveau groupe
   function groupsDialog() {
     const ls = arranged(lists());
     let pick = new Set();
-    const d = dialog(`<h2>Groupes</h2>
+    const d = dialog(`<div class="dh"><h2>Groupes</h2><button class="icon-del" data-x="cancel" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
       <div id="glist"></div>
       <label>Nouveau groupe<input type="text" id="gn" maxlength="60" placeholder="Vacances"></label>
       <div style="font-size:13px;color:#5d6680">Listes à y ranger</div><div class="chips" id="gl">${ls.map(l => `<button data-l="${l.id}">${esc(displayName(l))}</button>`).join("")}</div>
-      <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Fermer</button><button class="btn-grad" data-x="ok">Créer</button></div>`);
-    const drawG = () => { d.querySelector("#glist").innerHTML = lay().groups.map(g => `<div class="gline">${ic("folder", BLUE, 18)}<span>${esc(g)} · ${ls.filter(l => groupOf(l.id) === g).length}</span><button class="icon-del" data-del="${esc(g)}" aria-label="Supprimer le groupe ${esc(g)}">${ic("del", "#b42318", 20)}</button></div>`).join(""); };
+      <div class="acts"><span class="grow"></span><button class="btn-grad" data-x="ok">Créer</button></div>`);
+    const drawG = () => { d.querySelector("#glist").innerHTML = lay().groups.map(g => `<div class="gline">${ic("folder", BLUE, 18)}<span>${esc(g)} · ${ls.filter(l => groupOf(l.id) === g).length}</span><button class="icon-del" data-del="${esc(g)}" aria-label="Supprimer le groupe ${esc(g)}">${ic("del", "#b42318", 24)}</button></div>`).join(""); };
     drawG(); capInput(d.querySelector("#gn"));
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -770,6 +772,26 @@
     dlg.close = () => { if (dlg.onclose) dlg.onclose(); v.remove(); };
     v.addEventListener("mousedown", e => { if (e.target === v) dlg.close(); });
     return dlg;
+  }
+  // 2.6.1 : fenêtres ListUp à la place des fenêtres grises du navigateur (confirm / prompt)
+  function askConfirm(title, text, yes, onYes, red = true) {
+    const d = overlay(`<h2>${esc(title)}</h2>${text ? `<div class="muted">${esc(text)}</div>` : ""}
+      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="${red ? "btn-red" : "btn-grad"}" data-x="ok">${esc(yes)}</button></div>`);
+    d.addEventListener("click", e => { const b = e.target.closest("[data-x]"); if (!b) return; d.close(); if (b.dataset.x === "ok") onYes(); });
+    d.querySelector("[data-x='ok']").focus();
+  }
+  function askText(title, value, yes, onOk) {
+    const d = overlay(`<h2>${esc(title)}</h2><input type="text" id="at" maxlength="80">
+      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="btn-grad" data-x="ok">${esc(yes)}</button></div>`);
+    const i = d.querySelector("#at"); i.value = value || ""; capInput(i); i.focus(); i.select();
+    const go = () => { const v = i.value.trim(); if (!v) return; d.close(); onOk(cap(v)); };
+    d.addEventListener("click", e => { const b = e.target.closest("[data-x]"); if (!b) return; if (b.dataset.x === "ok") go(); else d.close(); });
+    i.addEventListener("keydown", e => { if (e.key === "Enter") go(); if (e.key === "Escape") d.close(); });
+  }
+  function showCopy(title, t) {
+    const d = overlay(`<div class="dh"><h2>${esc(title)}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div><textarea readonly id="ct"></textarea>`);
+    const a = d.querySelector("#ct"); a.value = t; a.focus(); a.select();
+    d.addEventListener("click", e => { if (e.target.closest("[data-x='x']")) d.close(); });
   }
 
   // ------------------------------------------------------------ scanner par la webcam (ZXing, chargé à la demande)
@@ -882,7 +904,7 @@
   }
   async function shareTextOut(t) {
     if (navigator.share) { try { await navigator.share({ title: "ListUp", text: t }); return; } catch (e) { if (e && e.name === "AbortError") return; } }
-    try { await navigator.clipboard.writeText(t); toast("Copié : collez-le dans un mail ou un message."); } catch { prompt("Copiez ce texte :", t); }
+    try { await navigator.clipboard.writeText(t); toast("Copié : collez-le dans un mail ou un message."); } catch { showCopy("Copiez ce texte", t); }
   }
   // cartes reçues (page « carte » ou texte collé) : à confirmer, sans doublon
   function parseCardLink(text) {
@@ -964,7 +986,7 @@
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.col) { color = +b.dataset.col; d.querySelectorAll(".colors button").forEach(y => y.classList.toggle("on", y === b)); }
       if (b.dataset.x === "cancel") { if (isNew && c.photo) LU.cardDelete(c.id); d.close(); }
-      if (b.dataset.x === "del") { if (confirm(`Supprimer la carte ${c.store} ?`)) { LU.cardDelete(c.id); d.close(); drawWallet(); } }
+      if (b.dataset.x === "del") askConfirm(`Supprimer la carte ${c.store} ?`, "", "Supprimer", () => { LU.cardDelete(c.id); d.close(); drawWallet(); });
       if (b.dataset.x === "ok") {
         const store = d.querySelector("#store").value.trim(), code = d.querySelector("#cn").value.trim();
         if (!store && !code && !c.photo) return;
@@ -1005,7 +1027,7 @@
   async function cardShow(id) {
     const c = S().cards.list.find(x => x.id === id); if (!c) return;
     const ph = c.photo ? await LU.cardPhoto(c.id) : null;
-    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 28)}</button></div>
+    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
       ${barcodeHtml(c, true)}${c.code ? `<div class="cnum big">${esc(pretty(c.code, c.format))}</div>` : ""}
       ${ph ? `<img class="cph" src="${URL.createObjectURL(ph)}" alt="Photo de la carte">` : ""}
       ${c.pay ? `<div class="pay"><span>Code de paiement</span><b id="pv">••••</b><button class="icon-del" data-x="eye" aria-label="Voir le code">${ic("eye", BLUE, 22)}</button></div>` : ""}`, "show");
@@ -1015,6 +1037,11 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.6.1", ["Même présentation sur tous les écrans : fond gris-bleu partout, boutons à contour bleu, bouton qui valide une fenêtre en dégradé bleu, gros boutons de même hauteur.",
+      "Supprimer demande toujours une confirmation (produit, tâche, carte, catégorie, liste, groupe) ; dans une fiche, c’est la corbeille rouge en haut à droite, carte comprise.",
+      "Fenêtres sans rien à enregistrer (Groupes, Catégorie, Messages sur PC) : elles se ferment par la croix en haut à droite.",
+      "Cette page : le nom ListUp est collé au logo, la version juste sous « Télécharger ListUp », la Sauvegarde tout en bas.",
+      "PC : fenêtres ListUp à la place des fenêtres grises du navigateur, tous les boutons carrés à la même taille, textes aux mêmes tailles que sur le téléphone."]],
     ["2.6.0", ["Mes cartes : bouton Partager en haut à droite. Cochez les cartes, puis envoyez-les par WhatsApp, mail… avec ou sans les codes de paiement.",
       "Une carte reçue s’ajoute à Mes cartes en touchant le lien du message (après confirmation).",
       "PC : mêmes fonctions et mêmes écrans que le téléphone (À propos, groupes de listes, magasin et logo, ⚠ des conflits, Diffuser mon organisation, journal des connexions, photos dans la fiche, suggestions, Repartir d’une liste, scan par la webcam).",
@@ -1022,7 +1049,7 @@
   ];
   function aboutView() {
     const [v, lines] = CHANGES.find(c => c[0] === LU.VERSION) || CHANGES[0];
-    const d = overlay(`<button class="aclose" data-x="x" aria-label="Fermer">${ic("x", "#9aa3b5", 22)}</button>
+    const d = overlay(`<button class="aclose" data-x="x" aria-label="Fermer">${ic("x", "#9aa3b5", 24)}</button>
       <div class="awall"><img src="wallpaper.jpg" alt="ListUp"></div>
       <div class="abody"><img class="aqr" src="qr.png" alt="QR code de téléchargement" title="Copier le lien de téléchargement" data-x="qr" role="button" tabindex="0">
         <div class="adl">Télécharger ListUp</div><div class="aver">${esc(LU.VERSION)}</div>
@@ -1082,14 +1109,14 @@
         const L = S().lists[id]; if (!L) return; const ls = LU.state(L);
         const g = groupOf(id);
         menu(el, [
-          { label: "Renommer", run: () => { const n = prompt("Nouveau nom", displayName(ls)); if (n && n.trim()) LU.rename(id, cap(n.trim())); } },
+          { label: "Renommer", run: () => askText("Renommer la liste", displayName(ls), "OK", n => LU.rename(id, n)) },
           ...(ls.isTodo ? [] : [{ label: "Magasin…", run: () => storeDialog(ls) }]),
           ...lay().groups.filter(x => x !== g).map(x => ({ label: `Ranger dans « ${x} »`, run: () => { setGroup(id, x); render(); } })),
-          { label: "Nouveau groupe…", run: () => { const n = prompt("Nouveau groupe", ""); if (n && n.trim()) { setGroup(id, cap(n.trim())); render(); } } },
+          { label: "Nouveau groupe…", run: () => askText("Nouveau groupe", "", "Créer", n => { setGroup(id, n); render(); }) },
           ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
           { label: "Supprimer", red: true, run: () => {
             const shared = ls.members.filter(m => m.active).length > 1;
-            if (confirm(shared ? `Vous désinscrire de « ${displayName(ls)} » ? La liste reste pour les autres participants.` : `Supprimer « ${displayName(ls)} » ?`)) LU.deleteList(id);
+            askConfirm(`Supprimer « ${displayName(ls)} » ?`, shared ? "Elle disparaît de ce PC et du téléphone ; les autres participants la gardent." : "Elle sera effacée définitivement.", "Supprimer", () => LU.deleteList(id));
           } },
         ]);
         break;
@@ -1104,13 +1131,12 @@
       case "grpmenu": {
         e.stopPropagation();
         menu(el, [
-          { label: "Renommer", run: () => {
-            const n = prompt("Renommer le groupe", v); const t = n && cap(n.trim());
+          { label: "Renommer", run: () => askText("Renommer le groupe", v, "OK", t => {
             if (!t || t === v || lay().groups.includes(t)) return;
             const l = JSON.parse(JSON.stringify(lay()));
             l.groups = l.groups.map(g => g === v ? t : g); for (const k of Object.keys(l.groupOf)) if (l.groupOf[k] === v) l.groupOf[k] = t;
             l.closed = l.closed.map(g => g === v ? t : g); LU.setLay(l); render();
-          } },
+          }) },
           { label: "Supprimer le groupe", red: true, run: () => deleteGroup(v) },
         ]);
         break;
@@ -1136,35 +1162,36 @@
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
-      case "newcat": { if (newCategory()) render(); break; }
-      case "delcat": { e.stopPropagation(); const st = curList(); if (st) dropEmptyCategory(st, v); else removeCategory(v); render(); break; }
+      case "newcat": { newCategory(c => { if (c) render(); }); break; }
+      case "delcat": { e.stopPropagation(); const st = curList(); askConfirm(`Supprimer la catégorie « ${v} » ?`, "", "Supprimer", () => { if (st) dropEmptyCategory(st, v); else removeCategory(v); render(); }); break; }
       case "foldall": { const keys = JSON.parse(el.dataset.keys); const c = new Set(S().closed); keys.forEach(k => v === "1" ? c.add(k) : c.delete(k)); S().closed = [...c]; LU.save(); render(); break; }
       case "sort": { const status = ui.tab === "shop" ? "todo" : ui.tab; const so = ui.sort[status] || { k: "person", asc: true }; ui.sort[status] = so.k === v ? { k: v, asc: !so.asc } : { k: v, asc: true }; saveUi(); render(); break; }
       case "remove": {
         const self = id === S().ident.dev;
-        if (confirm(self ? `Vous désinscrire de « ${displayName(st)} » ?` : `Retirer ${v} de la liste ?`)) LU.removeMember(st.id, id, v);
+        askConfirm(self ? `Vous désinscrire de « ${displayName(st)} » ?` : `Retirer ${v} de la liste ?`, "", self ? "Se désinscrire" : "Retirer", () => LU.removeMember(st.id, id, v));
         break;
       }
       case "invite": {
         const t = LU.inviteText(st.id);
-        try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { prompt("Copiez l’invitation :", t); }
+        try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { showCopy("Copiez l’invitation", t); }
         break;
       }
       case "sharelist": {
         // menu de partage du système (mail, WhatsApp…) quand le navigateur l'a, sinon copie
         const t = LU.inviteText(st.id);
         if (navigator.share) { try { await navigator.share({ title: "ListUp", text: t }); } catch {} }
-        else { try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { prompt("Copiez le lien :", t); } }
+        else { try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { showCopy("Copiez le lien", t); } }
         break;
       }
       case "pick": document.getElementById("file").click(); break;
       case "journal": ui.journal = !ui.journal; render(); break;
       case "broadcast": {
         const others = st.members.filter(m => m.active && m.dev !== S().ident.dev).map(m => m.name).join(", ");
-        if (!confirm(`Diffuser votre organisation à ${others} ?\nCatégories et leur ordre, catégorie de chaque produit, ordre des produits. Chacun pourra accepter ou refuser.`)) break;
-        const prod = {}; st.items.forEach(x => prod[normalize(x.name)] = categoryOf(x));
-        const order = mine(st.id, st.items).slice().sort((a, b) => catIndex(categoryOf(a)) - catIndex(categoryOf(b))).map(x => x.id);
-        LU.broadcastLayout(st.id, cats(), prod, order); toast("Organisation envoyée");
+        askConfirm(`Diffuser votre organisation à ${others} ?`, "Catégories et leur ordre, catégorie de chaque produit, ordre des produits. Chacun pourra accepter ou refuser.", "Diffuser", () => {
+          const prod = {}; st.items.forEach(x => prod[normalize(x.name)] = categoryOf(x));
+          const order = mine(st.id, st.items).slice().sort((a, b) => catIndex(categoryOf(a)) - catIndex(categoryOf(b))).map(x => x.id);
+          LU.broadcastLayout(st.id, cats(), prod, order); toast("Organisation envoyée");
+        }, false);
         break;
       }
       case "opendoc": { const t = st.tickets.find(x => x.id === id); if (t) openDoc(st, t); break; }
@@ -1179,7 +1206,7 @@
         toastEl.hidden = true;
         break;
       }
-      case "unlink": if (confirm("Délier ce PC ? Ses listes et réglages y seront effacés (pas sur le téléphone).")) { toast("Déliaison…"); LU.unlink(); } break;
+      case "unlink": askConfirm("Délier ce PC ?", "Ses listes et réglages y seront effacés (pas sur le téléphone).", "Délier", () => { toast("Déliaison…"); LU.unlink(); }); break;
     }
   });
   async function attach(files) {
