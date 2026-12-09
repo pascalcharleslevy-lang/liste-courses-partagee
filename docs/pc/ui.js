@@ -284,6 +284,9 @@
   const TABS = [["share", "Partager"], ["shop", null], ["cart", null], ["later", "Reportés"], ["docs", "Joindre des documents"]];
   const tabLabel = (k, todo) => k === "shop" ? (todo ? "À faire" : "Courses") : k === "cart" ? (todo ? "Faits" : "Pris") : TABS.find(t => t[0] === k)[1];
 
+  // To do / Action liste (2.6.2, option B) : compteur tout en haut à droite, chiffre au-dessus du mot ; messagerie encore plus à droite
+  const topCounter = (n, word) => `<span class="topcount"><b>${n}</b><small>${word}</small></span>`;
+
   function mainView(st) {
     const todo = st.isTodo;
     // To do / Action liste : pas d'onglet Reportés (reporter = changer date et priorité), les anciens reportés restent à faire
@@ -292,8 +295,9 @@
     const cs = !todo && ["shop", "later", "cart"].includes(ui.tab) ? cardsFor(st.store) : [];
     let html = `<header class="top"><div class="t"><b>${esc(displayName(st))}</b><small>${!todo && st.store ? storePill(st.store) + " " : ""}${tabLabel(ui.tab, todo)}</small></div>
       ${cs.length ? `<button class="icon-btn cardbtn" style="background:${cardColor(cs[0])}" data-act="showcard" aria-label="Carte ${esc(st.store)}">${ic("card", "#fff")}</button>` : ""}
-      ${isShared(st) ? `<button class="icon-btn" data-act="chat" aria-label="Messages de la liste">${ic("msg", BLUE)}${LU.unread(st).length ? `<span class="badge">${LU.unread(st).length}</span>` : ""}</button>` : ""}
-      <nav class="tabs">${TABS.filter(([k]) => !(todo && k === "later")).map(([k]) => `<button class="${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" title="${tabLabel(k, todo)}" aria-label="${tabLabel(k, todo)}">${ic(k, ui.tab === k ? BLUE : "#5b6276")}${counts[k] ? `<span class="n">${counts[k]}</span>` : ""}</button>`).join("")}</nav></header>`;
+      <nav class="tabs">${TABS.filter(([k]) => !(todo && k === "later")).map(([k]) => `<button class="${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" title="${tabLabel(k, todo)}" aria-label="${tabLabel(k, todo)}">${ic(k, ui.tab === k ? BLUE : "#5b6276")}${counts[k] ? `<span class="n">${counts[k]}</span>` : ""}</button>`).join("")}</nav>
+      ${todo && (ui.tab === "shop" || ui.tab === "cart") ? topCounter(counts[ui.tab], ui.tab === "shop" ? "à faire" : counts.cart > 1 ? "faits" : "fait") : ""}
+      ${isShared(st) ? `<button class="icon-btn" data-act="chat" aria-label="Messages de la liste">${ic("msg", BLUE)}${LU.unread(st).length ? `<span class="badge">${LU.unread(st).length}</span>` : ""}</button>` : ""}</header>`;
     if (ui.tab === "share") return html + shareView(st);
     if (ui.tab === "docs") return html + docsView(st);
     const status = ui.tab === "shop" ? "todo" : ui.tab;
@@ -334,7 +338,7 @@
   function countBar(n, label, keys, extra) {
     const closed = new Set(S().closed);
     const allClosed = keys.length && keys.every(k => closed.has(k));
-    return `<div class="bar"><span class="count">${label}</span>
+    return `<div class="bar">${label ? `<span class="count">${label}</span>` : ""}
       ${keys.length ? `<button class="btn-line" data-act="foldall" data-v="${allClosed ? 0 : 1}" data-keys="${esc(JSON.stringify(keys))}">${allClosed ? "Tout déplier" : "Tout replier"}</button>` : ""}
       ${extra || ""}</div>`;
   }
@@ -399,7 +403,8 @@
       else groups = groups.reverse();
     }
     const n = rows.length;
-    const label = `<b>${n}</b> ${status === "todo" ? "à faire" : status === "later" ? (n > 1 ? "reportés" : "reporté") : (n > 1 ? "faits" : "fait")}`;
+    // le compteur est dans la barre du haut (2.6.2) ; seuls les anciens « reportés » le gardent ici
+    const label = status === "later" ? `<b>${n}</b> ${n > 1 ? "reportés" : "reporté"}` : "";
     // sur 2 lignes, parts égales (Action : 3 puis 2 ; To do : 2 puis 2), comme le téléphone
     const sl = [["req", "Demandeur"], ...(st.isAction ? [["asked", "Demande"]] : []), ["person", "Responsable"], ["date", "Échéance"], ["prio", "Priorité"]];
     const per = Math.ceil(sl.length / 2), lines = [sl.slice(0, per), sl.slice(per)];
@@ -1037,7 +1042,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
-    ["2.6.2", ["Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.", "Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants."]],
+    ["2.6.2", ["Listes To do et Action : le nombre « à faire » ou « faits » est tout en haut à droite (le chiffre au-dessus du mot), la messagerie juste à côté, à droite.", "Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.", "Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants."]],
     ["2.6.1", ["Même présentation sur tous les écrans : fond gris-bleu partout, boutons à contour bleu, bouton qui valide une fenêtre en dégradé bleu, gros boutons de même hauteur.",
       "Supprimer demande toujours une confirmation (produit, tâche, carte, catégorie, liste, groupe) ; dans une fiche, c’est la corbeille rouge en haut à droite, carte comprise.",
       "Fenêtres sans rien à enregistrer (Groupes, Catégorie, Messages sur PC) : elles se ferment par la croix en haut à droite.",

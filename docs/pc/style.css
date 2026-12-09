@@ -55,6 +55,9 @@ nav.tabs { display: flex; gap: 8px; margin-left: auto; }
 nav.tabs button { width: 56px; height: 46px; border: 0; border-radius: 23px; background: transparent; display: flex; align-items: center; justify-content: center; position: relative; }
 nav.tabs button:hover { background: #f0f3fb; }
 nav.tabs button.on { background: #e4e9fa; }
+header.top .topcount { display: flex; flex-direction: column; align-items: center; line-height: 1; padding: 0 4px; }
+header.top .topcount b { font-size: 26px; font-weight: 800; color: var(--blue); }
+header.top .topcount small { font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 2px; }
 nav.tabs .n { position: absolute; top: 2px; right: 6px; background: var(--blue); color: #fff; font-size: 11px; font-weight: 600; border-radius: 8px; padding: 0 4px; line-height: 15px; }
 .bar { display: flex; align-items: center; gap: 12px; padding: 16px 20px 8px; flex-wrap: wrap; }
 .bar .count { font-size: 16px; color: var(--muted); }
