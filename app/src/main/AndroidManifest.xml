@@ -75,6 +75,19 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="pascalcharleslevy-lang.github.io" android:pathPrefix="/liste-courses-partagee/rejoindre" />
             </intent-filter>
+            <!-- Cartes de fidélité partagées (2.6.0) : lien direct, ou bouton de la page -> uncaddie://carte (+ extra « c ») -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="pascalcharleslevy-lang.github.io" android:pathPrefix="/liste-courses-partagee/carte" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="uncaddie" android:host="carte" />
+            </intent-filter>
         </activity>
 
         <!-- Partage des tickets de caisse avec la visionneuse (photo, PDF) et l'appareil photo -->

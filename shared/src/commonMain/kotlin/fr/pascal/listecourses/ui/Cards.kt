@@ -52,6 +52,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Checkbox
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -356,6 +358,9 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     var reading by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
+    // partage : choix des cartes (null = pas en mode partage)
+    var picking by remember { mutableStateOf<Set<String>?>(null) }
+    var withPay by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     fun blank(code: String = "", format: String = "CODE_128", photo: Boolean = false, id: String = Cards.newId()) =
         LoyaltyCard(id, "", code, format, Cards.COLORS[cards.size % Cards.COLORS.size], photo)
@@ -392,21 +397,36 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            ScreenTop("Mes cartes", onClose)
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (cards.isEmpty()) Text("Aucune carte. Elles restent sur ce téléphone.", fontSize = 13.sp, color = Muted)
+            val sel = picking
+            if (sel != null) {
+                SystemBack { picking = null }
+                ScreenTop("Cartes à partager", { picking = null }, close = true)
+            } else ScreenTop("Mes cartes", onClose) {
+                if (cards.isNotEmpty()) IconButton(onClick = { picking = emptySet(); withPay = false }, modifier = Modifier.size(RowBtn)) {
+                    Icon(Icons.Filled.Share, "Partager des cartes", tint = CartBlue)
+                }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (cards.isEmpty()) Text("Aucune carte.", fontSize = 13.sp, color = Muted)
                 cards.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { c ->
+                            val on = sel?.contains(c.id) ?: true
                             Column(
-                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c))
-                                    .clickable(onClickLabel = "Montrer la carte ${c.store}") { onShow(c.id) }.padding(10.dp),
+                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c).copy(alpha = if (on) 1f else 0.5f))
+                                    .clickable(onClickLabel = if (sel != null) "Cocher la carte ${c.store}" else "Montrer la carte ${c.store}") {
+                                        if (sel != null) picking = if (c.id in sel) sel - c.id else sel + c.id else onShow(c.id)
+                                    }.padding(10.dp),
                                 verticalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Row(verticalAlignment = Alignment.Top) {
                                     if (Stores.find(c.store) != null) { StoreLogo(c.store, 26.dp) {}; Spacer(Modifier.width(6.dp)) }
                                     Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    Box(
+                                    if (sel != null) Box(
+                                        Modifier.size(26.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.22f)).border(2.dp, Color.White, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) { if (on) Icon(Icons.Filled.Check, null, tint = CartBlue, modifier = Modifier.size(16.dp)) }
+                                    else Box(
                                         Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).clickable { detail = c.id },
                                         contentAlignment = Alignment.Center,
                                     ) { Icon(Icons.Filled.Edit, "Détail de la carte ${c.store}", tint = Color.White, modifier = Modifier.size(16.dp)) }
@@ -420,6 +440,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                         if (row.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+                if (sel == null) {
                 Text("AJOUTER UNE CARTE", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.padding(top = 8.dp))
                 GradientButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.Filled.QrCodeScanner, null, tint = Color.White); Spacer(Modifier.width(8.dp))
@@ -433,7 +454,30 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Sur ce téléphone seulement. Jamais envoyées en ligne.", fontSize = 13.sp, color = Muted)
+                    Text("Sur ce téléphone et vos PC reliés. Envoyées ailleurs seulement si vous les partagez.", fontSize = 13.sp, color = Muted)
+                }
+                }
+            }
+            if (sel != null) Column(
+                Modifier.fillMaxWidth().background(Color.White).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val n = sel.size
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (n == 0) "Aucune carte cochée" else "$n carte" + (if (n > 1) "s cochées" else " cochée"), fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { picking = if (n == cards.size) emptySet() else cards.map { it.id }.toSet() }) {
+                        Text(if (n == cards.size) "Tout décocher" else "Tout cocher", color = CartBlue, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (cards.any { it.id in sel && it.payCode.isNotEmpty() }) Row(Modifier.fillMaxWidth().clickable { withPay = !withPay }, verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = withPay, onCheckedChange = { withPay = it })
+                    Text("Avec les codes de paiement", fontSize = 16.sp)
+                }
+                GradientButton(onClick = {
+                    platform.shareText(Cards.shareText(cards.filter { it.id in sel }, withPay))
+                    picking = null
+                }, modifier = Modifier.fillMaxWidth().height(52.dp), enabled = n > 0) {
+                    Text(if (n == 0) "Partager" else "Partager $n carte" + if (n > 1) "s" else "", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
             }
         }
@@ -442,10 +486,13 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
 }
 
 @Composable
-private fun ScreenTop(title: String, onBack: () -> Unit) {
+private fun ScreenTop(title: String, onBack: () -> Unit, close: Boolean = false, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue) }
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        IconButton(onClick = onBack, modifier = Modifier.size(RowBtn)) {
+            if (close) Icon(Icons.Filled.Close, "Annuler", tint = Muted) else Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue)
+        }
+        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        action?.invoke()
     }
 }
 
@@ -488,7 +535,7 @@ private fun CardDetailScreen(c: LoyaltyCard, onBack: () -> Unit, onEdit: () -> U
                 Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Sur ce téléphone seulement. Envoyée seulement si vous la partagez.", fontSize = 13.sp, color = Muted)
+                    Text("Sur ce téléphone et vos PC reliés. Envoyée ailleurs seulement si vous la partagez.", fontSize = 13.sp, color = Muted)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlineAction(Icons.Filled.Edit, "Modifier", Modifier.weight(1f), onEdit)
@@ -526,12 +573,7 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
         },
         confirmButton = {
             Button(onClick = {
-                val t = buildString {
-                    append("💳 Carte de fidélité ").append(c.store.ifEmpty { "" }).append('\n')
-                    if (c.code.isNotEmpty()) append("Numéro : ").append(c.code).append('\n').append("Code-barres : ").append(c.format.replace('_', '-')).append('\n')
-                    if (withPay && c.payCode.isNotEmpty()) append("Code de paiement : ").append(c.payCode).append('\n')
-                }.trimEnd()
-                platform.shareText(t)
+                platform.shareText(Cards.shareText(listOf(c), withPay))
                 onDone()
             }) { Text("Partager") }
         },

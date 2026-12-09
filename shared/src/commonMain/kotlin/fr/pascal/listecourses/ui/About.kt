@@ -46,6 +46,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.0" to listOf(
+            "Mes cartes : bouton Partager en haut à droite. Cochez les cartes, puis envoyez-les par WhatsApp, mail… avec ou sans les codes de paiement.",
+            "Une carte reçue s’ajoute à Mes cartes en touchant le lien du message (après confirmation).",
+            "PC : mêmes fonctions et mêmes écrans que le téléphone (À propos, groupes de listes, magasin et logo, ⚠ des conflits, Diffuser mon organisation, journal des connexions, photos dans la fiche, suggestions, Repartir d’une liste, scan par la webcam).",
+            "PC : Mes cartes, chiffrées entre le téléphone et ses PC reliés. Les groupes et l’ordre des listes sont les mêmes sur le téléphone et le PC.",
+        ),
         "2.5.9" to listOf(
             "Importer une carte : l’image est enfin lue (code-barres, numéro, magasin). Avant, une erreur faisait abandonner la lecture à chaque fois.",
         ),

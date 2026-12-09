@@ -19,8 +19,11 @@ import kotlinx.coroutines.flow.StateFlow
  * Liaison : le PC affiche un QR code « listup-pc:<pid>.<clé> », le téléphone le scanne. Un canal personnel
  * chiffré avec cette clé relie alors les deux (sujet = Nostr.topic("self:<pid>", clé)) :
  *   PC → téléphone   {k:"hi", tid, ver, ua, lists:[{id,key,name}], gone:[{id,at}]}   toutes les 20 s
- *   téléphone → PC   {k:"id", dev, name, lists:[…], gone:[…], org:{cats,prod}}   en réponse
+ *   téléphone → PC   {k:"id", dev, name, lists:[…], gone:[…], org:{cats,prod}, lay, cards, need}   en réponse
  *   l'un ou l'autre  {k:"bye"}                                                    PC délié
+ *   l'un ou l'autre  {k:"photo", id, i, c, d}   photo d'une carte (base64, en morceaux), demandée par « need »
+ * Depuis la 2.6.0, « lay » (écran Listes : ordre, groupes, avec sa date « at ») et « cards » (cartes de fidélité
+ * et suppressions) vont dans les deux sens : la modification la plus récente gagne.
  * Les listes créées ou rejointes d'un côté apparaissent de l'autre ; une liste supprimée d'un côté
  * l'est aussi de l'autre (liste « gone » gardée 30 jours).
  */
@@ -131,6 +134,33 @@ object PcLink {
         val org = JSONObject().put("cats", JSONArray(Repo.categories.value)).put("prod", prod)
         return JSONObject().put("k", "id").put("dev", Repo.deviceId).put("name", Repo.name.value)
             .put("lists", lists).put("gone", JSONArray(locked(this) { gone.keys.toList() })).put("org", org)
+            .put("lay", Repo.listsLayoutJson()).put("cards", Cards.syncJson()).put("need", JSONArray(Cards.missingPhotos()))
+    }
+
+    private const val PHOTO_PIECE = 24_000
+    private val photoParts = HashMap<String, Array<String?>>()
+
+    /** Envoie la photo d'une carte au PC, en morceaux. */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun sendPhoto(pid: String, key: String, id: String) {
+        val f = Cards.photoFile(id)
+        val bytes = runCatching { if (f.exists()) f.readBytes() else null }.getOrNull() ?: return
+        val b = kotlin.io.encoding.Base64.encode(bytes)
+        val parts = b.chunked(PHOTO_PIECE)
+        parts.forEachIndexed { i, d -> send(channelId(pid), key, JSONObject().put("k", "photo").put("id", id).put("i", i).put("c", parts.size).put("d", d)) }
+    }
+
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    private fun onPhoto(m: JSONObject) {
+        val id = m.optString("id"); val c = m.optInt("c"); val i = m.optInt("i")
+        if (id.isEmpty() || c !in 1..400 || i !in 0 until c || Cards.cards.value.none { it.id == id }) return
+        val buf = locked(this) {
+            val b = photoParts.getOrPut(id) { arrayOfNulls(c) }.takeIf { it.size == c } ?: arrayOfNulls<String>(c).also { photoParts[id] = it }
+            b[i] = m.optString("d")
+            if (b.any { it == null }) null else { photoParts.remove(id); b }
+        } ?: return
+        runCatching { Cards.photoFile(id).writeBytes(kotlin.io.encoding.Base64.decode(buf.joinToString("") { it!! })) }
+        Cards.touch()
     }
 
     private fun sendIdentity(pid: String, key: String) = send(channelId(pid), key, identity())
@@ -177,8 +207,13 @@ object PcLink {
                     }
                 }
                 if (changed) onListsChanged()
+                // écran Listes et cartes de fidélité modifiés sur le PC (2.6.0)
+                m.optJSONObject("lay")?.let { Repo.applyListsLayout(it) }
+                m.optJSONObject("cards")?.let { Cards.merge(it) }
                 sendIdentity(pid, pc.key)
+                m.optJSONArray("need")?.let { a -> for (i in 0 until minOf(a.length(), 5)) sendPhoto(pid, pc.key, a.optString(i)) }
             }
+            "photo" -> onPhoto(m)
         }
     }
 }
