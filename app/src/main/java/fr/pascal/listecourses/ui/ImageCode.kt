@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -13,10 +17,13 @@ import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.Result
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
+import fr.pascal.listecourses.data.Cards
+import fr.pascal.listecourses.data.Stores
 
 /**
- * Lecture d'un code-barres ou QR code dans une image du téléphone (photo, capture d'écran),
- * entièrement sur le téléphone : plusieurs tailles, deux méthodes de seuillage, deux orientations (ZXing lit déjà à l'envers).
+ * Lecture de l'image d'une carte (photo, capture d'écran), entièrement sur le téléphone :
+ * code-barres ou QR code par ZXing (plusieurs tailles, deux méthodes de seuillage, deux orientations, ZXing lit déjà à l'envers),
+ * puis texte écrit par ML Kit (modèle latin intégré à l'appli) pour le numéro et l'enseigne.
  */
 internal object ImageCode {
     private val formats = listOf(
@@ -25,14 +32,43 @@ internal object ImageCode {
         BarcodeFormat.PDF_417, BarcodeFormat.AZTEC, BarcodeFormat.DATA_MATRIX,
     )
 
-    fun read(cr: ContentResolver, uri: Uri): Pair<String, String>? {
+    /** Code-barres (ZXing), puis texte écrit (ML Kit, modèle dans l'appli, sur le téléphone) : numéro et enseigne. */
+    fun readCard(cr: ContentResolver, uri: Uri): CardRead? {
+        val bmp = load(cr, uri) ?: return null
+        val bar = runCatching { read(bmp) }.getOrNull()
+        val text = runCatching { ocr(bmp) }.getOrDefault("")
+        val store = Stores.findIn(text)?.name ?: ""
+        val number = if (bar == null) numberIn(text) else null
+        return when {
+            bar != null -> CardRead(bar.text, bar.barcodeFormat.name, true, store)
+            number != null -> CardRead(number, Cards.guessFormat(number), false, store)
+            store.isNotEmpty() -> CardRead("", "CODE_128", false, store)
+            else -> null
+        }
+    }
+
+    private fun ocr(bmp: Bitmap): String {
+        val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        return try {
+            Tasks.await(rec.process(InputImage.fromBitmap(bmp, 0))).text
+        } finally {
+            rec.close()
+        }
+    }
+
+    /** Plus long numéro écrit (8 à 24 chiffres, espaces et tirets permis entre les chiffres). */
+    internal fun numberIn(text: String): String? =
+        Regex("\\d[\\d \\-]{6,}\\d").findAll(text)
+            .map { m -> m.value.filter { it.isDigit() } }
+            .filter { it.length in 8..24 }
+            .maxByOrNull { it.length }
+
+    private fun load(cr: ContentResolver, uri: Uri): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
-        val bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-            ?: return null
-        return read(bmp)?.let { it.text to it.barcodeFormat.name }
+        return cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
     }
 
     fun read(src: Bitmap): Result? {

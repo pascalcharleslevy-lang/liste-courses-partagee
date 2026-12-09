@@ -46,6 +46,9 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.8" to listOf(
+            "Mes cartes : « Importer une carte », juste sous « Scanner la carte ». Sur l’image, le téléphone reconnaît le code-barres, le numéro écrit et le magasin, et remplit la fiche à vérifier. Rien n’est envoyé en ligne.",
+        ),
         "2.5.7" to listOf(
             "Mes cartes : « Importer une image » ajoute une carte depuis une photo ou une capture d’écran. Le code-barres ou QR code est lu sur le téléphone, numéro à vérifier ; si rien n’est lu, saisissez le numéro ou gardez l’image pour la caisse.",
         ),

@@ -113,6 +113,25 @@ object Stores {
         return ALL.firstOrNull { norm(it.name).replace(" ", "") == n }
     }
 
+    /**
+     * Enseigne dont le nom apparaît dans un texte (lu sur l'image d'une carte), ou null.
+     * Le nom le plus long l'emporte (« Carrefour Market » avant « Carrefour ») ; « E.Leclerc » se reconnaît aussi à « Leclerc ».
+     * Les enseignes sans site (Pharmacie, Marché…) passent après les autres.
+     */
+    fun findIn(text: String): Chain? {
+        val t = " " + norm(text).replace(Regex("\\s+"), " ") + " "
+        val tc = t.replace(" ", "")
+        fun names(c: Chain): List<String> {
+            val n = norm(c.name).replace(Regex("\\s+"), " ")
+            val w = n.split(" ")
+            return listOfNotNull(n, w.dropWhile { it.length == 1 }.joinToString(" ").takeIf { it.length >= 4 && it != n })
+        }
+        return ALL.mapNotNull { c ->
+            val hit = names(c).filter { n -> t.contains(" $n ") || (n.length >= 6 && tc.contains(n.replace(" ", ""))) }.maxByOrNull { it.length }
+            hit?.let { c to it.length + (if (c.domain.isNotEmpty()) 100 else 0) }
+        }.maxByOrNull { it.second }?.first
+    }
+
     /** Enseignes dont le nom (ou un de ses mots) commence par ce qui est tapé. */
     fun suggest(typed: String, max: Int = 5): List<Chain> {
         val q = norm(typed)
