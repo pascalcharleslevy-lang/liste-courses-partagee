@@ -1,9 +1,9 @@
 name: iPhone
 
 # Vérifie que le cœur commun se compile et fonctionne aussi pour iPhone (sur un Mac de GitHub, gratuit).
+# iPhone en pause (décision de Pascal) : lancement à la main seulement (Actions → iPhone → Run workflow).
+# Pour le remettre automatique, rajouter :  push: paths: ["shared/**", "gradle/**", "*.gradle.kts", ".github/workflows/ios.yml"]
 on:
-  push:
-    paths: ["shared/**", "gradle/**", "*.gradle.kts", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
