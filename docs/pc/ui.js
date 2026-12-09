@@ -1037,7 +1037,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
-    ["2.6.2", ["Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants."]],
+    ["2.6.2", ["Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.", "Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants."]],
     ["2.6.1", ["Même présentation sur tous les écrans : fond gris-bleu partout, boutons à contour bleu, bouton qui valide une fenêtre en dégradé bleu, gros boutons de même hauteur.",
       "Supprimer demande toujours une confirmation (produit, tâche, carte, catégorie, liste, groupe) ; dans une fiche, c’est la corbeille rouge en haut à droite, carte comprise.",
       "Fenêtres sans rien à enregistrer (Groupes, Catégorie, Messages sur PC) : elles se ferment par la croix en haut à droite.",

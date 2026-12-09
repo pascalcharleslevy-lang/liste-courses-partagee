@@ -47,6 +47,7 @@ import org.jetbrains.compose.resources.painterResource
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
         "2.6.2" to listOf(
+            "Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.",
             "Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants.",
         ),
         "2.6.1" to listOf(

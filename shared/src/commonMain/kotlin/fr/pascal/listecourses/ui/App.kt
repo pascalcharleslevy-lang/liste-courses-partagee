@@ -866,7 +866,8 @@ private fun GroupDialog(lists: List<ListState>, onDelete: (String) -> kotlin.Uni
 
 private val NewBg = Color(0xFFFFF3C4)
 /** Choix non sélectionné (personne, tri) : gris pâle, sans cadre. */
-private val OffBg = Color(0xFFECEEF3)
+// 2.6.2 : choix non sélectionnés (tris, unités, personne, Aujourd’hui/Demain…) en bleu léger = liste sélectionnée
+private val OffBg = Color(0xFFE4E9FA)
 private val OffInk = Color(0xFF8A92A8)
 
 @Composable

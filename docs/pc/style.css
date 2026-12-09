@@ -61,7 +61,7 @@ nav.tabs .n { position: absolute; top: 2px; right: 6px; background: var(--blue);
 .bar .count b { font-size: 26px; color: var(--blue); font-weight: 800; }
 .bar .right { margin-left: auto; }
 .sorts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 420px; max-width: 100%; }
-.sorts button { height: 40px; border: 0; border-radius: 12px; background: #eceff5; color: var(--muted); font-size: 13px; font-weight: 600; }
+.sorts button { height: 40px; border: 0; border-radius: 12px; background: #e4e9fa; color: var(--muted); font-size: 13px; font-weight: 600; }
 .sorts button.on { background: var(--blue); color: #fff; }
 .grid { padding: 4px 20px 32px; display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 20px; align-items: start; }
 .cat { display: flex; flex-direction: column; gap: 8px; }
@@ -118,6 +118,9 @@ nav.tabs .n { position: absolute; top: 2px; right: 6px; background: var(--blue);
 .dlg .acts .grow { flex: 1; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chips button { height: 36px; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 0 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
+/* 2.6.2 : choix non sélectionnés en bleu léger (comme la liste sélectionnée) ; priorités gardent leur couleur */
+.chips button:not(.on) { background: #e4e9fa; border-color: #e4e9fa; }
+#prio button:not(.on) { background: #fff; border-color: var(--line); }
 .chips button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
 .chat { width: 560px; }
 .q { border: 1px solid #e3e6df; border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
@@ -152,7 +155,7 @@ nav.tabs .n { position: absolute; top: 2px; right: 6px; background: var(--blue);
 .cal-g button.td { border: 1.5px solid var(--blue); color: var(--blue); font-weight: 600; }
 .cal-g button.sel { background: linear-gradient(135deg, #5b9bff, #2a4bc8, #0b1f6e); color: #fff; font-weight: 600; border: 0; }
 .cal-q { display: flex; gap: 6px; margin-top: 8px; }
-.cal-q button { flex: 1; height: 34px; border: 0; border-radius: 999px; background: #eceef3; color: #5d6680; font-size: 13px; font-weight: 600; cursor: pointer; }
+.cal-q button { flex: 1; height: 34px; border: 0; border-radius: 999px; background: #e4e9fa; color: #5d6680; font-size: 13px; font-weight: 600; cursor: pointer; }
 .seg button svg { vertical-align: middle; }
 
 /* 2.5.6 : corbeille en haut à droite des fiches, croix pour effacer une date */
