@@ -185,7 +185,7 @@ fun BackupPasswordDialog(first: Boolean, change: Boolean, onDismiss: () -> Unit,
         },
         confirmButton = {
             OkButton(enabled = pw.isNotEmpty() && pw == confirm && (!change || current.isNotEmpty()), onClick = {
-                if (change && !Backup.checkPassword(current)) { badCurrent = true; return@Button }
+                if (change && !Backup.checkPassword(current)) { badCurrent = true; return@OkButton }
                 Backup.setPassword(pw)
                 onDone()
             }) { Text(if (change) "Modifier" else "Valider") }
