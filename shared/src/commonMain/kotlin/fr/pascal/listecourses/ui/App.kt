@@ -381,6 +381,13 @@ fun App() {
                 actions = {
                     val seenNow by Repo.seen.collectAsState()
                     if (list != null && tab in setOf(Tab.SHOP, Tab.LATER, Tab.CART)) StoreCardButton(list) { showCard = it }
+                    // To do / Action liste (2.6.2, option B de Pascal) : compteur tout en haut à droite,
+                    // chiffre au-dessus du mot ; la messagerie, s'il y en a une, reste encore plus à droite
+                    if (list != null && todo && tab in setOf(Tab.SHOP, Tab.CART)) {
+                        val n = if (tab == Tab.SHOP) list.todo.size else list.cart.size
+                        TopCounter(n, if (tab == Tab.SHOP) "à faire" else if (n > 1) "faits" else "fait",
+                            Modifier.padding(end = if (isShared(list)) 0.dp else 12.dp))
+                    }
                     if (tab != Tab.LISTS && list != null) {
                         // messagerie seulement si la liste est partagée avec une autre personne
                         if (isShared(list)) IconButton(onClick = { chatItem = null; chatOpen = true }) {
@@ -866,7 +873,8 @@ private fun GroupDialog(lists: List<ListState>, onDelete: (String) -> kotlin.Uni
 
 private val NewBg = Color(0xFFFFF3C4)
 /** Choix non sélectionné (personne, tri) : gris pâle, sans cadre. */
-private val OffBg = Color(0xFFECEEF3)
+// 2.6.2 : choix non sélectionnés (tris, unités, personne, Aujourd’hui/Demain…) en bleu léger = liste sélectionnée
+private val OffBg = Color(0xFFE4E9FA)
 private val OffInk = Color(0xFF8A92A8)
 
 @Composable
@@ -1805,6 +1813,15 @@ private fun PrioTag(p: Int) {
     }
 }
 
+/** Compteur de la barre du haut (To do / Action) : gros chiffre bleu au-dessus du mot, en petit gris. */
+@Composable
+private fun TopCounter(n: Int, word: String, modifier: Modifier = Modifier) {
+    Column(modifier.padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("$n", color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, lineHeight = 26.sp, style = Centered)
+        Text(word, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 12.sp, maxLines = 1, style = Centered)
+    }
+}
+
 @Composable
 private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
     val rows = if (status == Status.TODO) list.todo else list.items.filter { it.status == status }
@@ -1850,17 +1867,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
     // (l'ordre entre les dates reste celui des échéances ; sens inversé : le haut et le bas sont échangés)
     val flip = sort == "date" && !asc
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            val num = SpanStyle(color = CartBlue, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp)
-            val n = rows.size
-            Text(
-                buildAnnotatedString {
-                    withStyle(num) { append("$n") }
-                    append(when (status) { Status.TODO -> " à faire"; Status.LATER -> if (n > 1) " reportés" else " reporté"; else -> if (n > 1) " faits" else " fait" })
-                },
-                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-            )
-        }
+        // le compteur « N à faire / N faits » est dans la barre du haut, à droite (2.6.2)
         if (status == Status.TODO) item { AddButton("Ajouter") { adding = true } }
         item {
             // un tri par champ (sauf Description) : le choisi rempli en bleu, les autres gris pâle sans cadre ;
