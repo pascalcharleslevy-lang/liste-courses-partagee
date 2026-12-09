@@ -154,3 +154,12 @@ nav.tabs .n { position: absolute; top: 2px; right: 6px; background: var(--blue);
 .cal-q { display: flex; gap: 6px; margin-top: 8px; }
 .cal-q button { flex: 1; height: 34px; border: 0; border-radius: 999px; background: #eceef3; color: #5d6680; font-size: 13px; font-weight: 600; cursor: pointer; }
 .seg button svg { vertical-align: middle; }
+
+/* 2.5.6 : corbeille en haut à droite des fiches, croix pour effacer une date */
+.dh { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dh h2 { margin: 0; }
+.icon-del { width: 40px; height: 40px; border: 0; background: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.icon-del:hover { background: #fdecea; }
+.dw { display: flex; gap: 8px; align-items: center; }
+.dw .datebtn, .dw input { flex: 1; min-width: 0; }
+.clr { width: 44px; height: 44px; flex: none; border: 1px solid #c9cfd9; background: #fff; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; }

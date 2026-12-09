@@ -37,6 +37,9 @@ kotlin {
             api(compose.ui)
             implementation(compose.components.resources)
         }
+        androidMain.dependencies {
+            implementation(libs.androidx.activity.compose) // bouton retour du téléphone (BackHandler)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }

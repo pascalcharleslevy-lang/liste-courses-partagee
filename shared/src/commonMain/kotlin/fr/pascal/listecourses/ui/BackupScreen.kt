@@ -222,6 +222,7 @@ fun BackupScreen(onClose: () -> Unit) {
     val import = platform.rememberImportBackup(Backup.importFile().path) { askFile = Backup.importFile() }
 
     preview?.let { p ->
+        SystemBack(enabled = !busy) { Backup.cancel(p); preview = null }
         RestorePreview(p, busy, onCancel = { Backup.cancel(p); preview = null }) {
             busy = true
             scope.launch { Backup.apply(p); Backup.restartApp() }
@@ -243,16 +244,10 @@ fun BackupScreen(onClose: () -> Unit) {
                         Text("Aucune sauvegarde", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                         Text("sur ce téléphone", fontSize = 13.sp, color = BMuted)
                     }
-                    GradientButton(onClick = { import() }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
-                        Icon(Icons.Filled.CloudDownload, null, tint = Color.White); Spacer(Modifier.width(8.dp))
-                        Text("Importer de Drive", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { need("save") }, modifier = Modifier.fillMaxWidth().height(RowBtn),
-                        border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Icon(Icons.Filled.CloudUpload, null, tint = CartBlue); Spacer(Modifier.width(8.dp))
-                        Text("Sauvegarder maintenant", color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                    // 2.5.6 : plus de gros bouton « Importer de Drive » ; la restauration est en bas (Nouveau téléphone)
+                    GradientButton(onClick = { need("save") }, modifier = Modifier.fillMaxWidth().height(54.dp)) {
+                        Icon(Icons.Filled.CloudUpload, null, tint = Color.White); Spacer(Modifier.width(8.dp))
+                        Text("Sauvegarder maintenant", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                     }
                 } else {
                     Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -297,6 +292,10 @@ fun BackupScreen(onClose: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(start = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(formatDate(s.at, "EEEE d MMMM HH:mm", false), fontSize = 13.sp, color = BMuted, modifier = Modifier.weight(1f))
                             Text(sizeLabel(s.size), fontSize = 13.sp, color = BMuted)
+                            // on choisit la sauvegarde à exporter : chaque ligne a son nuage
+                            IconButton(onClick = { platform.exportBackup(s.file.path) }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Filled.CloudUpload, "Exporter cette sauvegarde vers Drive", tint = CartBlue, modifier = Modifier.size(20.dp))
+                            }
                             IconButton(onClick = { askFile = s.file }, modifier = Modifier.size(40.dp)) {
                                 Icon(Icons.Filled.Restore, "Restaurer cette sauvegarde", tint = CartBlue, modifier = Modifier.size(20.dp))
                             }
@@ -304,10 +303,13 @@ fun BackupScreen(onClose: () -> Unit) {
                     }
                 }
 
-                Text("NOUVEAU TÉLÉPHONE", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.padding(top = 8.dp, start = 2.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DriveButton(Icons.Filled.CloudUpload, "Exporter vers Drive", Modifier.weight(1f)) { need("export") }
-                    DriveButton(Icons.Filled.CloudDownload, "Importer de Drive", Modifier.weight(1f)) { import() }
+                if (saved.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 2.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CloudUpload, null, tint = CartBlue, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                    Text("Exporter vers Drive : touchez le nuage de la sauvegarde voulue", fontSize = 13.sp, color = CartBlue, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = { import() }, modifier = Modifier.padding(top = 4.dp)) {
+                    Icon(Icons.Filled.CloudDownload, null, tint = CartBlue, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
+                    Text("Nouveau téléphone : restaurer depuis Drive", color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
             }
         }
@@ -357,17 +359,6 @@ private fun SettingRow(icon: ImageVector, title: String, sub: String, end: @Comp
             Text(sub, fontSize = 13.sp, color = BMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         end()
-    }
-}
-
-@Composable
-private fun DriveButton(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick, modifier = modifier.height(RowBtn), border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-    ) {
-        Icon(icon, null, tint = CartBlue, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
-        Text(label, color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
     }
 }
 

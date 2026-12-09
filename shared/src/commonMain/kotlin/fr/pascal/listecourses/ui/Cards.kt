@@ -366,12 +366,13 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     }
 
     if (scanning) {
+        SystemBack { scanning = false }
         CardScanScreen(onCancel = { scanning = false }) { code, format -> scanning = false; editing = blank(code, format) to true }
         return
     }
     detail?.let { id ->
         val c = cards.firstOrNull { it.id == id }
-        if (c != null) { CardDetailScreen(c, onBack = { detail = null }, onEdit = { editing = c to false }, onShow = { onShow(c.id) }); editing?.let { (e, n) -> CardEditDialog(e, n) { editing = null } }; return }
+        if (c != null) { SystemBack { detail = null }; CardDetailScreen(c, onBack = { detail = null }, onEdit = { editing = c to false }, onShow = { onShow(c.id) }); editing?.let { (e, n) -> CardEditDialog(e, n) { editing = null } }; return }
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {

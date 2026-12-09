@@ -280,16 +280,19 @@ fun App() {
     }
 
     if (chatOpen && list != null) {
+        SystemBack { chatOpen = false; chatItem = null }
         ChatScreen(list, chatItem, onClose = { chatOpen = false; chatItem = null })
         return
     }
     var aboutOpen by remember { mutableStateOf(false) }
     var backupOpen by remember { mutableStateOf(false) }
     if (backupOpen) {
+        SystemBack { backupOpen = false }
         BackupScreen(onClose = { backupOpen = false })
         return
     }
     if (aboutOpen) {
+        SystemBack { aboutOpen = false }
         AboutScreen(platform.version, onClose = { aboutOpen = false }, onBackup = { backupOpen = true })
         return
     }
@@ -305,6 +308,7 @@ fun App() {
         pcLinked?.let { fr.pascal.listecourses.data.PcLink.linked.value = null; snackbar.showSnackbar("PC relié ($it).") }
     }
     if (pcOpen) {
+        SystemBack { pcOpen = false }
         PcScreen(onClose = { pcOpen = false })
         return
     }
@@ -312,15 +316,19 @@ fun App() {
     var showCard by rememberSaveable { mutableStateOf<String?>(null) }
     var walletOpen by rememberSaveable { mutableStateOf(false) }
     showCard?.let { id ->
+        SystemBack { showCard = null }
         CardShowScreen(id, onClose = { showCard = null })
         return
     }
     if (walletOpen) {
+        SystemBack { walletOpen = false }
         CardsScreen(onClose = { walletOpen = false }, onShow = { showCard = it })
         return
     }
 
     val todo = list?.isTodo == true
+    // dans une liste, le retour du téléphone revient à l'écran Listes
+    SystemBack(enabled = list != null && tab != Tab.LISTS) { tabKey = Tab.LISTS.key }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {

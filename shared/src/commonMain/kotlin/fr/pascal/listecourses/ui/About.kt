@@ -46,6 +46,15 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.5.6" to listOf(
+            "Fiches Modifier : supprimer = la corbeille rouge, tout en haut à droite.",
+            "Chaque date choisie s’efface avec la petite croix à côté, sans en mettre une autre (fiches, Reporter, PC).",
+            "Action liste : date de demande et date d’objectif l’une sur l’autre, après la priorité. Une date de demande effacée laisse l’action sans date ; en tri Demande, elle va dans « Sans date de demande ».",
+            "Shopping list : l’unité (Pièces, Kg, L) est sur la ligne de la quantité ; une catégorie vidée par un déplacement reste affichée, vide, avec sa corbeille.",
+            "To do et Action : les tris tiennent sur 2 lignes, sans défiler.",
+            "Sauvegarde : chaque sauvegarde gardée a son nuage pour l’exporter vers Drive ; « Nouveau téléphone : restaurer depuis Drive » en bas.",
+            "Le bouton retour du téléphone fait comme la flèche retour de l’appli, partout.",
+        ),
         "2.5.5" to listOf(
             "Sauvegarde complète : listes et historique, messages, photos et documents, organisation, magasins, cartes de fidélité. Touchez le logo, puis « Sauvegarde ».",
             "Un seul fichier, chiffré par votre mot de passe (demandé une fois, modifiable), gardé sur ce téléphone.",

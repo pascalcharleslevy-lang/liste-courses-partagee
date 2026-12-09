@@ -460,7 +460,7 @@ function itemView(se, st, x) {
   } else {
     v.responsable = st.isAction ? (x.to || memberName(st, st.creator)) : memberName(st, x.to || st.creator);
     if (x.req) v.demandeur = x.req;
-    if (st.isAction) { const t = x.asked || (x.addedAt ? (d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))(new Date(x.addedAt)) : 0); if (t) v.date_demande = day(t); }
+    if (st.isAction) { const t = x.asked > 0 ? x.asked : x.asked < 0 ? 0 : (x.addedAt ? (d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))(new Date(x.addedAt)) : 0); if (t) v.date_demande = day(t); }
     v.priorite = PRIO[x.prio] || "normale";
     if (x.due) v.echeance = day(x.due);
   }
