@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -351,6 +352,8 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     val platform = LocalPlatform.current
     val cards by Cards.cards.collectAsState()
     var editing by remember { mutableStateOf<Pair<LoyaltyCard, Boolean>?>(null) } // (carte, nouvelle)
+    var imported by remember { mutableStateOf<Boolean?>(null) } // image importée : code lu (true) ou non (false)
+    var reading by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -361,18 +364,30 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
         val id = Cards.newId()
         scope.launch {
             val ok = withContext(IoDispatcher) { platform.savePhoto(p, Cards.photoFile(id).path) }
-            if (ok) editing = blank(photo = true, id = id) to true
+            if (ok) { imported = null; editing = blank(photo = true, id = id) to true }
+        }
+    }
+    val importer = platform.rememberAttach(multiple = false) { picked, _ ->
+        val p = picked.firstOrNull() ?: return@rememberAttach
+        val id = Cards.newId()
+        reading = true
+        scope.launch {
+            val (ok, read) = withContext(IoDispatcher) { platform.savePhoto(p, Cards.photoFile(id).path) to platform.readCardCode(p) }
+            reading = false
+            if (!ok && read == null) return@launch
+            imported = read != null
+            editing = blank(read?.first ?: "", read?.second ?: "CODE_128", photo = ok, id = id) to true
         }
     }
 
     if (scanning) {
         SystemBack { scanning = false }
-        CardScanScreen(onCancel = { scanning = false }) { code, format -> scanning = false; editing = blank(code, format) to true }
+        CardScanScreen(onCancel = { scanning = false }) { code, format -> scanning = false; imported = null; editing = blank(code, format) to true }
         return
     }
     detail?.let { id ->
         val c = cards.firstOrNull { it.id == id }
-        if (c != null) { SystemBack { detail = null }; CardDetailScreen(c, onBack = { detail = null }, onEdit = { editing = c to false }, onShow = { onShow(c.id) }); editing?.let { (e, n) -> CardEditDialog(e, n) { editing = null } }; return }
+        if (c != null) { SystemBack { detail = null }; CardDetailScreen(c, onBack = { detail = null }, onEdit = { imported = null; editing = c to false }, onShow = { onShow(c.id) }); editing?.let { (e, n) -> CardEditDialog(e, n) { editing = null } }; return }
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
@@ -414,6 +429,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                     OutlineAction(Icons.Filled.Keyboard, "Saisir le numéro", Modifier.weight(1f)) { editing = blank() to true }
                     OutlineAction(Icons.Filled.PhotoCamera, "Photo de la carte", Modifier.weight(1f)) { attach.takePhoto() }
                 }
+                OutlineAction(Icons.Filled.Image, if (reading) "Lecture de l’image…" else "Importer une image", Modifier.fillMaxWidth()) { if (!reading) importer.pickImages() }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -422,7 +438,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
             }
         }
     }
-    editing?.let { (c, n) -> CardEditDialog(c, n) { editing = null } }
+    editing?.let { (c, n) -> CardEditDialog(c, n, imported.takeIf { n }) { editing = null; imported = null } }
 }
 
 @Composable
@@ -526,7 +542,9 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
 /** Fiche de la carte : magasin, numéro, code de paiement facultatif, couleur. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, onDone: () -> Unit) {
+private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: Boolean? = null, onDone: () -> Unit) {
+    val platform = LocalPlatform.current
+    val importedImage = remember(initial.id) { if (imported != null && initial.photo) platform.loadImage(Cards.photoFile(initial.id).path) else null }
     var store by remember { mutableStateOf(initial.store) }
     var code by remember { mutableStateOf(initial.code) }
     var pay by remember { mutableStateOf(initial.payCode) }
@@ -541,6 +559,21 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, onDone: () -> U
         title = { Text("Carte de fidélité") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (imported != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (importedImage != null) {
+                        Image(importedImage, "Image importée", contentScale = ContentScale.Crop, modifier = Modifier.width(84.dp).height(54.dp).clip(RoundedCornerShape(8.dp)))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        if (imported) {
+                            Text("Numéro lu dans l’image.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1C7C3A))
+                            Text("Vérifiez-le avant d’enregistrer.", fontSize = 13.sp, color = Muted)
+                        } else {
+                            Text("Aucun code lu dans l’image.", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFB54708))
+                            Text(if (initial.photo) "Saisissez le numéro, ou gardez l’image : elle sera montrée en caisse." else "Saisissez le numéro.", fontSize = 13.sp, color = Muted)
+                        }
+                    }
+                }
                 StoreField(store) { store = it }
                 OutlinedTextField(
                     code, { code = it.trim() }, label = { Text("Numéro") }, singleLine = true,
@@ -575,7 +608,10 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, onDone: () -> U
         confirmButton = {
             Button(enabled = store.isNotBlank() && (code.isNotBlank() || initial.photo), onClick = {
                 val fmt = if (code == initial.code && initial.code.isNotEmpty()) initial.format else Cards.guessFormat(code)
-                Cards.put(initial.copy(store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay))
+                // Code lu dans l'image importée : la carte s'affiche avec son code-barres, l'image n'est pas gardée.
+                val dropImage = imported == true && initial.photo && code.isNotBlank()
+                if (dropImage) Cards.photoFile(initial.id).delete()
+                Cards.put(initial.copy(store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay, photo = initial.photo && !dropImage))
                 onDone()
             }) { Text("Enregistrer") }
         },
