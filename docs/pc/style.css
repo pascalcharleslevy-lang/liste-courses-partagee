@@ -339,3 +339,16 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; }
 .occbar button { width: 36px; height: 36px; border: 0; border-radius: 9px; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 mark.cur { background: #ff8a00; color: #fff; }
 .ncard.cur { outline: 2px solid #ff8a00; }
+/* Mes cartes : tri par usage et style « comme la vraie carte » (2.6.8) */
+.csec { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #2A4BC8; margin: 6px 0 2px; background: none; border: 0; padding: 0; width: 100%; text-align: left; font-family: inherit; }
+.csec span { color: #5d6680; font-weight: 400; flex: 1; }
+.csec.fold { cursor: pointer; min-height: 32px; }
+.ctile.brand { position: relative; display: block; }
+.ctile.brand > .slogo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 10px; }
+.ctile.brand > .slogo.ini { font-size: 18px; }
+.ctile.brand .cbtn { position: absolute; top: 10px; right: 10px; }
+.ctile.brand small { position: absolute; left: 10px; bottom: 8px; }
+.brandlnk { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; font-size: 13px; padding: 10px 0; }
+.brow { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.cmini { flex: 1; height: 46px; border-radius: 9px; color: #fff; display: flex; align-items: center; justify-content: center; padding: 5px; overflow: hidden; }
+.cmini b { font-size: 11px; align-self: flex-start; margin-right: auto; }

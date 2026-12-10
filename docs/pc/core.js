@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.6.9";
+  const VERSION = "2.6.10";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -488,9 +488,17 @@
   }
 
   // ------------------------------------------------------------ cartes de fidélité (comme Cards.kt) et écran Listes
+  // passages en caisse (tri par usage) : union, 60 derniers jours, 50 au plus ; jamais envoyés en ligne
+  const USE_MS = 60 * 86400000;
+  function mergeUses(a, b) { const t = Date.now(); return [...new Set([...(a || []), ...(b || [])])].filter(x => t - x < USE_MS).sort((x, y) => x - y).slice(-50); }
+  function cardUse(id) {
+    const c = S.cards.list.find(x => x.id === id); if (!c) return;
+    const u = c.uses || [], t = Date.now(); if (u.length && t - u[u.length - 1] < 60000) return;
+    c.uses = mergeUses(u, [t]); save(); emit(); sayHi();
+  }
   function cardPut(c) {
     const l = S.cards.list, i = l.findIndex(x => x.id === c.id);
-    c = Object.assign({}, c, { up: Math.max(Date.now(), (c.up || 0) + 1) });
+    c = Object.assign({}, c, { up: Math.max(Date.now(), (c.up || 0) + 1), uses: mergeUses(i >= 0 ? l[i].uses : [], c.uses) });
     if (i >= 0) l[i] = c; else l.push(c);
     save(); emit(); sayHi(); return c;
   }
@@ -510,7 +518,9 @@
     for (const r of o.list || []) {
       if (!r || !r.id || (S.cards.del[r.id] ?? -1) >= (r.up || 0)) continue;
       const i = l.findIndex(c => c.id === r.id);
-      if (i < 0) { l.push(r); ch = true; } else if ((r.up || 0) > (l[i].up || 0)) { l[i] = r; ch = true; }
+      if (i < 0) { l.push(r); ch = true; continue; }
+      const base = (r.up || 0) > (l[i].up || 0) ? r : l[i], m = Object.assign({}, base, { uses: mergeUses(l[i].uses, r.uses) });
+      if (JSON.stringify(m) !== JSON.stringify(l[i])) { l[i] = m; ch = true; }
     }
     if (ch) { save(); emit(); }
   }
@@ -669,7 +679,7 @@
   G.LU = {
     VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, createNote, setNoteText, deleteList, deleteLocal, removeMember, addItem, editItem,
     setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
-    setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers,
+    setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, cardUse, setLay, logPeers,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },
     _t: { sha256, hex, sign, pubKey, topic, encryptStr, decryptStr, encryptFile, decryptFile, onEvent },
