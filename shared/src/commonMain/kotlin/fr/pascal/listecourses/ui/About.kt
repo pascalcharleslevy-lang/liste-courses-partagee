@@ -46,6 +46,9 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.9" to listOf(
+            "Courses : nouveau rayon Frais (lait et œufs), juste avant Crèmerie.",
+        ),
         "2.6.8" to listOf(
             "Notes : un titre trop long revient à la ligne dans la page d’écriture et reste visible en entier.",
             "Page Notes : une note non lue est en gras, une note lue en écriture normale (plus de point rouge).",

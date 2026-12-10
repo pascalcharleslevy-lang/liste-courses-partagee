@@ -57,13 +57,14 @@
 
   // ------------------------------------------------------------ catégories (comme Categories.kt)
   const OTHER = "Autre";
-  const DEFAULTS = ["Fruits et légumes", "Boulangerie", "Boucherie", "Poissonnerie", "Crèmerie", "Épicerie salée", "Épicerie sucrée", "Surgelés", "Boissons", "Hygiène", "Entretien", "Animaux", OTHER];
+  const DEFAULTS = ["Fruits et légumes", "Boulangerie", "Boucherie", "Poissonnerie", "Frais", "Crèmerie", "Épicerie salée", "Épicerie sucrée", "Surgelés", "Boissons", "Hygiène", "Entretien", "Animaux", OTHER];
   const DICO = {
     "Fruits et légumes": ["fruit", "legume", "pomme", "poire", "banane", "orange", "clementine", "mandarine", "citron", "pamplemousse", "kiwi", "raisin", "fraise", "framboise", "myrtille", "cerise", "abricot", "peche", "nectarine", "prune", "melon", "pasteque", "ananas", "mangue", "avocat", "tomate", "salade", "laitue", "mache", "roquette", "epinard", "carotte", "courgette", "aubergine", "poivron", "concombre", "radis", "oignon", "echalote", "ail", "poireau", "celeri", "chou", "brocoli", "haricot vert", "petit pois", "pomme de terre", "patate", "navet", "betterave", "potiron", "courge", "champignon", "persil", "basilic", "coriandre", "ciboulette", "menthe", "gingembre", "artichaut", "asperge", "endive", "fenouil"],
     "Boulangerie": ["pain", "baguette", "croissant", "brioche", "viennoiserie", "pain au chocolat", "chocolatine", "biscotte", "pain de mie", "tarte", "gateau", "galette des rois"],
     "Boucherie": ["viande", "boeuf", "veau", "porc", "agneau", "poulet", "dinde", "canard", "lapin", "steak", "entrecote", "rumsteck", "bavette", "faux-filet", "cote de boeuf", "roti", "escalope", "cuisse", "filet mignon", "saucisse", "merguez", "chipolata", "hache", "boulette", "blanquette", "pot-au-feu", "magret", "volaille"],
     "Poissonnerie": ["poisson", "saumon", "cabillaud", "colin", "merlu", "thon frais", "truite", "sole", "dorade", "bar", "crevette", "moule", "huitre", "coquille", "calamar", "surimi", "crabe", "langoustine"],
-    "Crèmerie": ["lait", "beurre", "creme", "yaourt", "yogourt", "fromage", "camembert", "comte", "emmental", "gruyere", "brie", "chevre", "mozzarella", "parmesan", "raclette", "roquefort", "feta", "ricotta", "mascarpone", "oeuf", "skyr", "fromage blanc", "petit suisse", "dessert lacte", "jambon", "lardon", "saucisson", "pate", "rillette", "chorizo"],
+    "Frais": ["lait", "oeuf"],
+    "Crèmerie": ["beurre", "creme", "yaourt", "yogourt", "fromage", "camembert", "comte", "emmental", "gruyere", "brie", "chevre", "mozzarella", "parmesan", "raclette", "roquefort", "feta", "ricotta", "mascarpone", "skyr", "fromage blanc", "petit suisse", "dessert lacte", "jambon", "lardon", "saucisson", "pate", "rillette", "chorizo"],
     "Épicerie salée": ["pates", "spaghetti", "tagliatelle", "penne", "macaroni", "riz", "semoule", "quinoa", "lentille", "pois chiche", "farine", "huile", "vinaigre", "sel", "poivre", "moutarde", "mayonnaise", "ketchup", "sauce", "bouillon", "conserve", "thon", "sardine", "mais", "olive", "cornichon", "chips", "biscuit aperitif", "soupe", "epice", "herbes"],
     "Épicerie sucrée": ["sucre", "cafe", "the", "infusion", "chocolat", "nutella", "pate a tartiner", "confiture", "miel", "cereale", "biscuit", "gateau sec", "compote", "bonbon", "levure", "cacao", "madeleine", "sirop d'erable"],
     "Surgelés": ["surgele", "glace", "sorbet", "frites", "pizza surgelee", "legumes surgeles", "poisson pane", "esquimau"],
@@ -81,9 +82,13 @@
       if (w.length > len && new RegExp("[ '-]" + reEsc(w) + "(s|x)?[ '-]").test(n)) { best = cat; len = w.length; }
     return best;
   }
-  const cats = () => S().cats && S().cats.length ? S().cats : DEFAULTS;
+  // rayon Frais (2.6.9) : ajouté juste avant Crèmerie si l'organisation reçue ne l'a pas encore
+  const withFresh = l => { if (l.includes("Frais")) return l; const m = l.slice(); let i = m.indexOf("Crèmerie"); if (i < 0) i = m.indexOf(OTHER); m.splice(i < 0 ? m.length : i, 0, "Frais"); return m; };
+  const cats = () => S().cats && S().cats.length ? (S().cats.includes("Frais") ? S().cats : (S().cats = withFresh(S().cats))) : DEFAULTS;
   function categoryOf(x) {
-    const c = S().prod[normalize(x.name)] || x.ray || guess(x.name) || OTHER;
+    const g = guess(x.name);
+    const ray = x.ray === "Crèmerie" && g === "Frais" ? g : x.ray;
+    const c = S().prod[normalize(x.name)] || ray || g || OTHER;
     return cats().includes(c) ? c : OTHER;
   }
   const catIndex = c => { const l = cats(); const i = l.indexOf(c); return i >= 0 ? i : (l.indexOf(OTHER) >= 0 ? l.indexOf(OTHER) : l.length); };
@@ -609,7 +614,7 @@
       <textarea id="txt" class="ntext" placeholder="Écrire la note…">${esc(st ? st.text : "")}</textarea>`);
     d.classList.add("notedlg", "notesheet");
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#txt"));
-    // titre long : retour à la ligne, la zone grandit en hauteur (2.6.8) ; Entrée passe au texte
+    // titre long : retour à la ligne, la zone grandit en hauteur (2.6.9) ; Entrée passe au texte
     const ti = d.querySelector("#nm"), grow = () => { ti.style.height = "auto"; ti.style.height = ti.scrollHeight + "px"; };
     ti.addEventListener("input", () => { if (ti.value.includes("\n")) { ti.value = ti.value.replace(/\n/g, ""); d.querySelector("#txt").focus(); } grow(); });
     ti.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); d.querySelector("#txt").focus(); } });
@@ -1201,6 +1206,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.6.9", ["Courses : nouveau rayon Frais (lait et œufs), juste avant Crèmerie."]],
     ["2.6.8", ["Notes : un titre trop long revient à la ligne dans la page d’écriture et reste visible en entier.", "Page Notes : une note non lue est en gras, une note lue en écriture normale (plus de point rouge)."]],
     ["2.6.7", ["Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.", "Notes : « Marquer comme non lue » (ou « comme lue ») dans le menu ⋮ d’une note.", "Page Notes : tri Mon ordre / Non lues / Lues à côté de la recherche.", "Recherche : barre « 2 / 7 » avec ▲ ▼ pour passer d’une occurrence à l’autre, surlignée en orange ; la même barre dans la note ouverte."]],
     ["2.6.6", ["Écran Listes : les notes tiennent sur une seule ligne « Notes : N » (avec le nombre à lire) ; un appui ouvre la page Notes (recherche, titres ou cartes, groupes).", "Notes reste un type de liste : son bouton l’affiche en premier, et « + Nouvelle note » ouvre directement la page d’écriture.", "Page d’écriture d’une note : titre et texte modifiables directement, bouton Valider en haut à droite ; la croix annule. Partager une note : menu ⋮ de la note."]],
