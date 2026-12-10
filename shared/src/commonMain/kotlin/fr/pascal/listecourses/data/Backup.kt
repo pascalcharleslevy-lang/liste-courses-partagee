@@ -54,7 +54,7 @@ object Backup {
     /** Organisation et réglages repris tels quels sur un téléphone neuf. */
     private val ORG_FILES = listOf(
         "categories.json", "shop-order.json", "order.json", "listes.json", "seen.json",
-        "organisations.json", "alertes.json", "pc.json", "connlog.json",
+        "organisations.json", "alertes.json", "pc.json", "connlog.json", "couleurs.json",
     )
 
     data class Saved(val file: PFile, val at: Long, val size: Long)
@@ -376,6 +376,7 @@ object Backup {
         } else {
             runCatching { mergeCategories(t.child("categories.json"), base.child("categories.json")) }
             runCatching { mergeSeen(t.child("seen.json"), base.child("seen.json")) }
+            runCatching { Colors.merge(JSONObject(t.child("couleurs.json").readText())) }
         }
         val n = p.newLists.size
         base.child(DONE).writeText(

@@ -134,7 +134,7 @@ object PcLink {
         val org = JSONObject().put("cats", JSONArray(Repo.categories.value)).put("prod", prod)
         return JSONObject().put("k", "id").put("dev", Repo.deviceId).put("name", Repo.name.value)
             .put("lists", lists).put("gone", JSONArray(locked(this) { gone.keys.toList() })).put("org", org)
-            .put("lay", Repo.listsLayoutJson()).put("cards", Cards.syncJson()).put("need", JSONArray(Cards.missingPhotos()))
+            .put("lay", Repo.listsLayoutJson()).put("cards", Cards.syncJson()).put("col", Colors.json()).put("need", JSONArray(Cards.missingPhotos()))
     }
 
     private const val PHOTO_PIECE = 24_000
@@ -210,6 +210,7 @@ object PcLink {
                 // écran Listes et cartes de fidélité modifiés sur le PC (2.6.0)
                 m.optJSONObject("lay")?.let { Repo.applyListsLayout(it) }
                 m.optJSONObject("cards")?.let { Cards.merge(it) }
+                m.optJSONObject("col")?.let { Colors.merge(it) }
                 sendIdentity(pid, pc.key)
                 m.optJSONArray("need")?.let { a -> for (i in 0 until minOf(a.length(), 5)) sendPhoto(pid, pc.key, a.optString(i)) }
             }
