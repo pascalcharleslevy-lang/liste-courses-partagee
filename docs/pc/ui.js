@@ -277,8 +277,16 @@
         <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(displayName(l))}">${ic("more", "#5d6680", 20)}</button></div>`;
     for (const kind of order) {
       const of = all.filter(l => l.kindKey === kind);
-      if (!of.length) continue;
       const K = KINDS.find(k => k[0] === kind);
+      // 2.6.6 : la section Notes n'est qu'une ligne « Notes : N » ; un clic ouvre la page Notes au centre
+      if (kind === "note") {
+        if (!of.length && fk !== "note") continue;
+        const u = of.filter(l => LU.noteUnread(l)).length;
+        html += `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>
+          <div class="nentry ${ui.notes ? "on" : ""}" data-act="notes" role="button" tabindex="0" title="Voir toutes les notes"><span class="nic">${ic("note", "#fff", 22)}</span><span class="nt">Notes : <em>${of.length}</em></span>${u ? `<span class="nrd">${u} à lire</span>` : ""}${ic("right", BLUE, 22)}</div>`;
+        continue;
+      }
+      if (!of.length) continue;
       const isN = kind === "note", lrowK = isN ? nrow : lrow;
       html += isN ? `<div class="sec seclink ${ui.notes ? "on" : ""}" data-act="notes" title="Voir toutes les notes">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}<span class="grow"></span>${of.filter(l => LU.noteUnread(l)).length ? `<small>${of.filter(l => LU.noteUnread(l)).length} à lire</small>` : ""}</div>`
         : `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
@@ -563,25 +571,22 @@
     br.addEventListener("click", open); br.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
     d.querySelector("#" + id).parentElement.querySelector(".descopen").addEventListener("click", open);
   }
-  /** Fiche d'une note : Titre, date de création (non modifiable), Note. id null : nouvelle note. */
+  /** Page d'écriture d'une note (2.6.6) : titre et texte modifiables directement, Valider en haut à droite ; la croix annule. id null : nouvelle note. */
   function noteDialog(id) {
     const L = id && S().lists[id], st = L ? LU.state(L) : null;
     if (st) LU.markNoteRead(st);
     const shared = st && isShared(st), nu = st ? LU.unread(st).length : 0;
-    const d = dialog(`<div class="dh"><h2>${st ? "Note" : "Nouvelle note"}</h2>${st ? `${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="icon-del" data-x="share" aria-label="Partager la note" title="Partager">${ic("share", BLUE, 24)}</button><button class="icon-del" data-x="del" aria-label="Supprimer la note" title="Supprimer">${ic("del", "#b42318", 24)}</button>` : ""}<button class="icon-del" data-x="cancel" aria-label="Fermer" title="Fermer">${ic("x", "#4a5370", 24)}</button></div>
-      <label>Titre<input type="text" id="nm" value="${esc(st ? displayName(st) : "")}" maxlength="120" autocomplete="off"></label>
-      <div class="born">${ic("cal", "#8a92a8", 16)}${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
-      ${descField("txt", "Note", st ? st.text : "")}
-      <button class="btn-grad wide" data-x="ok">Valider</button>`);
-    d.classList.add("notedlg");
-    capInput(d.querySelector("#nm"));
-    wireDesc(d, "txt", () => d.querySelector("#nm").value.trim() || "Note");
+    const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="btn-grad nok" data-x="ok">${ic("check", "#fff", 20)}Valider</button></div>
+      <input type="text" id="nm" class="ntitle" placeholder="Titre" value="${esc(st ? displayName(st) : "")}" maxlength="120" autocomplete="off">
+      <div class="born">${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
+      <textarea id="txt" class="ntext" placeholder="Écrire la note…">${esc(st ? st.text : "")}</textarea>`);
+    d.classList.add("notedlg", "notesheet");
+    capInput(d.querySelector("#nm")); capInput(d.querySelector("#txt"));
+    setTimeout(() => { const t = d.querySelector(st ? "#nm" : "#txt"); if (!st) t.focus(); }, 200);
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "chat") { close(); chatDialog(st.id, null); }
-      if (b.dataset.x === "share") { close(); ui.cur = st.id; ui.tab = "share"; ui.notes = false; saveUi(); render(); }
-      if (b.dataset.x === "del") askConfirm(`Supprimer la note « ${displayName(st)} » ?`, st.members.filter(m => m.active).length > 1 ? "Elle disparaît de ce PC et du téléphone ; les autres participants la gardent." : "", "Supprimer", () => { LU.deleteList(st.id); close(); });
       if (b.dataset.x === "ok") {
         const t = d.querySelector("#nm").value.trim(), x = d.querySelector("#txt").value;
         if (!st) { if (t || x.trim()) LU.createNote(t || x.trim().split("\n")[0].slice(0, 40), x); }
