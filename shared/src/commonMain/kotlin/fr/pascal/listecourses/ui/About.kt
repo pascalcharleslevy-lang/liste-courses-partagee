@@ -46,6 +46,10 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.8" to listOf(
+            "Appli allégée : environ 35 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.",
+            "ListUp s’installe désormais seulement sur les téléphones 64 bits (presque tous ceux vendus depuis 2019).",
+        ),
         "2.6.7" to listOf(
             "Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.",
             "Notes : « Marquer comme non lue » (ou « comme lue ») dans le menu ⋮ d’une note.",

@@ -1196,6 +1196,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.6.8", ["Appli du téléphone allégée : environ 35 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.", "Sur téléphone, ListUp s’installe désormais seulement sur les modèles 64 bits (presque tous ceux vendus depuis 2019)."]],
     ["2.6.7", ["Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.", "Notes : « Marquer comme non lue » (ou « comme lue ») dans le menu ⋮ d’une note.", "Page Notes : tri Mon ordre / Non lues / Lues à côté de la recherche.", "Recherche : barre « 2 / 7 » avec ▲ ▼ pour passer d’une occurrence à l’autre, surlignée en orange ; la même barre dans la note ouverte."]],
     ["2.6.6", ["Écran Listes : les notes tiennent sur une seule ligne « Notes : N » (avec le nombre à lire) ; un appui ouvre la page Notes (recherche, titres ou cartes, groupes).", "Notes reste un type de liste : son bouton l’affiche en premier, et « + Nouvelle note » ouvre directement la page d’écriture.", "Page d’écriture d’une note : titre et texte modifiables directement, bouton Valider en haut à droite ; la croix annule. Partager une note : menu ⋮ de la note."]],
     ["2.6.5", ["Fiche Note : le champ Note prend toute la hauteur de l’écran et le bouton Valider reste au-dessus des boutons du téléphone."]],
