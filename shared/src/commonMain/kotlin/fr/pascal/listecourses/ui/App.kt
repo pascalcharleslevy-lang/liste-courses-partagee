@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package fr.pascal.listecourses.ui
 
@@ -18,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -128,6 +129,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.pascal.listecourses.data.Colors
 import fr.pascal.listecourses.data.Conflict
 import fr.pascal.listecourses.data.Item
 import fr.pascal.listecourses.data.ListState
@@ -173,6 +175,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.DropdownMenuItem
@@ -728,6 +731,10 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                                         onClick = { groupMenu = null; groupText = g; groupDialog = "rename" to g },
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                                        onClick = { groupMenu = null; groupDialog = "color" to g },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Supprimer le groupe", color = Color(0xFFB42318)) },
                                         leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Color(0xFFB42318)) },
                                         onClick = { groupMenu = null; groupDialog = "delete" to g },
@@ -756,7 +763,9 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     if (grouping) GroupDialog(arranged, onDelete = { g -> groupDialog = "delete" to g }) { grouping = false }
     groupDialog?.let { (action, g) ->
         val inside = arranged.filter { layout.groupOf[it.id] == g }
-        if (action == "delete") AlertDialog(
+        // couleur d'un groupe : toutes ses listes la prennent, pas le titre (2.6.8)
+        if (action == "color") ColorDialog("Couleur du groupe « $g »", Colors.of(Colors.groupKey(g)), onPick = { Colors.set(Colors.groupKey(g), it); groupDialog = null }) { groupDialog = null }
+        else if (action == "delete") AlertDialog(
             onDismissRequest = { groupDialog = null },
             title = { Text("Supprimer « $g » ?") },
             text = {
@@ -797,12 +806,14 @@ private fun ListRow(
     var text by remember { mutableStateOf("") }
     val nm = Repo.displayName(l)
     val group = layout.groupOf[l.id]?.takeIf { it in layout.groups }
+    val colors by rememberColors()
+    val tint = listTint(l, group, colors)
     Card(
-        colors = CardDefaults.cardColors(containerColor = if (flash) NewBg else if (on) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = if (flash) NewBg else if (tint != null) pale(tint) else if (on) Color(0xFFE4E9FA) else MaterialTheme.colorScheme.surfaceVariant),
         border = if (flash) BorderStroke(1.dp, Color(0xFFF2C200)) else null,
         modifier = Modifier.fillMaxWidth().dragRow(drag, l.id),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.tintBar(tint), verticalAlignment = Alignment.CenterVertically) {
             DragHandle(drag, l.id, nm, gap, move = move)
             val logo = !l.isTodo && Stores.find(l.store) != null
             Box(
@@ -830,6 +841,10 @@ private fun ListRow(
                     DropdownMenuItem(
                         text = { Text("Renommer") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
                         onClick = { menu = false; text = l.name; dialog = "rename" },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        onClick = { menu = false; dialog = "color" },
                     )
                     if (!l.isTodo) DropdownMenuItem(
                         text = { Text("Magasin…") }, leadingIcon = { Icon(Icons.Filled.Storefront, null) },
@@ -859,6 +874,7 @@ private fun ListRow(
     }
     when (dialog) {
         "store" -> StoreDialog(l) { dialog = null }
+        "color" -> ColorDialog("Couleur de « $nm »", Colors.of(Colors.listKey(l.id), colors), onPick = { Colors.set(Colors.listKey(l.id), it); dialog = null }) { dialog = null }
         "rename", "group" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(if (dialog == "rename") "Renommer la liste" else "Nouveau groupe") },
@@ -1200,6 +1216,10 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     var cat by remember { mutableStateOf(item?.let { Repo.categoryOf(it) }) }
     var picking by remember { mutableStateOf(false) }
     val cats by Repo.categories.collectAsState()
+    // couleur de l'élément (2.6.8), propre à ce téléphone : enregistrée avec le reste
+    var color by remember { mutableStateOf(item?.let { Colors.of(Colors.itemKey(listId, it.id)) }) }
+    var colorPick by remember { mutableStateOf(false) }
+    if (colorPick) ColorDialog("Couleur", color, onPick = { color = it; colorPick = false }) { colorPick = false }
     // To do list : personne, priorité, date d'objectif
     val active = list.members.filter { it.active }
     var who by remember { mutableStateOf(item?.assignee?.ifEmpty { null } ?: list.creator.ifEmpty { Repo.deviceId }) }
@@ -1239,6 +1259,8 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
         title = {
             // Modifier : supprimer = corbeille rouge seule, tout en haut à droite
             Row(verticalAlignment = Alignment.CenterVertically) {
+                ColorButton(color) { colorPick = true }
+                Spacer(Modifier.width(10.dp))
                 Text(if (item == null) "Ajouter" else "Modifier", modifier = Modifier.weight(1f))
                 if (item != null) TrashButton("Supprimer") { askDel = true }
             }
@@ -1384,6 +1406,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         else Repo.editItem(listId, item.id, n, q, unit, d)
                         item.id
                     }
+                    Colors.set(Colors.itemKey(listId, id), color)
                     val c = cat
                     if (!todoMode && c != null && (item == null || c != Repo.categoryOf(item) || n != item.name)) {
                         val from = item?.let { Repo.categoryOf(it) }
@@ -1571,6 +1594,8 @@ private fun CatList(
     val drag = rememberDragState()
     val catDrag = rememberDragState()
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
+    var catColor by remember { mutableStateOf<String?>(null) }
+    catColor?.let { c -> ColorDialog("Couleur · $c", Colors.of(Colors.catKey(c)), onPick = { Colors.set(Colors.catKey(c), it); catColor = null }) { catColor = null } }
     LaunchedEffect(ret) { if (ret != null) { kotlinx.coroutines.delay(8_500); if (Repo.returned.value == ret) Repo.returned.value = null } }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { CountBar(rows.size, groups.size, shown.map { "$tab|$it" }, shown) }
@@ -1592,7 +1617,8 @@ private fun CatList(
                         Row(
                             Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                                 .background(if (newInside) NewBg else Color.Transparent)
-                                .clickable { Repo.toggleCategory("$tab|$cat") }.padding(vertical = 8.dp),
+                                // appui long : couleur de la catégorie, prise par tous ses produits (2.6.8)
+                                .combinedClickable(onLongClickLabel = "Couleur", onLongClick = { catColor = cat }) { Repo.toggleCategory("$tab|$cat") }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(cat.uppercase() + " · " + xs.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
@@ -1684,14 +1710,17 @@ private fun ItemCard(
     isNew: Boolean, handle: @Composable () -> kotlin.Unit, onOpen: () -> kotlin.Unit,
     modifier: Modifier = Modifier, lead: @Composable () -> kotlin.Unit = {},
     buttonsArrangement: Arrangement.Vertical = Arrangement.SpaceBetween,
+    tint: Color? = null,
     text: @Composable ColumnScope.() -> kotlin.Unit, buttons: @Composable ColumnScope.() -> kotlin.Unit,
 ) {
+    // couleur choisie (2.6.8) : intérieur pâle + bord foncé à gauche
+    val bg = tint?.let { pale(it) } ?: MaterialTheme.colorScheme.surface
     Card(
         modifier = modifier.fillMaxWidth().height(ItemH),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        colors = CardDefaults.cardColors(containerColor = bg),
         border = BorderStroke(1.dp, Color(0xFFE3E6DF)),
     ) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().tintBar(tint), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isNew) Box(Modifier.size(8.dp).background(Color(0xFFD93025), CircleShape))
                 handle()
@@ -1706,7 +1735,7 @@ private fun ItemCard(
                 // un léger dégradé en bas signale qu'il reste du texte à faire défiler
                 if (st.value < st.maxValue) Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(18.dp)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.surface))),
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, bg))),
                 )
             }
             Column(
@@ -1726,6 +1755,7 @@ private fun PhotoBadge(list: ListState, x: Item) {
 
 @Composable
 private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit, goCart: () -> kotlin.Unit) {
+    val colors by rememberColors()
     var editing by remember { mutableStateOf<Item?>(null) }
     var adding by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
@@ -1748,7 +1778,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
         },
     ) { x, handle, isNew ->
         ItemCard(
-            isNew && x.id != Repo.returned.value?.first, handle, onOpen = { editing = x },
+            isNew && x.id != Repo.returned.value?.first, handle, onOpen = { editing = x }, tint = itemTint(list, x, colors),
             lead = { WarnButton(x, conflicts, list, small = true); PhotoBadge(list, x) },
             text = {
                 Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
@@ -1770,6 +1800,7 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
 
 @Composable
 private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
+    val colors by rememberColors()
     val color = if (kind == Status.CART) CartBlue else LaterOrange
     var editing by remember { mutableStateOf<Item?>(null) }
     CatList(
@@ -1777,7 +1808,7 @@ private fun SubList(list: ListState, rows: List<Item>, kind: Status, conflicts: 
         header = { if (rows.isEmpty()) item { Text(if (kind == Status.CART) "Rien de pris pour l’instant." else "Aucun produit reporté.") } },
     ) { x, handle, isNew ->
         ItemCard(
-            isNew, handle, onOpen = { editing = x },
+            isNew, handle, onOpen = { editing = x }, tint = itemTint(list, x, colors),
             lead = { WarnButton(x, conflicts, list, small = true); PhotoBadge(list, x) },
             buttonsArrangement = Arrangement.SpaceAround,
             text = {
@@ -1935,6 +1966,7 @@ private fun TopCounter(n: Int, word: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict>, ask: (Item) -> kotlin.Unit) {
+    val colors by rememberColors()
     val rows = if (status == Status.TODO) list.todo else list.items.filter { it.status == status }
     var postponing by remember { mutableStateOf<Item?>(null) }
     var sort by rememberSaveable(status) { mutableStateOf("person") }
@@ -2018,7 +2050,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
             items(xs, key = { it.id }) { x ->
                 val isNew = x.id in hl
                 ItemCard(
-                    isNew,
+                    isNew, tint = itemTint(list, x, colors),
                     handle = {
                         DragHandle(drag, x.id, x.name, gap) { d ->
                             val l = cur
@@ -2612,15 +2644,16 @@ private fun NoteRow(
     val nm = Repo.displayName(l).ifBlank { "Sans titre" }
     val group = layout.groupOf[l.id]?.takeIf { it in layout.groups }
     val w = if (unread) FontWeight.ExtraBold else FontWeight.Normal
+    val colors by rememberColors()
+    val tint = listTint(l, group, colors)
     Card(
-        colors = CardDefaults.cardColors(containerColor = if (flash) NewBg else MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = if (flash) NewBg else tint?.let { pale(it) } ?: MaterialTheme.colorScheme.surfaceVariant),
         border = if (cur != null) BorderStroke(2.dp, CurBg) else if (flash) BorderStroke(1.dp, Color(0xFFF2C200)) else null,
         modifier = Modifier.fillMaxWidth().dragRow(drag, l.id).then(if (cards) Modifier.height(184.dp) else Modifier),
     ) {
-        Row(verticalAlignment = if (cards) Alignment.Top else Alignment.CenterVertically) {
+        Row(Modifier.tintBar(tint), verticalAlignment = if (cards) Alignment.Top else Alignment.CenterVertically) {
             Box(if (cards) Modifier.fillMaxHeight() else Modifier, contentAlignment = Alignment.Center) {
                 DragHandle(drag, l.id, nm, gap, move = move)
-                if (unread) Box(Modifier.align(Alignment.TopCenter).padding(top = if (cards) 8.dp else 4.dp).size(8.dp).background(Color(0xFFD93025), CircleShape))
             }
             Column(
                 Modifier.weight(1f).then(if (cards) Modifier.fillMaxHeight() else Modifier).clickable { onOpen(l.id) }
@@ -2650,8 +2683,7 @@ private fun NoteRow(
                         text = { Text("Marquer comme lue") }, leadingIcon = { Icon(Icons.Filled.Check, null) },
                         onClick = { menu = false; Repo.markNoteRead(l) },
                     ) else DropdownMenuItem(
-                        text = { Text("Marquer comme non lue", fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { Box(Modifier.size(10.dp).background(Color(0xFFD93025), CircleShape)) },
+                        text = { Text("Marquer comme non lue", fontWeight = FontWeight.ExtraBold) },
                         onClick = { menu = false; Repo.markNoteUnread(l) },
                     )
                     layout.groups.filter { it != group }.forEach { g ->
@@ -2737,6 +2769,10 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
     var text by remember(list?.id) { mutableStateOf(list?.text ?: "") }
     val seenNow by Repo.seen.collectAsState()
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    // couleur de la note (2.6.8), propre à ce téléphone : enregistrée avec Valider
+    var color by remember(list?.id) { mutableStateOf(list?.let { Colors.of(Colors.listKey(it.id)) }) }
+    var colorPick by remember { mutableStateOf(false) }
+    if (colorPick) ColorDialog("Couleur", color, onPick = { color = it; colorPick = false }) { colorPick = false }
     // ouverte = lue (et encore lue si quelqu'un la change pendant qu'elle est ouverte)
     LaunchedEffect(list?.id, list?.noteEdits) { list?.let { Repo.markNoteRead(it) } }
     // nouvelle note : clavier ouvert tout de suite dans le texte
@@ -2745,12 +2781,14 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
         val t = title.trim()
         if (list == null) {
             if (t.isNotEmpty() || text.isNotBlank()) {
-                Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
+                val id = Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
+                Colors.set(Colors.listKey(id), color)
                 platform.listsChanged()
             }
         } else {
             if (t.isNotEmpty() && t != list.name) Repo.rename(list.id, t)
             Repo.setNoteText(list.id, text)
+            Colors.set(Colors.listKey(list.id), color)
         }
         onClose()
     }
@@ -2759,6 +2797,8 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
     Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             CloseX(onClose, label = "Annuler")
+            ColorButton(color) { colorPick = true }
+            Spacer(Modifier.width(10.dp))
             Text(if (list == null) "Nouvelle note" else "Note", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
             if (list != null && isShared(list)) IconButton(onClick = onChat) {
                 val n = Repo.unread(list, seenNow).size
@@ -2794,8 +2834,10 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
             Box {
                 if (title.isEmpty()) Text("Titre", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = hint)
+                // titre long : retour à la ligne, la zone grandit en hauteur (2.6.8) ; Entrée passe au texte
                 androidx.compose.foundation.text.BasicTextField(
-                    title, { title = cap(it) }, singleLine = true, keyboardOptions = CapKb,
+                    title, { v -> if ('\n' in v) { title = cap(v.replace("\n", "")); runCatching { focus.requestFocus() } } else title = cap(v) },
+                    singleLine = false, keyboardOptions = CapKb,
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink),
                     cursorBrush = SolidColor(CartBlue), modifier = Modifier.fillMaxWidth(),
                 )

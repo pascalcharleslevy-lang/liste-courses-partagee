@@ -258,6 +258,48 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
         return false
     }
 
+    override fun fetchHome(domain: String): String? {
+        for (u in listOf("https://www.$domain/", "https://$domain/")) {
+            val html = runCatching {
+                val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 8000; c.readTimeout = 8000; c.instanceFollowRedirects = true
+                c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ListUp")
+                try {
+                    if (c.responseCode !in 200..299) null
+                    else c.inputStream.use { ins ->
+                        val buf = java.io.ByteArrayOutputStream(); val b = ByteArray(8192); var n: Int
+                        while (buf.size() < 300_000) { n = ins.read(b); if (n < 0) break; buf.write(b, 0, n) }
+                        buf.toString("UTF-8")
+                    }
+                } finally { c.disconnect() }
+            }.getOrNull()
+            if (html != null) return html
+        }
+        return null
+    }
+
+    override fun imageMainColor(path: String): Long? = runCatching {
+        val bmp = BitmapFactory.decodeFile(path) ?: return null
+        val sm = Bitmap.createScaledBitmap(bmp, 48, 48, true)
+        val count = HashMap<Int, Int>(); val sum = HashMap<Int, LongArray>()
+        var opaque = 0
+        for (y in 0 until sm.height) for (x in 0 until sm.width) {
+            val p = sm.getPixel(x, y)
+            if ((p ushr 24) < 200) continue
+            opaque++
+            val argb = 0xFF000000L or (p.toLong() and 0xFFFFFF)
+            if (!fr.pascal.listecourses.data.Brand.usable(argb)) continue
+            val key = ((p shr 20) and 0xF shl 8) or ((p shr 12) and 0xF shl 4) or ((p shr 4) and 0xF)
+            count[key] = (count[key] ?: 0) + 1
+            val s = sum.getOrPut(key) { LongArray(3) }
+            s[0] += ((p shr 16) and 0xFF).toLong(); s[1] += ((p shr 8) and 0xFF).toLong(); s[2] += (p and 0xFF).toLong()
+        }
+        val best = count.maxByOrNull { it.value } ?: return null
+        if (opaque == 0 || best.value * 100 < opaque * 4) return null
+        val s = sum[best.key]!!; val n = best.value
+        0xFF000000L or ((s[0] / n) shl 16) or ((s[1] / n) shl 8) or (s[2] / n)
+    }.getOrNull()
+
     override fun loadImage(path: String): ImageBitmap? = runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
 
     // ---------- Sauvegarde : Exporter vers Drive / Importer de Drive ----------

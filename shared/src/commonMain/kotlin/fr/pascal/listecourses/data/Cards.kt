@@ -26,6 +26,12 @@ data class LoyaltyCard(
     val payCode: String = "",
     /** Dernière modification (ms) : la plus récente gagne entre le téléphone et ses PC. */
     val up: Long = 0L,
+    /** Moments (ms) où la carte a été montrée en caisse, 60 derniers jours ; comptés sur ce téléphone et ses PC seulement. */
+    val uses: List<Long> = emptyList(),
+    /** Style « comme la vraie carte » : grand logo de l'enseigne au centre, sur sa couleur. */
+    val brand: Boolean = false,
+    /** Site de l'enseigne trouvé pour un magasin hors de la liste [Stores] (ex. « monmagasin.fr »). */
+    val dom: String = "",
 )
 
 /**
@@ -35,7 +41,8 @@ data class LoyaltyCard(
  */
 object Cards {
     /** Couleurs proposées pour une carte. */
-    val COLORS = listOf(0xFF1F6FD1, 0xFFC0262D, 0xFFE0A100, 0xFF0E8A6A, 0xFF6A4BC8, 0xFFE8730C, 0xFF333A4D)
+    /** Couleurs proposées pour une carte : la palette commune de 24 (2.6.8). */
+    val COLORS get() = Colors.PALETTE
 
     private lateinit var file: PFile
     private lateinit var photoDir: PFile
@@ -49,13 +56,7 @@ object Cards {
         logoDir = logos
         _cards.value = runCatching {
             val a = JSONArray(f.readText())
-            List(a.length()) { i ->
-                val o = a.getJSONObject(i)
-                LoyaltyCard(
-                    o.getString("id"), o.optString("store"), o.optString("code"), o.optString("format", "CODE_128"),
-                    o.optLong("color", COLORS[0]), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
-                )
-            }
+            List(a.length()) { i -> fromJson(a.getJSONObject(i)) }.filter { it.id.isNotEmpty() }
         }.getOrDefault(emptyList())
         runCatching {
             val o = JSONObject(delFile().readText())
@@ -73,11 +74,49 @@ object Cards {
 
     fun toJson(c: LoyaltyCard): JSONObject = JSONObject().put("id", c.id).put("store", c.store).put("code", c.code).put("format", c.format)
         .put("color", c.color).put("photo", c.photo).put("pay", c.payCode).put("up", c.up)
+        .put("uses", JSONArray(c.uses)).put("brand", c.brand).put("dom", c.dom)
 
     private fun fromJson(o: JSONObject) = LoyaltyCard(
         o.optString("id"), o.optString("store"), o.optString("code"), o.optString("format", "CODE_128"),
-        o.optLong("color", COLORS[0]), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
+        o.optLong("color", 0xFF1F6FD1), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
+        o.optJSONArray("uses")?.let { a -> List(a.length()) { a.optLong(it) }.filter { it > 0 } } ?: emptyList(),
+        o.optBoolean("brand"), o.optString("dom"),
     )
+
+    // ---------- Tri par usage : « Utilisées régulièrement » puis « Autres » ----------
+
+    private const val DAY = 24 * 3600_000L
+    /** Fenêtre de comptage et seuil : montrée en caisse 2 fois en 60 jours. */
+    const val USE_DAYS = 60
+    const val USE_MIN = 2
+
+    private fun recent(c: LoyaltyCard, now: Long) = c.uses.count { now - it < USE_DAYS * DAY }
+
+    /** Fusion de deux relevés d'usage : union, 60 derniers jours, 50 au plus. */
+    fun mergeUses(a: List<Long>, b: List<Long>, now: Long = nowMs()): List<Long> =
+        (a + b).filter { now - it < USE_DAYS * DAY }.distinct().sorted().takeLast(50)
+
+    /** La carte vient d'être montrée en caisse (compté ici, jamais envoyé en ligne). */
+    fun used(id: String) {
+        val now = nowMs()
+        val l = _cards.value.toMutableList()
+        val i = l.indexOfFirst { it.id == id }
+        if (i < 0) return
+        if (l[i].uses.lastOrNull()?.let { now - it < 60_000L } == true) return // même passage en caisse
+        l[i] = l[i].copy(uses = mergeUses(l[i].uses, listOf(now), now))
+        _cards.value = l
+        save()
+    }
+
+    /** (Utilisées régulièrement, Autres) : la plus utilisée d'abord, puis les autres par ordre alphabétique. */
+    fun sections(all: List<LoyaltyCard>, now: Long = nowMs()): Pair<List<LoyaltyCard>, List<LoyaltyCard>> {
+        val byName = compareBy<LoyaltyCard> { Categories.normalize(it.store) }
+        val (reg, other) = all.partition { recent(it, now) >= USE_MIN }
+        return reg.sortedWith(compareByDescending<LoyaltyCard> { recent(it, now) }.then(byName)) to other.sortedWith(byName)
+    }
+
+    /** Site de l'enseigne de la carte (liste [Stores], sinon celui trouvé), ou "". */
+    fun domainOf(c: LoyaltyCard): String = c.dom.ifEmpty { Stores.find(c.store)?.domain ?: "" }
 
     /** Toutes les cartes et les suppressions, pour le PC relié. */
     fun syncJson(): JSONObject {
@@ -105,7 +144,12 @@ object Cards {
                 val r = fromJson(a.optJSONObject(k) ?: continue)
                 if (r.id.isEmpty() || (deleted[r.id] ?: -1L) >= r.up) continue
                 val i = l.indexOfFirst { it.id == r.id }
-                if (i < 0) { l.add(r); changed = true } else if (r.up > l[i].up) { l[i] = r; changed = true }
+                if (i < 0) { l.add(r); changed = true } else {
+                    // la modification la plus récente gagne ; les passages en caisse s'additionnent
+                    val base = if (r.up > l[i].up) r else l[i]
+                    val m = base.copy(uses = mergeUses(l[i].uses, r.uses))
+                    if (m != l[i]) { l[i] = m; changed = true }
+                }
             }
         }
         if (changed) { _cards.value = l; save(); saveDeleted() }
@@ -128,9 +172,9 @@ object Cards {
 
     /** Ajoute ou remplace la carte (même id). */
     fun put(card: LoyaltyCard) {
-        val c = card.copy(up = maxOf(nowMs(), card.up + 1))
         val l = _cards.value.toMutableList()
-        val i = l.indexOfFirst { it.id == c.id }
+        val i = l.indexOfFirst { it.id == card.id }
+        val c = card.copy(up = maxOf(nowMs(), card.up + 1), uses = if (i >= 0) mergeUses(l[i].uses, card.uses) else card.uses)
         if (i >= 0) l[i] = c else l.add(c)
         _cards.value = l
         save()

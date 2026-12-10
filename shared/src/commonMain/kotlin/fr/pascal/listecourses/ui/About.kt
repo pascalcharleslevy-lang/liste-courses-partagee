@@ -46,9 +46,26 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
-        "2.6.8" to listOf(
+        "2.7.1" to listOf(
             "Appli allégée : environ 35 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.",
             "ListUp s’installe désormais seulement sur les téléphones 64 bits (presque tous ceux vendus depuis 2019).",
+        ),
+        "2.7.0" to listOf(
+            "Couleur sur chaque élément : bouton en haut à gauche de la fiche (produit, tâche, action, note) ; « Couleur » dans le menu ⋮ des listes et des groupes ; appui long sur le titre d’une catégorie.",
+            "Bord foncé + intérieur pâle ; un groupe ou une catégorie colorés colorent tous leurs éléments (la couleur propre d’un élément l’emporte). Couleurs gardées sur ce téléphone et vos PC, jamais envoyées aux autres.",
+            "Palette de 24 couleurs, aussi pour les cartes de fidélité.",
+        ),
+        "2.6.10" to listOf(
+            "Mes cartes : deux sections, « Utilisées régulièrement » (montrées en caisse 2 fois en 60 jours, la plus utilisée d’abord) puis « Autres » (A→Z), qui se replie. Comptage sur le téléphone et le PC relié seulement.",
+            "Style « comme la vraie carte » : grand logo de l’enseigne au centre, sur sa couleur. Proposé avec un avant / après à l’enregistrement d’une carte ; seule l’adresse du site de l’enseigne part en ligne.",
+            "Lien « Mettre à jour logos et couleurs » en bas de Mes cartes pour les cartes déjà enregistrées.",
+        ),
+        "2.6.9" to listOf(
+            "Courses : nouveau rayon Frais (lait et œufs), juste avant Crèmerie.",
+        ),
+        "2.6.8" to listOf(
+            "Notes : un titre trop long revient à la ligne dans la page d’écriture et reste visible en entier.",
+            "Page Notes : une note non lue est en gras, une note lue en écriture normale (plus de point rouge).",
         ),
         "2.6.7" to listOf(
             "Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.",
