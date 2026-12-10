@@ -105,6 +105,12 @@ interface AppPlatform {
     /** Récupère le logo de l'enseigne sur son site et l'enregistre en PNG dans [path]. Bloquant (réseau). */
     fun fetchLogo(domain: String, path: String): Boolean
 
+    /** Page d'accueil du site [domain] (début du HTML), ou null si le site ne répond pas. Rien d'autre n'est envoyé que l'adresse. */
+    fun fetchHome(domain: String): String? = null
+
+    /** Couleur principale (ARGB) de l'image [path], calculée sur l'appareil ; null si aucune nette. */
+    fun imageMainColor(path: String): Long? = null
+
     /** Image d'un fichier local, ou null. */
     fun loadImage(path: String): ImageBitmap?
 

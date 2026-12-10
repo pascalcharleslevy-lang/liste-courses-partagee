@@ -13,6 +13,7 @@
     cal: "M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM9 14H7v-2h2v2zm4 0h-2v-2h2v2zm4 0h-2v-2h2v2z",
     chevl: "M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z",
     chevr: "M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
+    refresh: "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
     ok: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
     back: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z",
     drag: "M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z",
@@ -139,6 +140,11 @@
     if (!c || !c.domain) return `<span class="slogo ini" style="width:${size}px;height:${size}px;background:${c ? c.color : BLUE}">${esc(initials(st))}</span>`;
     const urls = [`https://www.${c.domain}/apple-touch-icon.png`, `https://${c.domain}/apple-touch-icon.png`, `https://icons.duckduckgo.com/ip3/${c.domain}.ico`];
     return `<img class="slogo" width="${size}" height="${size}" alt="" src="${urls[0]}" data-urls="${esc(JSON.stringify(urls.slice(1)))}" data-ini="${esc(initials(st))}" data-col="${c.color}">`;
+  }
+  // grand logo d'enseigne par son site (style « comme la vraie carte »)
+  function domainLogo(domain, size, ini, col) {
+    const urls = [`https://www.${domain}/apple-touch-icon.png`, `https://${domain}/apple-touch-icon.png`, `https://icons.duckduckgo.com/ip3/${domain}.ico`];
+    return `<img class="slogo" width="${size}" height="${size}" alt="" src="${urls[0]}" data-urls="${esc(JSON.stringify(urls.slice(1)))}" data-ini="${esc(ini)}" data-col="${esc(col)}">`;
   }
   document.addEventListener("error", e => {
     const im = e.target; if (!(im instanceof HTMLImageElement) || !im.classList.contains("slogo")) return;
@@ -1098,13 +1104,19 @@
     if (!wallet) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement("div"); el.id = "wallet"; el.className = "veil top2"; document.body.appendChild(el); el.addEventListener("mousedown", e => { if (e.target === el) { wallet = null; drawWallet(); } }); el.addEventListener("click", walletClick); el.addEventListener("change", walletChange); }
     const cs = S().cards.list, sel = wallet.pick;
-    const tiles = cs.map(c => { const on = !sel || sel.has(c.id); return `<div class="ctile ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">
-      <div class="ct">${findStore(c.store) && findStore(c.store).domain ? storeLogo(c.store, 26) : ""}<b>${esc(c.store || "Carte")}</b>${sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", "#fff", 16)}</button>`}</div>
-      <small>${c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : ""}</small></div>`; }).join("");
+    const tile = c => { const on = !sel || sel.has(c.id), dom = cardDomain(c), sub = c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : "";
+      const btn = sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", "#fff", 16)}</button>`;
+      if (c.brand && dom) return `<div class="ctile brand ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">${domainLogo(dom, 52, initials(c.store || "?"), cardColor(c))}<span class="cbtn">${btn}</span><small>${sub}</small></div>`;
+      return `<div class="ctile ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">
+      <div class="ct">${findStore(c.store) && findStore(c.store).domain ? storeLogo(c.store, 26) : ""}<b>${esc(c.store || "Carte")}</b>${btn}</div>
+      <small>${sub}</small></div>`; };
+    // tri par usage : « Utilisées régulièrement » (2 passages en caisse en 60 jours) puis « Autres » (A→Z) ; « Autres » se replie
+    const [reg, oth] = cardSections(cs), grid = a => `<div class="ctiles">${a.map(tile).join("")}</div>`;
+    const tiles = reg.length ? `<div class="csec">Utilisées régulièrement <span>${reg.length}</span></div>${grid(reg)}${oth.length ? `<button class="csec fold" data-w="fold">Autres <span>${oth.length}</span>${sel ? "" : ic(wallet.closed ? "chevr" : "down", BLUE, 20)}</button>${wallet.closed && !sel ? "" : grid(oth)}` : ""}` : grid(oth);
     const n = sel ? sel.size : 0;
     el.innerHTML = `<div class="dlg wallet" role="dialog" aria-modal="true">
       <div class="dh">${sel ? `<button class="icon-del" data-w="cancel" aria-label="Annuler">${ic("x", "#5d6680", 24)}</button><h2 style="flex:1">Cartes à partager</h2>` : `<h2 style="flex:1">Mes cartes</h2>${cs.length ? `<button class="icon-btn" data-w="share" aria-label="Partager des cartes" title="Partager">${ic("sharei", BLUE)}</button>` : ""}<button class="icon-del" data-w="close" aria-label="Fermer">${ic("x", "#5d6680", 24)}</button>`}</div>
-      ${cs.length ? `<div class="ctiles">${tiles}</div>` : `<div class="muted">Aucune carte.</div>`}
+      ${cs.length ? tiles : `<div class="muted">Aucune carte.</div>`}
       ${sel ? `<div class="sel"><span>${n ? `${n} carte${n > 1 ? "s cochées" : " cochée"}` : "Aucune carte cochée"}</span><button class="lnk" data-w="all">${n === cs.length ? "Tout décocher" : "Tout cocher"}</button></div>
         ${cs.some(c => sel.has(c.id) && c.pay) ? `<label class="cb"><input type="checkbox" id="wpay" ${wallet.pay ? "checked" : ""}> Avec les codes de paiement</label>` : ""}
         <button class="btn-grad big" data-w="go" ${n ? "" : "disabled"}>${n ? `Partager ${n} carte${n > 1 ? "s" : ""}` : "Partager"}</button>` : `
@@ -1112,7 +1124,8 @@
         <button class="btn-grad big" data-w="scan">${ic("scan", "#fff", 20)} Scanner la carte</button>
         <button class="btn-line wide" data-w="import">${ic("img", BLUE, 20)} Importer une carte</button>
         <div style="display:flex;gap:8px"><button class="btn-line wide" data-w="type">${ic("kbd", BLUE, 20)} Saisir le numéro</button><button class="btn-line wide" data-w="photo">${ic("cam", BLUE, 20)} Photo de la carte</button></div>
-        <div class="muted small">${ic("lock", "#5d6680", 16)} Sur votre téléphone et ce PC (chiffré). Envoyées ailleurs seulement si vous les partagez.</div>`}
+        <div class="muted small">${ic("lock", "#5d6680", 16)} Sur votre téléphone et ce PC (chiffré). Envoyées ailleurs seulement si vous les partagez.</div>
+        ${cs.length ? `<button class="lnk brandlnk" data-w="brand">${ic("refresh", BLUE, 16)} Mettre à jour logos et couleurs</button>` : ""}`}
       <input type="file" id="wimp" accept="image/*" hidden><input type="file" id="wph" accept="image/*" hidden></div>`;
   }
   function walletClick(e) {
@@ -1121,6 +1134,8 @@
     if (t.dataset.ed) { e.stopPropagation(); cardDetail(t.dataset.ed); return; }
     if (t.dataset.c && !w) { if (wallet.pick) { wallet.pick.has(t.dataset.c) ? wallet.pick.delete(t.dataset.c) : wallet.pick.add(t.dataset.c); drawWallet(); } else cardShow(t.dataset.c); return; }
     if (w === "close") { wallet = null; drawWallet(); }
+    if (w === "fold") { if (!wallet.pick) { wallet.closed = !wallet.closed; drawWallet(); } return; }
+    if (w === "brand") { const f = S().cards.list.map(c => [c, brandFor(c)]).filter(([c, b]) => b && !c.brand); if (f.length) brandDialog(f); else toast("Rien de nouveau trouvé."); return; }
     if (w === "share") { wallet.pick = new Set(); wallet.pay = false; drawWallet(); }
     if (w === "cancel") { wallet.pick = null; drawWallet(); }
     if (w === "all") { const cs = S().cards.list; wallet.pick = wallet.pick.size === cs.length ? new Set() : new Set(cs.map(c => c.id)); drawWallet(); }
@@ -1138,6 +1153,29 @@
     const r = await readImageCode(f); toastEl.hidden = true;
     if (r) cardEdit(Object.assign(base, { code: r.code, format: r.format }), true, null, "Lu sur l’image : code-barres. Vérifiez le numéro et le magasin.");
     else { await LU.setCardPhoto(id, f); cardEdit(Object.assign(base, { photo: true }), true, f, "Rien de lu sur l’image : saisissez le numéro, ou gardez l’image pour la caisse."); }
+  }
+  // ---- tri par usage et style « comme la vraie carte » (comme ui/Cards.kt)
+  const cardDomain = c => c.dom || (findStore(c.store) || {}).domain || "";
+  function cardSections(cs) {
+    const t = Date.now(), n = c => (c.uses || []).filter(x => t - x < 60 * 86400000).length, byName = (a, b) => snorm(a.store).localeCompare(snorm(b.store), "fr");
+    return [cs.filter(c => n(c) >= 2).sort((a, b) => n(b) - n(a) || byName(a, b)), cs.filter(c => n(c) < 2).sort(byName)];
+  }
+  // Le navigateur ne peut lire ni la page d'un autre site ni les couleurs d'une image d'un autre site :
+  // le PC prend le logo du site et la couleur de la liste d'enseignes ; le téléphone, lui, lit la couleur du site.
+  function brandFor(c) { const s = findStore(c.store); return s && s.domain ? { domain: s.domain, color: 0xFF000000 + parseInt(s.color.slice(1), 16) } : null; }
+  function brandDialog(found) {
+    const one = found.length === 1, mini = (c, b) => b ? `<span class="cmini" style="background:${cardColor({ color: b.color })}">${domainLogo(b.domain, 34, initials(c.store || "?"), cardColor({ color: b.color }))}</span>` : `<span class="cmini" style="background:${cardColor(c)}"><b>${esc(c.store || "Carte")}</b></span>`;
+    const d = overlay(`<h2>${one ? `Style ${esc(found[0][0].store)} trouvé` : `${found.length} cartes au style de leur enseigne ?`}</h2>
+      <div class="muted small">${one ? `Logo et couleur de ${esc(found[0][1].domain)}` : "Logos et couleurs des enseignes"}</div>
+      ${found.map(([c, b], i) => `<label class="brow">${one ? "" : `<input type="checkbox" data-i="${i}" checked>`}${mini(c)}${ic("arrow", "#5d6680", 18)}${mini(c, b)}</label>`).join("")}
+      <div class="acts"><button class="btn-line" data-x="no">${one ? "Garder" : "Annuler"}</button><button class="btn-grad" data-x="ok">${one ? "Mettre à jour" : `Mettre à jour ${found.length}`}</button></div>`);
+    const count = () => d.querySelectorAll("input[data-i]:checked").length;
+    d.addEventListener("change", () => { const ok = d.querySelector('[data-x="ok"]'), n = count(); ok.textContent = `Mettre à jour ${n}`; ok.disabled = !n; });
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.x === "ok") found.forEach(([c, br], i) => { const box = d.querySelector(`input[data-i="${i}"]`); if (one || (box && box.checked)) { const cur = S().cards.list.find(x => x.id === c.id); if (cur) LU.cardPut(Object.assign({}, cur, { brand: true, color: br.color, dom: "" })); } });
+      d.close(); drawWallet(); render();
+    });
   }
   // fiche d'une carte : magasin, numéro, code de paiement, couleur ; supprimer
   function cardEdit(c, isNew, photo, note) {
@@ -1160,8 +1198,10 @@
         const store = d.querySelector("#store").value.trim(), code = d.querySelector("#cn").value.trim();
         if (!store && !code && !c.photo) return;
         const format = code === c.code && c.code ? c.format : guessFormat(code);
-        LU.cardPut(Object.assign({}, c, { store, code, format, color, pay: d.querySelector("#cp").value }));
+        const changed = isNew || !sameStore(store, c.store);
+        const saved = LU.cardPut(Object.assign({}, c, { store, code, format, color, pay: d.querySelector("#cp").value }, changed ? { brand: false, dom: "" } : {}));
         d.close(); drawWallet(); render();
+        const b = changed && brandFor(saved); if (b) brandDialog([[saved, b]]);
       }
     });
   }
@@ -1195,6 +1235,7 @@
   // en caisse : plein écran blanc, gros code-barres, code de paiement caché
   async function cardShow(id) {
     const c = S().cards.list.find(x => x.id === id); if (!c) return;
+    LU.cardUse(c.id); // tri par usage : compté ici et sur le téléphone relié, jamais en ligne
     const ph = c.photo ? await LU.cardPhoto(c.id) : null;
     const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
       ${barcodeHtml(c, true)}${c.code ? `<div class="cnum big">${esc(pretty(c.code, c.format))}</div>` : ""}

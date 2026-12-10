@@ -35,6 +35,10 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Keyboard
@@ -90,6 +94,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.pascal.listecourses.data.Brand
 import fr.pascal.listecourses.data.Cards
 import fr.pascal.listecourses.data.ListState
 import fr.pascal.listecourses.data.LoyaltyCard
@@ -315,6 +320,7 @@ fun CardShowScreen(cardId: String, onClose: () -> Unit) {
     val c = cards.firstOrNull { it.id == cardId }
     LaunchedEffect(c == null) { if (c == null) onClose() }
     if (c == null) return
+    LaunchedEffect(cardId) { Cards.used(cardId) } // tri par usage : compté ici seulement
     DisposableEffect(Unit) { platform.fullBrightness(true); onDispose { platform.fullBrightness(false) } }
     val photo = remember(c.id, c.photo) { if (c.photo) platform.loadImage(Cards.photoFile(c.id).path) else null }
     val noRipple = remember { MutableInteractionSource() }
@@ -362,6 +368,21 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     var picking by remember { mutableStateOf<Set<String>?>(null) }
     var withPay by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // style « comme la vraie carte » : propositions trouvées (carte, enseigne), recherche en cours, message
+    var found by remember { mutableStateOf<List<Pair<LoyaltyCard, BrandFound>>?>(null) }
+    var searching by remember { mutableStateOf(false) }
+    var searchMsg by remember { mutableStateOf<String?>(null) }
+    var othersClosed by remember { mutableStateOf(false) }
+    fun propose(cs: List<LoyaltyCard>, all: Boolean) {
+        if (searching) return
+        searching = true; searchMsg = null
+        scope.launch {
+            val r = cs.filter { it.store.isNotBlank() }.mapNotNull { c -> findBrand(platform, c)?.takeIf { it.differs(c) }?.let { c to it } }
+            searching = false
+            if (r.isNotEmpty()) found = r else if (all) searchMsg = "Rien de nouveau trouvé."
+        }
+    }
+    val onSaved: (LoyaltyCard, Boolean) -> Unit = { c, storeChanged -> if (storeChanged) propose(listOf(c), false) }
     fun blank(code: String = "", format: String = "CODE_128", photo: Boolean = false, id: String = Cards.newId()) =
         LoyaltyCard(id, "", code, format, Cards.COLORS[cards.size % Cards.COLORS.size], photo)
     val attach = platform.rememberAttach(multiple = false) { picked, _ ->
@@ -392,7 +413,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     }
     detail?.let { id ->
         val c = cards.firstOrNull { it.id == id }
-        if (c != null) { SystemBack { detail = null }; CardDetailScreen(c, onBack = { detail = null }, onEdit = { imported = null; editing = c to false }, onShow = { onShow(c.id) }); editing?.let { (e, n) -> CardEditDialog(e, n) { editing = null } }; return }
+        if (c != null) { SystemBack { detail = null }; CardDetailScreen(c, onBack = { detail = null }, onEdit = { imported = null; editing = c to false }, onShow = { onShow(c.id) }); editing?.let { (e, n) -> CardEditDialog(e, n, onSaved = onSaved) { editing = null } }; found?.let { BrandDialog(it) { found = null } }; return }
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
@@ -408,38 +429,15 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (cards.isEmpty()) Text("Aucune carte.", fontSize = 13.sp, color = Muted)
-                cards.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { c ->
-                            val on = sel?.contains(c.id) ?: true
-                            Column(
-                                Modifier.weight(1f).height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c).copy(alpha = if (on) 1f else 0.5f))
-                                    .clickable(onClickLabel = if (sel != null) "Cocher la carte ${c.store}" else "Montrer la carte ${c.store}") {
-                                        if (sel != null) picking = if (c.id in sel) sel - c.id else sel + c.id else onShow(c.id)
-                                    }.padding(10.dp),
-                                verticalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(verticalAlignment = Alignment.Top) {
-                                    if (Stores.find(c.store) != null) { StoreLogo(c.store, 26.dp) {}; Spacer(Modifier.width(6.dp)) }
-                                    Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    if (sel != null) Box(
-                                        Modifier.size(26.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.22f)).border(2.dp, Color.White, CircleShape),
-                                        contentAlignment = Alignment.Center,
-                                    ) { if (on) Icon(Icons.Filled.Check, null, tint = CartBlue, modifier = Modifier.size(16.dp)) }
-                                    else Box(
-                                        Modifier.size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).clickable { detail = c.id },
-                                        contentAlignment = Alignment.Center,
-                                    ) { Icon(Icons.Filled.Edit, "Détail de la carte ${c.store}", tint = Color.White, modifier = Modifier.size(16.dp)) }
-                                }
-                                Text(
-                                    when { c.code.isNotEmpty() -> "…" + c.code.takeLast(4); c.photo -> "Photo"; else -> "" },
-                                    color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp,
-                                )
-                            }
-                        }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
+                val (regular, others) = remember(cards) { Cards.sections(cards) }
+                val tap: (LoyaltyCard) -> Unit = { c -> if (sel != null) picking = if (c.id in sel) sel - c.id else sel + c.id else onShow(c.id) }
+                val grid: @Composable (List<LoyaltyCard>) -> Unit = { cs -> CardGrid(cs, sel, tap) { detail = it.id } }
+                if (regular.isNotEmpty()) {
+                    SectionHead("Utilisées régulièrement", regular.size, null)
+                    grid(regular)
+                    if (others.isNotEmpty()) SectionHead("Autres", others.size, othersClosed.takeIf { sel == null }) { othersClosed = !othersClosed }
+                    if (!othersClosed || sel != null) grid(others)
+                } else grid(others)
                 if (sel == null) {
                 Text("AJOUTER UNE CARTE", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.padding(top = 8.dp))
                 GradientButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -455,6 +453,15 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                     Icon(Icons.Filled.Lock, null, tint = Muted, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Sur ce téléphone et vos PC reliés. Envoyées ailleurs seulement si vous les partagez.", fontSize = 13.sp, color = Muted)
+                }
+                // lien discret : logos et couleurs des enseignes (rien d'automatique pour les cartes déjà là)
+                if (cards.isNotEmpty()) Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(enabled = !searching) { propose(cards, true) }.padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Refresh, null, tint = CartBlue, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (searching) "Recherche des logos et couleurs…" else searchMsg ?: "Mettre à jour logos et couleurs", fontSize = 13.sp, color = CartBlue)
                 }
                 }
             }
@@ -482,7 +489,8 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
             }
         }
     }
-    editing?.let { (c, n) -> CardEditDialog(c, n, imported.takeIf { n }) { editing = null; imported = null } }
+    editing?.let { (c, n) -> CardEditDialog(c, n, imported.takeIf { n }, onSaved = onSaved) { editing = null; imported = null } }
+    found?.let { BrandDialog(it) { found = null } }
 }
 
 @Composable
@@ -584,7 +592,7 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
 /** Fiche de la carte : magasin, numéro, code de paiement facultatif, couleur. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardRead? = null, onDone: () -> Unit) {
+private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardRead? = null, onSaved: (LoyaltyCard, Boolean) -> Unit = { _, _ -> }, onDone: () -> Unit) {
     val platform = LocalPlatform.current
     val importedImage = remember(initial.id) { if (imported != null && initial.photo) platform.loadImage(Cards.photoFile(initial.id).path) else null }
     var store by remember { mutableStateOf(initial.store) }
@@ -662,8 +670,15 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
                 // Code lu dans l'image importée : la carte s'affiche avec son code-barres, l'image n'est pas gardée.
                 val dropImage = imported?.barcode == true && initial.photo && code.isNotBlank()
                 if (dropImage) Cards.photoFile(initial.id).delete()
-                Cards.put(initial.copy(store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay, photo = initial.photo && !dropImage))
+                // magasin changé : l'ancien style d'enseigne ne vaut plus, une nouvelle recherche est proposée
+                val storeChanged = isNew || !Cards.sameStore(store, initial.store)
+                val saved = initial.copy(
+                    store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay, photo = initial.photo && !dropImage,
+                    brand = initial.brand && !storeChanged, dom = if (storeChanged) "" else initial.dom,
+                )
+                Cards.put(saved)
                 onDone()
+                onSaved(saved, storeChanged)
             }) { Text("Enregistrer") }
         },
         dismissButton = { TextButton(onClick = cancel) { Text("Annuler") } },
@@ -706,3 +721,145 @@ private fun CardScanScreen(onCancel: () -> Unit, onCode: (String, String) -> Uni
     }
 }
 
+
+
+// ---------- Tuiles de Mes cartes : tri par usage et style « comme la vraie carte » ----------
+
+@Composable
+private fun CardGrid(cs: List<LoyaltyCard>, sel: Set<String>?, onClick: (LoyaltyCard) -> Unit, onDetail: (LoyaltyCard) -> Unit) {
+    cs.chunked(2).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { c -> CardTile(c, sel, Modifier.weight(1f), { onClick(c) }, { onDetail(c) }) }
+            if (row.size == 1) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Titre de section (« Utilisées régulièrement », « Autres ») ; [closed] non null = repliable d'une touche. */
+@Composable
+private fun SectionHead(title: String, n: Int, closed: Boolean?, onToggle: () -> Unit = {}) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).then(if (closed != null) Modifier.clickable(onClick = onToggle) else Modifier).padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue)
+        Spacer(Modifier.width(6.dp))
+        Text(n.toString(), fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+        if (closed != null) Icon(if (closed) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowDown, if (closed) "Déplier" else "Replier", tint = CartBlue, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Logo d'enseigne déjà gardé sur l'appareil pour cette carte (style vraie carte), ou null. */
+@Composable
+private fun brandLogo(c: LoyaltyCard): androidx.compose.ui.graphics.ImageBitmap? {
+    if (!c.brand) return null
+    val platform = LocalPlatform.current
+    val ver by Logos.version.collectAsState()
+    val d = Cards.domainOf(c)
+    return remember(d, ver) { if (d.isEmpty()) null else Cards.logoFile(d).takeIf { it.exists() }?.let { platform.loadImage(it.path) } }
+}
+
+@Composable
+private fun CardTile(c: LoyaltyCard, sel: Set<String>?, modifier: Modifier, onClick: () -> Unit, onDetail: () -> Unit) {
+    val on = sel?.contains(c.id) ?: true
+    val logo = brandLogo(c)
+    Box(
+        modifier.height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c).copy(alpha = if (on) 1f else 0.5f))
+            .clickable(onClickLabel = if (sel != null) "Cocher la carte ${c.store}" else "Montrer la carte ${c.store}", onClick = onClick).padding(10.dp),
+    ) {
+        val sub = when { c.code.isNotEmpty() -> "…" + c.code.takeLast(4); c.photo -> "Photo"; else -> "" }
+        if (logo != null) {
+            // comme la vraie carte : grand logo au centre, numéro en petit en bas
+            Image(logo, c.store, contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.Center).size(52.dp).clip(RoundedCornerShape(10.dp)))
+            Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart))
+        } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.Top) {
+                if (Stores.find(c.store) != null) { StoreLogo(c.store, 26.dp) {}; Spacer(Modifier.width(6.dp)) }
+                Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Spacer(Modifier.width(30.dp))
+            }
+            Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+        }
+        if (sel != null) Box(
+            Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.22f)).border(2.dp, Color.White, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { if (on) Icon(Icons.Filled.Check, null, tint = CartBlue, modifier = Modifier.size(16.dp)) }
+        else Box(
+            Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = onDetail),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Edit, "Détail de la carte ${c.store}", tint = Color.White, modifier = Modifier.size(16.dp)) }
+    }
+}
+
+/** Enseigne trouvée en ligne pour une carte : son site et sa couleur (le logo est gardé dans logos/). */
+private data class BrandFound(val domain: String, val color: Long) {
+    /** Vrai si la carte n'a pas déjà exactement ce style. */
+    fun differs(c: LoyaltyCard) = !c.brand || c.color != color || Cards.domainOf(c) != domain
+}
+
+/**
+ * Cherche logo et couleur de l'enseigne de [c] : seule l'adresse du site part en ligne.
+ * Couleur : celle annoncée par le site, sinon la couleur principale du logo (calculée ici), sinon celle de la liste d'enseignes.
+ */
+private suspend fun findBrand(platform: AppPlatform, c: LoyaltyCard): BrandFound? = withContext(IoDispatcher) {
+    val chain = Stores.find(c.store)
+    for (d in Brand.candidates(c.store, c.dom)) {
+        val known = d == c.dom || d == chain?.domain
+        val html = runCatching { platform.fetchHome(d) }.getOrNull()
+        if (!known && html == null) continue
+        val f = Cards.logoFile(d)
+        val had = f.exists()
+        if (!had && !runCatching { platform.fetchLogo(d, f.path) }.getOrDefault(false)) continue
+        if (!had) Logos.version.value++
+        val col = html?.let { Brand.themeColor(it) } ?: platform.imageMainColor(f.path) ?: chain?.color ?: continue
+        return@withContext BrandFound(d, col)
+    }
+    null
+}
+
+private fun applyBrand(c: LoyaltyCard, b: BrandFound) {
+    val cur = Cards.cards.value.firstOrNull { it.id == c.id } ?: return
+    Cards.put(cur.copy(brand = true, color = b.color, dom = if (b.domain == Stores.find(cur.store)?.domain) "" else b.domain))
+}
+
+/** Aperçu d'une carte, en petit : avant (pastille et nom) ou après (grand logo). */
+@Composable
+private fun MiniCard(c: LoyaltyCard, modifier: Modifier) {
+    val logo = brandLogo(c)
+    Box(modifier.height(46.dp).clip(RoundedCornerShape(9.dp)).background(cardColor(c)).padding(5.dp), contentAlignment = Alignment.Center) {
+        if (logo != null) Image(logo, null, contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)))
+        else Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart))
+    }
+}
+
+/** Proposition : avant / après ; une carte = Garder / Mettre à jour, plusieurs = cases à cocher. */
+@Composable
+private fun BrandDialog(found: List<Pair<LoyaltyCard, BrandFound>>, onDone: () -> Unit) {
+    var keep by remember(found) { mutableStateOf(found.map { it.first.id }.toSet()) }
+    val one = found.size == 1
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text(if (one) "Style ${found[0].first.store} trouvé" else "${found.size} cartes au style de leur enseigne ?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (one) "Logo et couleur pris sur ${found[0].second.domain}" else "Logos et couleurs trouvés sur les sites des enseignes", fontSize = 13.sp, color = Muted)
+                found.forEach { (c, b) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!one) Checkbox(checked = c.id in keep, onCheckedChange = { keep = if (it) keep + c.id else keep - c.id })
+                        MiniCard(c.copy(brand = false), Modifier.weight(1f))
+                        Icon(Icons.Filled.ArrowForward, null, tint = Muted, modifier = Modifier.padding(horizontal = 6.dp).size(18.dp))
+                        MiniCard(c.copy(brand = true, color = b.color, dom = b.domain), Modifier.weight(1f))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val n = if (one) 1 else keep.size
+            OkButton(enabled = n > 0, onClick = {
+                found.filter { one || it.first.id in keep }.forEach { (c, b) -> applyBrand(c, b) }
+                onDone()
+            }) { Text(if (one) "Mettre à jour" else "Mettre à jour $n") }
+        },
+        dismissButton = { TextButton(onClick = onDone) { Text(if (one) "Garder" else "Annuler") } },
+    )
+}
