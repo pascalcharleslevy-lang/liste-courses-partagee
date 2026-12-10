@@ -46,6 +46,11 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.6" to listOf(
+            "Écran Listes : les notes tiennent sur une seule ligne « Notes : N » (avec le nombre à lire) ; un appui ouvre la page Notes (recherche, titres ou cartes, groupes).",
+            "Notes reste un type de liste : son bouton l’affiche en premier, et « + Nouvelle note » ouvre directement la page d’écriture.",
+            "Page d’écriture d’une note : titre et texte modifiables directement, bouton Valider en haut à droite ; la croix annule. Partager une note : menu ⋮ de la note.",
+        ),
         "2.6.5" to listOf(
             "Fiche Note : le champ Note prend toute la hauteur de l’écran et le bouton Valider reste au-dessus des boutons du téléphone.",
         ),

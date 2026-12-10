@@ -316,3 +316,16 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; }
 .descwrap { position: relative; display: block; }
 .descwrap textarea { width: 100%; padding-right: 44px; }
 .descopen { position: absolute; right: 8px; bottom: 10px; width: 32px; height: 32px; border-radius: 8px; background: #e4e9fa; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+/* Notes (2.6.6) : ligne « Notes : N » dans la colonne de gauche, page d'écriture avec Valider en haut */
+.nentry { display: flex; align-items: center; gap: 10px; background: #fff; border: 1.5px solid var(--blue, #2a4bc8); border-radius: 12px; padding: 8px; cursor: pointer; }
+.nentry.on { background: #e4e9fa; }
+.nentry .nic { width: 46px; height: 46px; border-radius: 12px; background: #2a4bc8; display: flex; align-items: center; justify-content: center; flex: none; }
+.nentry .nt { flex: 1; font-size: 17px; font-weight: 700; }
+.nentry .nt em { font-style: normal; color: #2a4bc8; }
+.nentry .nrd { font-size: 12px; font-weight: 700; color: #fff; background: #d93025; border-radius: 10px; padding: 1px 8px; }
+.notesheet { width: min(860px, 94vw); height: 86vh; display: flex; flex-direction: column; gap: 8px; }
+.notesheet .dh { border-bottom: 1px solid #e1e5ee; padding-bottom: 8px; }
+.notesheet .nok { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 18px; }
+.notesheet input.ntitle, .dlg .notesheet input.ntitle { border: 0 !important; box-shadow: none !important; border-bottom: 1px solid #e1e5ee; border-radius: 0; font-size: 20px; font-weight: 700; padding: 8px 2px; outline: none; }
+.notesheet .born { font-size: 12px; }
+.notesheet textarea.ntext { flex: 1; border: 0; resize: none; font: inherit; font-size: 16px; line-height: 1.5; outline: none; padding: 4px 2px; min-height: 0; }
