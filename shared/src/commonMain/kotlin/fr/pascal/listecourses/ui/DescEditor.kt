@@ -48,13 +48,16 @@ import androidx.compose.ui.window.DialogProperties
  */
 @Composable
 internal fun DescriptionField(
-    value: String, title: String, label: String = "Description", minLines: Int = 3, maxLines: Int = 6, onChange: (String) -> Unit,
+    value: String, title: String, label: String = "Description", minLines: Int = 3, maxLines: Int = 6,
+    fill: Boolean = false, modifier: Modifier = Modifier, onChange: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
+    // fill : le champ prend toute la hauteur donnée (fiche Note, 2.6.5)
+    Box(modifier.fillMaxWidth()) {
         OutlinedTextField(
             value, {}, readOnly = true, label = { Text(label) },
-            minLines = minLines, maxLines = maxLines, modifier = Modifier.fillMaxWidth(),
+            minLines = if (fill) 1 else minLines, maxLines = if (fill) Int.MAX_VALUE else maxLines,
+            modifier = if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
         )
         // couche transparente : tout appui sur le champ ouvre la page plein écran
         Box(
