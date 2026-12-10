@@ -654,7 +654,7 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
                 )
                 Text("Couleur", fontSize = 13.sp, color = Muted)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOfNotNull(Stores.find(store)?.color) + Cards.COLORS).distinct().forEach { col ->
+                    (listOfNotNull(Stores.find(store)?.color) + Cards.COLORS + initial.color).distinct().forEach { col ->
                         Box(
                             Modifier.size(36.dp).clip(CircleShape).background(Color(col))
                                 .then(if (col == color) Modifier.border(3.dp, Color.White, CircleShape).border(5.dp, CartBlue, CircleShape) else Modifier)

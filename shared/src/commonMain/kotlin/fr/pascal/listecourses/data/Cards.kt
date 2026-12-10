@@ -41,7 +41,8 @@ data class LoyaltyCard(
  */
 object Cards {
     /** Couleurs proposées pour une carte. */
-    val COLORS = listOf(0xFF1F6FD1, 0xFFC0262D, 0xFFE0A100, 0xFF0E8A6A, 0xFF6A4BC8, 0xFFE8730C, 0xFF333A4D)
+    /** Couleurs proposées pour une carte : la palette commune de 24 (2.6.8). */
+    val COLORS get() = Colors.PALETTE
 
     private lateinit var file: PFile
     private lateinit var photoDir: PFile
@@ -77,7 +78,7 @@ object Cards {
 
     private fun fromJson(o: JSONObject) = LoyaltyCard(
         o.optString("id"), o.optString("store"), o.optString("code"), o.optString("format", "CODE_128"),
-        o.optLong("color", COLORS[0]), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
+        o.optLong("color", 0xFF1F6FD1), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
         o.optJSONArray("uses")?.let { a -> List(a.length()) { a.optLong(it) }.filter { it > 0 } } ?: emptyList(),
         o.optBoolean("brand"), o.optString("dom"),
     )

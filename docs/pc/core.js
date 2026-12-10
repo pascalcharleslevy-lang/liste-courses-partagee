@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.6.10";
+  const VERSION = "2.7.0";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -142,6 +142,8 @@
   // champs ajoutés en 2.6.0
   S.lay = S.lay || { order: [], groups: [], groupOf: {}, closed: [], first: S.first || (S.todoFirst ? "todo" : "shop"), at: 0 };
   S.cards = S.cards || { list: [], del: {} }; S.ok = S.ok || []; S.connlog = S.connlog || []; S.handled = S.handled || []; S.notesRead = S.notesRead || {};
+  // 2.6.8 : couleurs choisies, propres au téléphone et à ses PC ({clé: {c, at}}, c = 0 : aucune)
+  S.col = S.col || {};
   let saveTimer = 0;
   function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
   function saveNow() { clearTimeout(saveTimer); try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { console.warn("stockage", e); } }
@@ -546,6 +548,23 @@
     const bin = atob(b.join("")), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     await filePut("card:" + m.id, new Blob([u], { type: "image/jpeg" })); emit();
   }
+  // ------------------------------------------------------------ couleurs (2.6.8), jamais envoyées aux autres participants
+  const PALETTE = [0xE03131, 0xA51D1D, 0xC2255C, 0xF06595, 0x862E9C, 0x9C36B5, 0x7048E8, 0x3B4BC0, 0x2A4BC8, 0x1C7ED6, 0x1864AB, 0x4DABF7,
+    0x1098AD, 0x0CA678, 0x087F5B, 0x2F9E44, 0x74B816, 0xC9C400, 0xFAB005, 0xE67700, 0xF76707, 0x8D5524, 0x868E96, 0x212529].map(c => 0xFF000000 + c);
+  const colKey = { item: (l, i) => "i:" + l + ":" + i, list: l => "l:" + l, group: g => "g:" + g, cat: c => "c:" + c };
+  function colOf(key) { const p = S.col[key]; return p && p.c ? p.c : null; }
+  function setCol(key, c) {
+    const cur = S.col[key];
+    if ((cur && cur.c ? cur.c : null) === (c || null)) return;
+    S.col[key] = { c: c || 0, at: Math.max(Date.now(), ((cur && cur.at) || 0) + 1) };
+    save(); emit(); sayHi();
+  }
+  function renameCol(oldKey, newKey) { const c = colOf(oldKey); if (!c) return; setCol(newKey, c); setCol(oldKey, null); }
+  function mergeCol(o) {
+    let ch = false;
+    for (const [k, p] of Object.entries(o || {})) if (p && (p.at || 0) > ((S.col[k] && S.col[k].at) ?? -1)) { S.col[k] = { c: Number(p.c) || 0, at: p.at || 0 }; ch = true; }
+    if (ch) { save(); emit(); }
+  }
   function setLay(l) { S.lay = Object.assign({}, l, { at: Math.max(Date.now(), (S.lay.at || 0) + 1) }); save(); emit(); sayHi(); }
 
   // ------------------------------------------------------------ canal personnel avec le téléphone
@@ -557,7 +576,7 @@
   function sayHi() {
     const gone = Object.keys(S.gone).filter(id => Date.now() - S.gone[id] < 30 * 86400000).map(id => ({ id, at: S.gone[id] }));
     queue(selfChan(), { k: "hi", tid: S.tid, ver: VERSION, ua: browserName(), lists: S.ident ? listRefs() : [], gone,
-      lay: S.lay, cards: S.cards, need: [...missing] });
+      lay: S.lay, cards: S.cards, col: S.col, need: [...missing] });
   }
   let onLinked = null, onUnlinked = null;
   function onSelf(m) {
@@ -576,6 +595,7 @@
     // téléphone 2.6.0 et plus : écran Listes et cartes de fidélité
     if (m.lay && (m.lay.at || 0) > (S.lay.at || 0)) S.lay = m.lay;
     if (m.cards) mergeCards(m.cards);
+    if (m.col) mergeCol(m.col);
     (m.need || []).slice(0, 5).forEach(id => sendPhoto(id));
     missingPhotos();
     let added = false;
@@ -679,7 +699,7 @@
   G.LU = {
     VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, createNote, setNoteText, deleteList, deleteLocal, removeMember, addItem, editItem,
     setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
-    setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, cardUse, setLay, logPeers,
+    setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers, PALETTE, colKey, colOf, setCol, renameCol,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },
     _t: { sha256, hex, sign, pubKey, topic, encryptStr, decryptStr, encryptFile, decryptFile, onEvent },

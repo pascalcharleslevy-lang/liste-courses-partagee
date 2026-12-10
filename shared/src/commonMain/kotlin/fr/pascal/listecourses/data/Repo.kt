@@ -75,6 +75,7 @@ object Repo {
         PcLink.init(base.child("pc.json"))
         Cards.init(base.child("cards.json"), base.child("cards").apply { mkdirs() }, base.child("logos").apply { mkdirs() })
         loadListsLayout(base.child("listes.json"))
+        Colors.init(base.child("couleurs.json"))
         runCatching {
             val o = JSONObject(shopFile.readText())
             val c = o.optJSONArray("cats")?.let { a -> List(a.length()) { a.getString(it) } }
@@ -903,6 +904,7 @@ object Repo {
             closed = if (old in l.closed) l.closed - old + n else l.closed,
         )
         saveListsLayout()
+        Colors.rename(Colors.groupKey(old), Colors.groupKey(n))
         return true
     }
 
