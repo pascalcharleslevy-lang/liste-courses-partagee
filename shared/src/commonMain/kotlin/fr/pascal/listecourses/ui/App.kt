@@ -495,7 +495,7 @@ fun App() {
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
             if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
             if (noteOpen) NotePage(list, onClose = { tabKey = Tab.LISTS.key }, onChat = { chatItem = null; chatOpen = true })
-            else when (tab) {
+            if (tab != Tab.LISTS && list != null) when (tab) {
                 Tab.SHARE -> ShareScreen(list)
                 Tab.SHOP -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
                 Tab.LATER -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else SubList(list, list.later, Status.LATER, listConflicts, ask)
