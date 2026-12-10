@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AssistChip
@@ -577,7 +578,12 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     var noteCards by NoteCards
     // la recherche est gardée quand on ouvre une note et qu'on revient
     var noteQuery by NoteQuery
+    var noteSort by NoteSort
+    var occIdx by NoteOcc
     val notesRead by Repo.notesRead.collectAsState()
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // bouton de type touché : remonter tout en haut, jusqu'à l'étiquette de la section (2.6.7)
+    LaunchedEffect(layout.first) { if (!notesOnly) listState.scrollToItem(0) }
     val drag = rememberDragState()
     val gdrag = rememberDragState()
     val gap = with(LocalDensity.current) { 8.dp.toPx() }
@@ -590,13 +596,42 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var groupDialog by remember { mutableStateOf<Pair<String, String>?>(null) } // (action, groupe) : rename / delete
     var groupText by remember { mutableStateOf("") }
+    // page Notes : notes dans l'ordre affiché (tri, sans groupe d'abord puis groupes), et leurs occurrences du mot cherché
+    fun sortNotes(ns: List<ListState>) = when (noteSort) {
+        "unread" -> ns.sortedBy { !Repo.noteUnread(it, notesRead) }
+        "read" -> ns.sortedBy { Repo.noteUnread(it, notesRead) }
+        else -> ns
+    }
+    val shownNotes = if (!notesOnly) emptyList() else {
+        val hits = sortNotes(arranged.filter { noteHit(it, noteQuery) })
+        hits.filter { layout.groupOf[it.id] !in layout.groups } +
+            layout.groups.flatMap { g -> hits.filter { layout.groupOf[it.id] == g } }
+    }
+    val noteOccs = if (noteQuery.isBlank()) emptyList() else shownNotes.flatMap { occurrences(it, noteQuery) }
+    val curOcc = noteOccs.getOrNull(occIdx.coerceIn(0, (noteOccs.size - 1).coerceAtLeast(0)))
+    // occurrence suivante : la liste défile jusqu'à sa note (ou à son groupe)
+    LaunchedEffect(curOcc) {
+        val c = curOcc ?: return@LaunchedEffect
+        val n = shownNotes.firstOrNull { it.id == c.note } ?: return@LaunchedEffect
+        val loose = shownNotes.filter { layout.groupOf[it.id] !in layout.groups }
+        val gs = layout.groups.filter { g -> shownNotes.any { layout.groupOf[it.id] == g } }
+        val i = loose.indexOf(n).takeIf { it >= 0 } ?: (loose.size + gs.indexOf(layout.groupOf[n.id]))
+        if (i >= 0) listState.animateScrollToItem(i)
+    }
 
     Column(Modifier.fillMaxSize()) {
     // Les deux premières lignes restent toujours visibles ; seules les listes défilent.
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (notesOnly || layout.first == "note") AddButton("Nouvelle note") { NewNote.value = true } else AddButton("Nouvelle liste") { creating = true }
-        if (notesOnly) NoteTools(noteQuery, { noteQuery = it }, noteCards, { noteCards = it },
-            if (noteQuery.isNotBlank()) arranged.count { noteHit(it, noteQuery) } else null)
+        if (notesOnly) {
+            NoteTools(noteQuery, { noteQuery = it; occIdx = 0 }, noteCards, { noteCards = it }, null)
+            NoteSorts(noteSort) { noteSort = it }
+            val inNotes = noteOccs.map { it.note }.distinct().size
+            if (noteOccs.isNotEmpty()) OccBar(
+                " · dans $inNotes note" + if (inNotes > 1) "s" else "",
+                occIdx.coerceIn(0, noteOccs.size - 1), noteOccs.size, onMove = { d -> occIdx = (occIdx.coerceIn(0, noteOccs.size - 1) + d).mod(noteOccs.size) },
+            )
+        }
         if (!notesOnly) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(RowBtn),
@@ -616,7 +651,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
         }
     }
     HorizontalDivider(color = Color(0xFFE1E5EE))
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val kinds = if (notesOnly) listOf("note") else listOf(layout.first) + KINDS.filter { it != layout.first }
         for (kind in kinds) {
             val allOfKind = arranged.filter { it.kindKey == kind }
@@ -635,8 +670,8 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 continue
             }
             if (allOfKind.isEmpty()) continue
-            val searching = isNotes && noteQuery.isNotBlank()
-            val ofKind = if (searching) allOfKind.filter { noteHit(it, noteQuery) } else allOfKind
+            val searching = isNotes && (noteQuery.isNotBlank() || noteSort != "mine")
+            val ofKind = if (isNotes && notesOnly) shownNotes else allOfKind
             if (!notesOnly) item(key = "sec:$kind") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
@@ -646,7 +681,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 }
             }
             fun row(l: ListState, move: (Int) -> Boolean): @Composable () -> kotlin.Unit = {
-                if (isNotes) NoteRow(l, noteCards, noteQuery.trim(), Repo.noteUnread(l, notesRead), drag, gap, layout, onOpen, flash = l.id in flash, move = move)
+                if (isNotes) NoteRow(l, noteCards, noteQuery.trim(), Repo.noteUnread(l, notesRead), drag, gap, layout, onOpen, flash = l.id in flash, cur = curOcc?.takeIf { it.note == l.id }, move = move)
                 else ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash, move = move)
             }
             val loose = ofKind.filter { layout.groupOf[it.id] !in layout.groups }
@@ -2454,19 +2489,75 @@ private fun noteAround(text: String, q: String): String {
 
 private val MarkBg = Color(0xFFFFE58A)
 
-/** Le mot cherché surligné en jaune. */
-private fun marked(s: String, q: String) = buildAnnotatedString {
-    if (q.isEmpty()) { append(s); return@buildAnnotatedString }
-    val f = foldFr(q); val all = foldFr(s)
+private val CurBg = Color(0xFFFF8A00)
+
+/** Le mot cherché surligné en jaune ; celui de la position [cur] (occurrence en cours, 2.6.7) en orange vif. */
+private fun marked(s: String, q: String, cur: Int = -1) = buildAnnotatedString {
+    val f = foldFr(q.trim())
+    if (f.isEmpty()) { append(s); return@buildAnnotatedString }
+    val all = foldFr(s)
     var i = 0
     while (true) {
         val k = all.indexOf(f, i)
         if (k < 0) break
         append(s.substring(i, k))
-        withStyle(SpanStyle(background = MarkBg)) { append(s.substring(k, k + f.length)) }
+        withStyle(if (k == cur) SpanStyle(background = CurBg, color = Color.White) else SpanStyle(background = MarkBg)) { append(s.substring(k, k + f.length)) }
         i = k + f.length
     }
     append(s.substring(i))
+}
+
+/** Une occurrence du mot cherché dans une note : dans le titre ou dans le texte, à la position [at]. */
+private data class Occ(val note: String, val title: Boolean, val at: Int)
+
+/** Toutes les occurrences du mot cherché dans une note : celles du titre, puis celles du texte. */
+private fun occurrences(l: ListState, q: String): List<Occ> {
+    val f = foldFr(q.trim())
+    if (f.isEmpty()) return emptyList()
+    fun find(s: String, title: Boolean) = buildList {
+        val all = foldFr(s); var i = all.indexOf(f)
+        while (i >= 0) { add(Occ(l.id, title, i)); i = all.indexOf(f, i + f.length) }
+    }
+    return find(Repo.displayName(l), true) + find(l.text, false)
+}
+
+/** Texte de la note à partir d'un peu avant la position [k] si elle est loin du début ; rend aussi le décalage. */
+private fun aroundAt(text: String, k: Int): Pair<String, Int> {
+    if (k <= 70) return text to 0
+    val start = text.lastIndexOf(' ', k - 30).let { if (it < 0) k - 30 else it + 1 }.coerceIn(0, text.length)
+    return ("…" + text.substring(start)) to (start - 1)
+}
+
+/** Barre « 2 / 7 ▲ ▼ » pour passer d'une occurrence à l'autre (2.6.7). */
+@Composable
+private fun OccBar(label: String, idx: Int, n: Int, onMove: (Int) -> kotlin.Unit, onClear: (() -> kotlin.Unit)? = null, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().height(44.dp).background(Color(0xFFFFF4D6), RoundedCornerShape(12.dp))
+            .border(1.5.dp, Color(0xFFF0B429), RoundedCornerShape(12.dp)).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            buildAnnotatedString { withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = CartBlue)) { append("${idx + 1}") }; append(" / $n$label") },
+            fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = { onMove(-1) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowUp, "Occurrence précédente", tint = CartBlue) }
+        IconButton(onClick = { onMove(1) }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "Occurrence suivante", tint = CartBlue) }
+        if (onClear != null) CloseX(onClear, label = "Effacer la recherche")
+    }
+}
+
+/** Tri de la page Notes (2.6.7, choix A de Pascal) : mon ordre, non lues en tête, lues en tête. */
+@Composable
+private fun NoteSorts(sort: String, onSort: (String) -> kotlin.Unit) {
+    Row(Modifier.fillMaxWidth().height(40.dp).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        listOf("mine" to "Mon ordre", "unread" to "Non lues", "read" to "Lues").forEach { (k, t) ->
+            val on = sort == k
+            Box(
+                Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(9.dp)).background(if (on) CartBlue else Color.Transparent).clickable { onSort(k) },
+                contentAlignment = Alignment.Center,
+            ) { Text(t, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else Color(0xFF5D6680)) }
+        }
+    }
 }
 
 /** En tête de la section Notes : recherche, puis choix de vue (cartes / titres seuls). */
@@ -2512,7 +2603,7 @@ private fun noteBorn(l: ListState) =
 @Composable
 private fun NoteRow(
     l: ListState, cards: Boolean, query: String, unread: Boolean, drag: DragState, gap: Float, layout: Repo.ListsLayout,
-    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, move: (Int) -> Boolean,
+    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, cur: Occ? = null, move: (Int) -> Boolean,
 ) {
     val platform = LocalPlatform.current
     var menu by remember { mutableStateOf(false) }
@@ -2523,7 +2614,7 @@ private fun NoteRow(
     val w = if (unread) FontWeight.ExtraBold else FontWeight.Normal
     Card(
         colors = CardDefaults.cardColors(containerColor = if (flash) NewBg else MaterialTheme.colorScheme.surfaceVariant),
-        border = if (flash) BorderStroke(1.dp, Color(0xFFF2C200)) else null,
+        border = if (cur != null) BorderStroke(2.dp, CurBg) else if (flash) BorderStroke(1.dp, Color(0xFFF2C200)) else null,
         modifier = Modifier.fillMaxWidth().dragRow(drag, l.id).then(if (cards) Modifier.height(184.dp) else Modifier),
     ) {
         Row(verticalAlignment = if (cards) Alignment.Top else Alignment.CenterVertically) {
@@ -2535,22 +2626,34 @@ private fun NoteRow(
                 Modifier.weight(1f).then(if (cards) Modifier.fillMaxHeight() else Modifier).clickable { onOpen(l.id) }
                     .padding(start = 4.dp, end = 4.dp, top = if (cards) 10.dp else 12.dp, bottom = if (cards) 10.dp else 12.dp),
             ) {
-                Text(marked(nm, query), fontWeight = w, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(marked(nm, query, if (cur?.title == true) cur.at else -1), fontWeight = w, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // texte montré autour de l'occurrence en cours (sinon autour de la première)
+                val (ex, shift) = if (cur != null && !cur.title) aroundAt(l.text, cur.at) else noteAround(l.text, query) to Int.MIN_VALUE
+                val exCur = if (shift == Int.MIN_VALUE || cur == null) -1 else cur.at - shift
                 if (cards) {
                     Text(noteBorn(l), fontSize = 11.sp, color = Color(0xFF8A92A8), maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        marked(noteAround(l.text, query), query), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                        marked(ex, query, exCur), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                         color = if (unread) Color(0xFF1B1F2A) else Color(0xFF3D4459), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                 } else if (query.isNotEmpty() && !foldFr(nm).contains(foldFr(query))) {
                     // trouvé seulement dans le texte : un bout du texte autour du mot
-                    Text(marked(noteAround(l.text, query).lineSequence().first().take(80), query), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(marked(ex.lineSequence().first().take(80), query, exCur), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Gérer $nm") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    // lu / non lu, sur ce téléphone seulement (2.6.7)
+                    if (unread) DropdownMenuItem(
+                        text = { Text("Marquer comme lue") }, leadingIcon = { Icon(Icons.Filled.Check, null) },
+                        onClick = { menu = false; Repo.markNoteRead(l) },
+                    ) else DropdownMenuItem(
+                        text = { Text("Marquer comme non lue", fontWeight = FontWeight.SemiBold) },
+                        leadingIcon = { Box(Modifier.size(10.dp).background(Color(0xFFD93025), CircleShape)) },
+                        onClick = { menu = false; Repo.markNoteUnread(l) },
+                    )
                     layout.groups.filter { it != group }.forEach { g ->
                         DropdownMenuItem(
                             text = { Text("Ranger dans « $g »") }, leadingIcon = { Icon(Icons.Filled.Folder, null) },
@@ -2595,6 +2698,8 @@ private fun NoteRow(
 
 private val NewNote = mutableStateOf(false)
 private val NoteQuery = mutableStateOf("")
+private val NoteSort = mutableStateOf("mine")
+private val NoteOcc = mutableStateOf(0)
 private val NoteCards = mutableStateOf(false)
 private val NotesOpen = mutableStateOf(false)
 private val NoteShare = mutableStateOf<String?>(null)
@@ -2666,6 +2771,26 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
             }
         }
         HorizontalDivider(color = Color(0xFFE1E5EE))
+        // recherche en cours (page Notes) : barre ▲ ▼ pour aller d'une occurrence à l'autre dans le texte (2.6.7)
+        var q by NoteQuery
+        val f = foldFr(q.trim())
+        val hits = remember(text, f) {
+            if (f.isEmpty()) emptyList() else buildList { val all = foldFr(text); var i = all.indexOf(f); while (i >= 0) { add(i); i = all.indexOf(f, i + f.length) } }
+        }
+        var hit by remember(list?.id, f) { mutableStateOf(0) }
+        val curHit = hits.getOrNull(hit.coerceIn(0, (hits.size - 1).coerceAtLeast(0))) ?: -1
+        val scroll = rememberScrollState()
+        var textLayout by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+        LaunchedEffect(curHit, textLayout) {
+            val tl = textLayout ?: return@LaunchedEffect
+            if (curHit < 0 || curHit > tl.layoutInput.text.length) return@LaunchedEffect
+            scroll.animateScrollTo((tl.getBoundingBox(curHit).top - 120f).toInt().coerceAtLeast(0))
+        }
+        if (hits.isNotEmpty()) OccBar(
+            " · « ${q.trim()} » dans cette note", hit.coerceIn(0, hits.size - 1), hits.size,
+            onMove = { d -> hit = (hit.coerceIn(0, hits.size - 1) + d).mod(hits.size) },
+            onClear = { q = "" }, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp),
+        )
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
             Box {
                 if (title.isEmpty()) Text("Titre", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = hint)
@@ -2682,14 +2807,22 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (text.isEmpty()) Text("Écrire la note…", fontSize = 16.sp, color = hint)
-                androidx.compose.foundation.text.BasicTextField(
-                    text, { text = cap(it) }, keyboardOptions = CapKb,
-                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = ink),
-                    cursorBrush = SolidColor(CartBlue),
-                    modifier = Modifier.fillMaxSize().focusRequester(focus),
-                )
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val boxH = maxHeight
+                Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                    if (text.isEmpty()) Text("Écrire la note…", fontSize = 16.sp, color = hint)
+                    val marks = remember(f, curHit) {
+                        androidx.compose.ui.text.input.VisualTransformation { t ->
+                            androidx.compose.ui.text.input.TransformedText(marked(t.text, f, curHit), androidx.compose.ui.text.input.OffsetMapping.Identity)
+                        }
+                    }
+                    androidx.compose.foundation.text.BasicTextField(
+                        text, { text = cap(it) }, keyboardOptions = CapKb,
+                        textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = ink),
+                        cursorBrush = SolidColor(CartBlue), visualTransformation = marks, onTextLayout = { textLayout = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = boxH).focusRequester(focus),
+                    )
+                }
             }
         }
     }
