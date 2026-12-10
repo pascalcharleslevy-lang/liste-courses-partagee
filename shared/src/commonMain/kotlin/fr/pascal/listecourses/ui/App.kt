@@ -43,6 +43,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ViewAgenda
+import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -229,7 +233,10 @@ fun App() {
     val snackbar = remember { SnackbarHostState() }
 
     val list = lists.firstOrNull { it.id == currentId }
-    val tab = (Tab.entries.firstOrNull { it.key == tabKey } ?: Tab.SHOP).let { if (it == Tab.LATER && list?.isTodo == true) Tab.SHOP else it }
+    val rawTab = (Tab.entries.firstOrNull { it.key == tabKey } ?: Tab.SHOP).let { if (it == Tab.LATER && list?.isTodo == true) Tab.SHOP else it }
+    // Note (2.6.4) : pas d'onglets, la note s'ouvre en page sur l'écran Listes
+    val noteOpen = list?.isNote == true && rawTab != Tab.LISTS
+    val tab = if (noteOpen) Tab.LISTS else rawTab
     fun open(id: String) { currentId = id; tabKey = Tab.SHOP.key; chatOpen = false }
 
     LaunchedEffect(list == null, currentId) {
@@ -487,7 +494,8 @@ fun App() {
             val listConflicts = conflicts.filter { it.listId == list?.id }
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
             if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
-            else when (tab) {
+            if (noteOpen) NotePage(list, onClose = { tabKey = Tab.LISTS.key }, onChat = { chatItem = null; chatOpen = true })
+            if (tab != Tab.LISTS && list != null) when (tab) {
                 Tab.SHARE -> ShareScreen(list)
                 Tab.SHOP -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
                 Tab.LATER -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else SubList(list, list.later, Status.LATER, listConflicts, ask)
@@ -526,6 +534,11 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     val layout by Repo.listsLayout.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
     var grouping by rememberSaveable { mutableStateOf(false) }
+    // Notes (2.6.4) : titres seuls par défaut, à chaque retour sur l'écran Listes ; recherche dans les notes
+    var noteCards by remember { mutableStateOf(false) }
+    var noteQuery by remember { mutableStateOf("") }
+    var newNote by remember { mutableStateOf(false) }
+    val notesRead by Repo.notesRead.collectAsState()
     val drag = rememberDragState()
     val gdrag = rememberDragState()
     val gap = with(LocalDensity.current) { 8.dp.toPx() }
@@ -542,13 +555,13 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     Column(Modifier.fillMaxSize()) {
     // Les deux premières lignes restent toujours visibles ; seules les listes défilent.
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AddButton("Nouvelle liste") { creating = true }
+        if (layout.first == "note") AddButton("Nouvelle note") { newNote = true } else AddButton("Nouvelle liste") { creating = true }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(RowBtn),
                 border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
             ) { Text("+ Groupe", color = CartBlue, fontWeight = FontWeight.SemiBold) }
-            Row(Modifier.weight(1.3f).height(RowBtn).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
+            Row(Modifier.weight(1.6f).height(RowBtn).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
                 // type touché = section en tête ; les deux autres suivent
                 KINDS.forEach { k ->
                     val on = layout.first == k
@@ -564,19 +577,31 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     HorizontalDivider(color = Color(0xFFE1E5EE))
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (kind in listOf(layout.first) + KINDS.filter { it != layout.first }) {
-            val ofKind = arranged.filter { it.kindKey == kind }
-            if (ofKind.isEmpty()) continue
+            val allOfKind = arranged.filter { it.kindKey == kind }
+            if (allOfKind.isEmpty()) continue
+            val isNotes = kind == "note"
+            val searching = isNotes && noteQuery.isNotBlank()
+            val ofKind = if (searching) allOfKind.filter { noteHit(it, noteQuery) } else allOfKind
             item(key = "sec:$kind") {
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue)
+                    Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
+                    if (isNotes) TopCounter(allOfKind.count { Repo.noteUnread(it, notesRead) }, "à lire")
                 }
+            }
+            if (isNotes) item(key = "notes:tools") {
+                NoteTools(noteQuery, { noteQuery = it }, noteCards, { noteCards = it }, if (searching) ofKind.size else null)
+            }
+            fun row(l: ListState, move: (Int) -> Boolean): @Composable () -> kotlin.Unit = {
+                if (isNotes) NoteRow(l, noteCards, noteQuery.trim(), Repo.noteUnread(l, notesRead), drag, gap, layout, onOpen, flash = l.id in flash, move = move)
+                else ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash, move = move)
             }
             val loose = ofKind.filter { layout.groupOf[it.id] !in layout.groups }
             val looseIds = loose.map { it.id }
             items(loose, key = { it.id }) { l ->
-                ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash) { d -> Repo.moveList(all, looseIds, l.id, d) }
+                val r = row(l) { d -> !searching && Repo.moveList(all, looseIds, l.id, d) }
+                r()
             }
             val groupsHere = layout.groups.filter { g -> ofKind.any { layout.groupOf[it.id] == g } }
             groupsHere.forEach { g ->
@@ -588,7 +613,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                         Modifier.fillMaxWidth().dragRow(gdrag, gk).background(Color(0xFFEEF2FC), RoundedCornerShape(14.dp)).padding(6.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val shut = g in layout.closed
+                        val shut = g in layout.closed && !searching
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             DragHandle(gdrag, gk, "le groupe $g", gap, step = { d ->
                                 val j = groupsHere.indexOf(g) + d
@@ -627,9 +652,10 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                         // ou la dernière vers le bas la sort du groupe
                         if (!shut) inside.forEach { l -> key(l.id) {
                             Box(Modifier.padding(start = 24.dp)) {
-                                ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash) { d ->
-                                    Repo.moveList(all, ids, l.id, d) || run { Repo.setListGroup(l.id, null); freed(listOf(l.id)); drag.id = null; drag.y = 0f; false }
+                                val r = row(l) { d ->
+                                    !searching && (Repo.moveList(all, ids, l.id, d) || run { Repo.setListGroup(l.id, null); freed(listOf(l.id)); drag.id = null; drag.y = 0f; false })
                                 }
+                                r()
                             }
                         } }
                     }
@@ -640,6 +666,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     }
     }
     if (creating) NewListDialog(lists, layout.first, onDone = { creating = false }, onOpen = onOpen)
+    if (newNote) NotePage(null, onClose = { newNote = false }, onChat = {})
     if (grouping) GroupDialog(arranged, onDelete = { g -> groupDialog = "delete" to g }) { grouping = false }
     groupDialog?.let { (action, g) ->
         val inside = arranged.filter { layout.groupOf[it.id] == g }
@@ -1734,9 +1761,9 @@ private val CircleA: ImageVector by lazy {
 private fun isShared(list: ListState) = list.members.any { it.active && it.dev != Repo.deviceId }
 
 /** Les 3 types de listes, dans l'ordre par défaut de l'écran Listes. */
-private val KINDS = listOf("shop", "todo", "action")
-private fun kindIcon(k: String) = when (k) { "todo" -> Icons.Filled.Checklist; "action" -> CircleA; else -> Icons.Filled.ShoppingCart }
-private fun kindTitle(k: String) = when (k) { "todo" -> "To do"; "action" -> "Action"; else -> "Shopping" }
+private val KINDS = listOf("shop", "todo", "action", "note")
+private fun kindIcon(k: String) = when (k) { "todo" -> Icons.Filled.Checklist; "action" -> CircleA; "note" -> Icons.Filled.Description; else -> Icons.Filled.ShoppingCart }
+private fun kindTitle(k: String) = when (k) { "todo" -> "To do"; "action" -> "Action"; "note" -> "Notes"; else -> "Shopping" }
 
 private fun memberName(list: ListState, dev: String) = list.members.firstOrNull { it.dev == dev }?.name ?: "?"
 
@@ -2344,4 +2371,251 @@ private fun MonthCalendarDialog(initial: Long, onPick: (Long) -> kotlin.Unit, on
         confirmButton = { OkButton(onClick = { onPick(sel) }) { Text("OK") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
     )
+}
+
+// ---------------------------------------------------------------- Notes (2.6.4)
+
+/** Minuscules sans accents, caractère pour caractère (même longueur : sert aussi à surligner). */
+private fun foldFr(s: String) = buildString(s.length) {
+    for (c in s.lowercase()) append(
+        when (c) {
+            'à', 'â', 'ä', 'á', 'ã', 'å' -> 'a'; 'é', 'è', 'ê', 'ë' -> 'e'; 'î', 'ï', 'í', 'ì' -> 'i'
+            'ô', 'ö', 'ó', 'ò', 'õ' -> 'o'; 'ù', 'û', 'ü', 'ú' -> 'u'; 'ç' -> 'c'; 'ÿ' -> 'y'; 'ñ' -> 'n'
+            else -> c
+        },
+    )
+}
+
+/** La note contient le texte cherché (titre ou texte ; majuscules et accents ignorés). */
+private fun noteHit(l: ListState, q: String): Boolean {
+    val f = foldFr(q.trim())
+    return f.isEmpty() || foldFr(Repo.displayName(l)).contains(f) || foldFr(l.text).contains(f)
+}
+
+/** Texte de la note, à partir d'un peu avant le mot cherché s'il est loin du début. */
+private fun noteAround(text: String, q: String): String {
+    if (q.isEmpty()) return text
+    val k = foldFr(text).indexOf(foldFr(q))
+    if (k <= 70) return text
+    val start = text.lastIndexOf(' ', k - 30).let { if (it < 0) k - 30 else it + 1 }
+    return "…" + text.substring(start.coerceIn(0, text.length))
+}
+
+private val MarkBg = Color(0xFFFFE58A)
+
+/** Le mot cherché surligné en jaune. */
+private fun marked(s: String, q: String) = buildAnnotatedString {
+    if (q.isEmpty()) { append(s); return@buildAnnotatedString }
+    val f = foldFr(q); val all = foldFr(s)
+    var i = 0
+    while (true) {
+        val k = all.indexOf(f, i)
+        if (k < 0) break
+        append(s.substring(i, k))
+        withStyle(SpanStyle(background = MarkBg)) { append(s.substring(k, k + f.length)) }
+        i = k + f.length
+    }
+    append(s.substring(i))
+}
+
+/** En tête de la section Notes : recherche, puis choix de vue (cartes / titres seuls). */
+@Composable
+private fun NoteTools(query: String, onQuery: (String) -> kotlin.Unit, cards: Boolean, onCards: (Boolean) -> kotlin.Unit, found: Int?) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                query, onQuery, singleLine = true, modifier = Modifier.weight(1f),
+                placeholder = { Text("Chercher") },
+                leadingIcon = { Icon(Icons.Filled.Search, null, tint = CartBlue) },
+                trailingIcon = { if (query.isNotEmpty()) CloseX({ onQuery("") }, label = "Effacer la recherche") },
+                shape = RoundedCornerShape(12.dp),
+            )
+            Row(Modifier.width(96.dp).height(RowBtn).background(Color(0xFFE4E9FA), RoundedCornerShape(12.dp)).padding(3.dp)) {
+                listOf(true to Icons.Filled.ViewAgenda, false to Icons.Filled.ViewHeadline).forEach { (c, ic) ->
+                    val on = cards == c
+                    Box(
+                        Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(9.dp)).background(if (on) CartBlue else Color.Transparent)
+                            .clickable { onCards(c) },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(ic, if (c) "Notes en cartes" else "Titres seuls", tint = if (on) Color.White else CartBlue, modifier = Modifier.size(RowIcon)) }
+                }
+            }
+        }
+        if (found != null) Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = CartBlue, fontWeight = FontWeight.Bold)) { append("$found") }
+                append(if (found > 1) " notes contiennent « ${query.trim()} »" else " note contient « ${query.trim()} »")
+            },
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun noteBorn(l: ListState) =
+    if (l.createdAt > 0) "Créée le ${formatDate(l.createdAt, "d MMMM yyyy", utc = false)}" + (if (l.createdBy.isNotBlank()) " par ${l.createdBy}" else "") else ""
+
+/**
+ * Une note sur l'écran Listes : en carte (hauteur de 2 lignes d'Action + l'intervalle, 184 dp) ou en titre seul (ligne fine).
+ * Gras + point rouge : pas encore lue sur ce téléphone.
+ */
+@Composable
+private fun NoteRow(
+    l: ListState, cards: Boolean, query: String, unread: Boolean, drag: DragState, gap: Float, layout: Repo.ListsLayout,
+    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, move: (Int) -> Boolean,
+) {
+    val platform = LocalPlatform.current
+    var menu by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<String?>(null) } // group / delete
+    var text by remember { mutableStateOf("") }
+    val nm = Repo.displayName(l).ifBlank { "Sans titre" }
+    val group = layout.groupOf[l.id]?.takeIf { it in layout.groups }
+    val w = if (unread) FontWeight.ExtraBold else FontWeight.Normal
+    Card(
+        colors = CardDefaults.cardColors(containerColor = if (flash) NewBg else MaterialTheme.colorScheme.surfaceVariant),
+        border = if (flash) BorderStroke(1.dp, Color(0xFFF2C200)) else null,
+        modifier = Modifier.fillMaxWidth().dragRow(drag, l.id).then(if (cards) Modifier.height(184.dp) else Modifier),
+    ) {
+        Row(verticalAlignment = if (cards) Alignment.Top else Alignment.CenterVertically) {
+            Box(if (cards) Modifier.fillMaxHeight() else Modifier, contentAlignment = Alignment.Center) {
+                DragHandle(drag, l.id, nm, gap, move = move)
+                if (unread) Box(Modifier.align(Alignment.TopCenter).padding(top = if (cards) 8.dp else 4.dp).size(8.dp).background(Color(0xFFD93025), CircleShape))
+            }
+            Column(
+                Modifier.weight(1f).then(if (cards) Modifier.fillMaxHeight() else Modifier).clickable { onOpen(l.id) }
+                    .padding(start = 4.dp, end = 4.dp, top = if (cards) 10.dp else 12.dp, bottom = if (cards) 10.dp else 12.dp),
+            ) {
+                Text(marked(nm, query), fontWeight = w, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (cards) {
+                    Text(noteBorn(l), fontSize = 11.sp, color = Color(0xFF8A92A8), maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        marked(noteAround(l.text, query), query), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                        color = if (unread) Color(0xFF1B1F2A) else Color(0xFF3D4459), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                } else if (query.isNotEmpty() && !foldFr(nm).contains(foldFr(query))) {
+                    // trouvé seulement dans le texte : un bout du texte autour du mot
+                    Text(marked(noteAround(l.text, query).lineSequence().first().take(80), query), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Gérer $nm") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    layout.groups.filter { it != group }.forEach { g ->
+                        DropdownMenuItem(
+                            text = { Text("Ranger dans « $g »") }, leadingIcon = { Icon(Icons.Filled.Folder, null) },
+                            onClick = { menu = false; Repo.setListGroup(l.id, g) },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Nouveau groupe…") }, leadingIcon = { Icon(Icons.Filled.Add, null) },
+                        onClick = { menu = false; text = ""; dialog = "group" },
+                    )
+                    if (group != null) DropdownMenuItem(
+                        text = { Text("Sortir de « $group »") }, leadingIcon = { Icon(Icons.Filled.NorthEast, null) },
+                        onClick = { menu = false; Repo.setListGroup(l.id, null) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Supprimer", color = Color(0xFFB42318)) }, leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Color(0xFFB42318)) },
+                        onClick = { menu = false; dialog = "delete" },
+                    )
+                }
+            }
+        }
+    }
+    when (dialog) {
+        "group" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Nouveau groupe") },
+            text = { OutlinedTextField(text, { text = cap(it) }, singleLine = true, keyboardOptions = CapKb, placeholder = { Text("Famille") }) },
+            confirmButton = { OkButton(enabled = text.isNotBlank(), onClick = { Repo.setListGroup(l.id, text.trim()); dialog = null }) { Text("OK") } },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Annuler") } },
+        )
+        "delete" -> ConfirmDelete(
+            "Supprimer la note « $nm » ?",
+            if (l.members.count { it.active } > 1) "Elle disparaît de ce téléphone ; les autres participants la gardent." else null,
+            onYes = { dialog = null; Repo.deleteList(l.id); platform.listsChanged() }, onNo = { dialog = null },
+        )
+    }
+}
+
+/**
+ * Fiche d'une note (page entière) : Titre, date de création (non modifiable), Note (plein écran comme la Description).
+ * [list] null : nouvelle note, créée seulement à « Valider » si elle n'est pas vide.
+ */
+@Composable
+private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () -> kotlin.Unit) {
+    val platform = LocalPlatform.current
+    var title by remember(list?.id) { mutableStateOf(list?.name ?: "") }
+    var text by remember(list?.id) { mutableStateOf(list?.text ?: "") }
+    var askDel by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
+    val seenNow by Repo.seen.collectAsState()
+    // ouverte = lue (et encore lue si quelqu'un la change pendant qu'elle est ouverte)
+    LaunchedEffect(list?.id, list?.noteEdits) { list?.let { Repo.markNoteRead(it) } }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFFEEF1F8)).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+            Row(
+                Modifier.fillMaxWidth().background(Color.White).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (list == null) "Nouvelle note" else "Note", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (list != null) {
+                    if (isShared(list)) IconButton(onClick = onChat) {
+                        val n = Repo.unread(list, seenNow).size
+                        BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$n", color = Color.White) } }) {
+                            Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
+                        }
+                    }
+                    IconButton(onClick = { sharing = true }) { Icon(Icons.Filled.PersonAdd, "Partager la note", tint = CartBlue) }
+                    TrashButton("Supprimer la note") { askDel = true }
+                }
+                CloseX(onClose)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(title, { title = cap(it) }, label = { Text("Titre") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
+                // vraie date de création (celle du téléphone qui l'a créée, jamais celle de réception) : non modifiable
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    Icon(Icons.Filled.Event, null, tint = Color(0xFF8A92A8), modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (list != null) noteBorn(list) else "Créée le ${formatDate(nowMs(), "d MMMM yyyy", utc = false)} par ${Repo.name.value}",
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                DescriptionField(text, title.trim().ifEmpty { "Note" }, label = "Note", minLines = 10, maxLines = 18) { text = cap(it) }
+            }
+            OkButton(
+                onClick = {
+                    val t = title.trim()
+                    if (list == null) {
+                        if (t.isNotEmpty() || text.isNotBlank()) {
+                            Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
+                            platform.listsChanged()
+                        }
+                    } else {
+                        if (t.isNotEmpty() && t != list.name) Repo.rename(list.id, t)
+                        Repo.setNoteText(list.id, text)
+                    }
+                    onClose()
+                },
+                modifier = Modifier.fillMaxWidth().padding(12.dp).height(52.dp),
+            ) { Text("Valider") }
+        }
+        if (askDel && list != null) ConfirmDelete(
+            "Supprimer la note « ${Repo.displayName(list)} » ?",
+            if (list.members.count { it.active } > 1) "Elle disparaît de ce téléphone ; les autres participants la gardent." else null,
+            onYes = { askDel = false; Repo.deleteList(list.id); platform.listsChanged(); onClose() }, onNo = { askDel = false },
+        )
+        if (sharing && list != null) androidx.compose.ui.window.Dialog(
+            onDismissRequest = { sharing = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars)) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Partager", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    CloseX({ sharing = false })
+                }
+                ShareScreen(list)
+            }
+        }
+    }
 }

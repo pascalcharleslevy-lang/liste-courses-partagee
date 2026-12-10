@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.OpenInFull
@@ -45,19 +47,26 @@ import androidx.compose.ui.window.DialogProperties
  * La croix en haut à droite (ou le retour du téléphone) revient à la fiche en gardant le texte.
  */
 @Composable
-internal fun DescriptionField(value: String, title: String, onChange: (String) -> Unit) {
+internal fun DescriptionField(
+    value: String, title: String, label: String = "Description", minLines: Int = 3, maxLines: Int = 6, onChange: (String) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
         OutlinedTextField(
-            value, {}, readOnly = true, label = { Text("Description") },
-            minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
-            trailingIcon = { Icon(Icons.Filled.OpenInFull, null, tint = CartBlue, modifier = Modifier.padding(2.dp)) },
+            value, {}, readOnly = true, label = { Text(label) },
+            minLines = minLines, maxLines = maxLines, modifier = Modifier.fillMaxWidth(),
         )
         // couche transparente : tout appui sur le champ ouvre la page plein écran
         Box(
             Modifier.matchParentSize().padding(top = 8.dp)
-                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Ouvrir la description en grand") { open = true },
+                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Ouvrir en grand") { open = true },
         )
+        // double flèche d'agrandissement en bas à droite du champ (2.6.4, demande de Pascal)
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp).size(32.dp)
+                .background(Color(0xFFE4E9FA), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.OpenInFull, null, tint = CartBlue, modifier = Modifier.size(20.dp)) }
     }
     if (open) DescriptionPage(value, title, onChange) { open = false }
 }

@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.6.3";
+  const VERSION = "2.6.4";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -141,7 +141,7 @@
   if (!S || !S.tid) S = fresh();
   // champs ajoutés en 2.6.0
   S.lay = S.lay || { order: [], groups: [], groupOf: {}, closed: [], first: S.first || (S.todoFirst ? "todo" : "shop"), at: 0 };
-  S.cards = S.cards || { list: [], del: {} }; S.ok = S.ok || []; S.connlog = S.connlog || []; S.handled = S.handled || [];
+  S.cards = S.cards || { list: [], del: {} }; S.ok = S.ok || []; S.connlog = S.connlog || []; S.handled = S.handled || []; S.notesRead = S.notesRead || {};
   let saveTimer = 0;
   function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }
   function saveNow() { clearTimeout(saveTimer); try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) { console.warn("stockage", e); } }
@@ -170,20 +170,22 @@
   function state(L) {
     const c = stCache.get(L.id);
     if (c && c.n === L.ops.length && c.L === L) return c.st;
-    let name = "Liste", kind = "shop", creator = "", store = "";
+    let name = "Liste", kind = "shop", creator = "", store = "", text = "", createdAt = 0, createdBy = "";
+    const edits = {}; // note : dernier changement du titre ou du texte, par appareil (gras « pas encore lue »)
     const products = {};
     const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map(), vers = {};
     for (const op of opsSorted(L.ops)) {
       if (op.ver) vers[op.dev] = op.ver;
       const i = op.i, who = op.who || "", at = op.at || 0;
       switch (op.t) {
-        case "name": name = op.name ?? name; if (!creator) creator = op.dev || ""; break;
+        case "name": name = op.name ?? name; if (!creator) { creator = op.dev || ""; createdAt = at; createdBy = who; } edits[op.dev] = Math.max(edits[op.dev] || 0, op.c || 0); break;
+        case "text": text = op.text ?? ""; edits[op.dev] = Math.max(edits[op.dev] || 0, op.c || 0); break;
         case "kind": kind = op.kind ?? kind; break;
         case "store": store = String(op.store || "").trim(); break;
         case "product": if (i) { const [q, u] = readQty(op, 1, "piece"); products[i] = { code: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, source: op.source || "" }; } break;
         case "add": if (!items.has(i) && !deleted.has(i)) {
           const [q, u] = readQty(op, 1, "piece");
-          items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: ["todo", "cart", "later"].includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, addedDev: op.dev || "", ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "", addedAt: at, asked: op.asked || 0 });
+          items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: ["todo", "cart", "later"].includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, addedDev: op.dev || "", ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "", addedAt: op.born > 0 ? op.born : at, asked: op.asked || 0 });
         } break;
         case "edit": { const x = items.get(i); if (x) { const [q, u] = op.unit != null ? readQty(op, x.qty, x.unit) : [op.qty != null ? Number(op.qty) : x.qty, x.unit]; Object.assign(x, { name: op.name ?? x.name, brand: op.brand ?? x.brand, qty: q, unit: u, to: op.to ?? x.to, prio: op.prio ?? x.prio, due: op.due ?? x.due, req: op.req ?? x.req, asked: op.asked ?? x.asked }); } break; }
         case "del": if (items.has(i)) removed.set(i, items.get(i)); items.delete(i); deleted.add(i); break;
@@ -198,7 +200,8 @@
     }
     const st = {
       id: L.id, name, kind, creator, store, products, isTodo: kind === "todo" || kind === "action", isAction: kind === "action",
-      kindKey: kind === "todo" || kind === "action" ? kind : "shop",
+      kindKey: kind === "todo" || kind === "action" || kind === "note" ? kind : "shop",
+      isNote: kind === "note", text, createdAt, createdBy, edits,
       items: [...items.values()].sort((a, b) => a.order - b.order),
       members: [...members.values()].map(m => Object.assign(m, { ver: vers[m.dev] || "" })),
       questions: [...questions.values()], tickets: [...tickets.values()],
@@ -233,9 +236,12 @@
     const st = String(store || "").trim() || (src ? src.store : "");
     if (kind === "shop" && st) op(id, "store", null, { store: st });
     if (src) for (const x of src.items.filter(x => !onlyLater || x.status === "later"))
-      addItem(id, { name: x.name, qty: x.qty, unit: x.unit, brand: x.brand, todo: kind !== "shop" ? { to: x.to, prio: x.prio, due: x.due, req: x.req || null, asked: x.asked || null } : null });
+      addItem(id, { name: x.name, qty: x.qty, unit: x.unit, brand: x.brand, born: x.addedAt, todo: kind !== "shop" ? { to: x.to, prio: x.prio, due: x.due, req: x.req || null, asked: x.asked || null } : null });
     listsChanged(); return id;
   }
+  /** Note (2.6.4) : une liste de type « note » (titre = nom) et son texte. */
+  function createNote(title, text) { const id = createList(title, "note"); if (text) setNoteText(id, text); return id; }
+  function setNoteText(listId, text) { const L = S.lists[listId]; if (!L || state(L).text === text) return; op(listId, "text", null, { text }); }
   function setStore(listId, store) { const L = S.lists[listId]; if (!L || state(L).store === String(store).trim()) return; op(listId, "store", null, { store: String(store).trim() }); }
   /** Diffuser mon organisation (comme Repo.broadcastLayout) : catégories, catégorie de chaque produit, ordre. */
   function broadcastLayout(listId, cats, prod, order) {
@@ -263,6 +269,7 @@
     const fill = { name: f.name, qty: f.qty, unit: f.unit, brand: f.brand || "", s: "todo" };
     if (f.code) fill.code = f.code;
     if (f.ray) fill.ray = f.ray;
+    if (f.born > 0) fill.born = f.born; // date de création d'origine (copie d'une autre liste)
     if (f.todo) Object.assign(fill, { to: f.todo.to, prio: f.todo.prio, due: f.todo.due });
     if (f.todo && f.todo.req != null) fill.req = f.todo.req;
     if (f.todo && f.todo.asked != null) fill.asked = f.todo.asked;
@@ -329,6 +336,10 @@
     const me = S.ident ? S.ident.name : "";
     return st.questions.flatMap(q => [[q.id, q.item, q.who === me]].concat(q.answers.map(a => [answerKey(q.id, a), q.item, a.who === me])));
   }
+  // note (2.6.4) : pas encore lue = créée ou modifiée par quelqu'un d'autre depuis la dernière ouverture ici
+  const othersEdit = st => Math.max(0, ...Object.entries(st.edits || {}).filter(([d]) => d !== S.ident.dev).map(([, c]) => c));
+  function noteUnread(st) { return !!st.isNote && othersEdit(st) > (S.notesRead[st.id] || 0); }
+  function markNoteRead(st) { const c = othersEdit(st); if (!c || (S.notesRead[st.id] || 0) >= c) return; S.notesRead[st.id] = c; save(); emit(); }
   function unread(st) { const s = new Set(S.seen[st.id] || []); return messageKeys(st).filter(k => !k[2] && !s.has(k[0])).map(k => [k[0], k[1]]); }
   function markSeen(st) { const keys = messageKeys(st).map(k => k[0]); const old = S.seen[st.id] || []; if (old.length === keys.length && keys.every(k => old.includes(k))) return; S.seen[st.id] = keys; save(); emit(); }
 
@@ -654,8 +665,8 @@
   }
 
   G.LU = {
-    VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, deleteList, deleteLocal, removeMember, addItem, editItem,
-    setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, unlink, arrivals,
+    VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, createNote, setNoteText, deleteList, deleteLocal, removeMember, addItem, editItem,
+    setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, unlink, arrivals,
     setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },

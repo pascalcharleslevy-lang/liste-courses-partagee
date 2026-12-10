@@ -27,6 +27,11 @@
     down: "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z",
     right: "M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z",
     card: "M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z",
+    note: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
+    search: "M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z",
+    vcards: "M20 13H3c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h17c.55 0 1-.45 1-1v-6c0-.55-.45-1-1-1zm0-10H3c-.55 0-1 .45-1 1v6c0 .55.45 1 1 1h17c.55 0 1-.45 1-1V4c0-.55-.45-1-1-1z",
+    vlines: "M4 15h16v-2H4v2zm0 4h16v-2H4v2zm0-8h16V9H4v2zm0-6v2h16V5H4z",
+    expand: "M21 11V3h-8l3.29 3.29-10 10L3 13v8h8l-3.29-3.29 10-10z",
     folder: "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
     warn: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
     store: "M20 4H4v2h16V4zm1 10v-2l-1-5H4l-1 5v2h1v6h10v-6h4v6h2v-6h1zm-9 4H6v-4h6v4z",
@@ -180,7 +185,7 @@
   const hashStr = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return h & 0x7fffffff; };
   const nameColor = (st, n) => { const m = st.members.find(m => m.active && m.name.toLowerCase() === n.toLowerCase()); return m ? memberColor(st, m.dev) : COLORS[hashStr(n.toLowerCase()) % COLORS.length]; };
   const respColor = (st, x) => st.isAction ? nameColor(st, respName(st, x)) : memberColor(st, assigneeOf(st, x));
-  const KINDS = [["shop", "cartic", "Shopping"], ["todo", "shop", "To do"], ["action", "act", "Action"]];
+  const KINDS = [["shop", "cartic", "Shopping"], ["todo", "shop", "To do"], ["action", "act", "Action"], ["note", "note", "Notes"]];
   const firstKind = () => S().lay.first || "shop";
   const lay = () => S().lay;
   // listes dans l'ordre choisi (le même que sur le téléphone), les nouvelles en fin
@@ -222,10 +227,15 @@
     if (!S() || !S().ident) return renderLink();
     if (modal.querySelector(".dlg.chat")) refreshChat();
     const ls = lists();
-    if (!ls.some(l => l.id === ui.cur)) ui.cur = ls[0] ? ls[0].id : null;
-    const st = curList();
+    if (!ls.some(l => l.id === ui.cur)) ui.cur = (ls.find(l => !l.isNote) || ls[0] || {}).id || null;
+    // une note s'ouvre en fiche (fenêtre) : au centre, la page Notes, sauf pour la partager
+    if (!ui.notes && curList() && curList().isNote && ui.tab !== "share") ui.notes = true;
+    const st = ui.notes ? null : curList();
     const y = window.scrollY;
-    app.innerHTML = `<div class="shell">${sidebar(ls, st)}<main>${st ? mainView(st) : `<div class="empty">Aucune liste. Créez-en une avec « + Nouvelle liste », ou attendez celles du téléphone.</div>`}</main></div>`;
+    // la recherche dans les notes garde le curseur malgré le rafraîchissement
+    const a = document.activeElement, keep = a && a.id === "nq" ? [a.selectionStart, a.selectionEnd] : null;
+    app.innerHTML = `<div class="shell">${sidebar(ls, st)}<main>${ui.notes ? notesView(ls) : st ? mainView(st) : `<div class="empty">Aucune liste. Créez-en une avec « + Nouvelle liste », ou attendez celles du téléphone.</div>`}</main></div>`;
+    if (keep) { const q = document.getElementById("nq"); if (q) { q.focus(); q.setSelectionRange(keep[0], keep[1]); } }
     window.scrollTo(0, y);
     if (st) loadThumbs(st);
   }
@@ -250,7 +260,7 @@
       <div class="head"><button class="logo-btn" data-act="about" aria-label="À propos de ListUp"><img src="logo.png" alt=""></button><b>ListUp</b>
         <button class="icon-btn" style="margin-left:auto" data-act="cards" aria-label="Mes cartes de fidélité" title="Mes cartes">${ic("card", BLUE)}</button>
         <button class="icon-btn" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
-      <button class="btn-grad tall" data-act="newlist">+ Nouvelle liste</button>
+      ${fk === "note" ? `<button class="btn-grad tall" data-act="newnote">+ Nouvelle note</button>` : `<button class="btn-grad tall" data-act="newlist">+ Nouvelle liste</button>`}
       <div style="display:flex;gap:8px"><button class="btn-line grp" data-act="groups" ${ls.length ? "" : "disabled"}>+ Groupe</button><div class="seg">
         ${KINDS.map(([k, i, l]) => `<button class="${fk === k ? "on" : ""}" data-act="order" data-v="${k}" title="${l} en premier" aria-label="${l} en premier">${ic(i, fk === k ? "#fff" : BLUE, 20)}</button>`).join("")}</div></div>`;
     const lrow = l => {
@@ -261,17 +271,23 @@
         ${n ? `<span class="dot" title="${n} message(s) non lu(s)"></span>` : ""}
         <button class="more" data-act="listmenu" data-id="${l.id}" aria-label="Gérer ${esc(displayName(l))}">${ic("more", "#5d6680", 20)}</button></div>`;
     };
+    // note : une ligne fine (titre en gras tant qu'elle n'est pas lue), un clic ouvre sa fiche
+    const nrow = l => `<div class="lrow nline ${LU.noteUnread(l) ? "u" : ""} ${flash.has(l.id) ? "flash" : ""}" draggable="true" data-list="${l.id}" data-act="opennote" data-id="${l.id}">
+        <span class="nm">${LU.noteUnread(l) ? `<span class="dot"></span>` : ""}${esc(displayName(l) || "Sans titre")}</span>
+        <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(displayName(l))}">${ic("more", "#5d6680", 20)}</button></div>`;
     for (const kind of order) {
       const of = all.filter(l => l.kindKey === kind);
       if (!of.length) continue;
       const K = KINDS.find(k => k[0] === kind);
-      html += `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
-      html += of.filter(l => !groupOf(l.id)).map(lrow).join("");
+      const isN = kind === "note", lrowK = isN ? nrow : lrow;
+      html += isN ? `<div class="sec seclink ${ui.notes ? "on" : ""}" data-act="notes" title="Voir toutes les notes">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}<span class="grow"></span>${of.filter(l => LU.noteUnread(l)).length ? `<small>${of.filter(l => LU.noteUnread(l)).length} à lire</small>` : ""}</div>`
+        : `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
+      html += of.filter(l => !groupOf(l.id)).map(lrowK).join("");
       for (const g of L.groups.filter(g => of.some(l => groupOf(l.id) === g))) {
         const inside = of.filter(l => groupOf(l.id) === g), shut = L.closed.includes(g);
         html += `<div class="grp" data-grp="${esc(g)}"><div class="gh" draggable="true" data-grpdrag="${esc(g)}"><span class="gt" data-act="fold-grp" data-v="${esc(g)}">${ic("folder", BLUE, 18)}<b>${esc(g)} · ${inside.length}</b>${ic(shut ? "right" : "down", BLUE, 20)}</span>
           <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("more", "#5d6680", 20)}</button></div>
-          ${shut ? "" : `<div class="gin">${inside.map(lrow).join("")}</div>`}</div>`;
+          ${shut ? "" : `<div class="gin">${inside.map(lrowK).join("")}</div>`}</div>`;
       }
     }
     html += `<div class="foot"><span>PC relié au téléphone de ${esc(S().ident.name)}</span><button data-act="unlink">Délier ce PC</button></div></aside>`;
@@ -288,6 +304,8 @@
   const topCounter = (n, word) => `<span class="topcount"><b>${n}</b><small>${word}</small></span>`;
 
   function mainView(st) {
+    // note : seulement son partage ici (la note elle-même s'ouvre en fiche)
+    if (st.isNote) return `<header class="top"><div class="t"><b>${esc(displayName(st))}</b><small>Partager la note</small></div><span class="grow"></span><button class="btn-line" data-act="notes">Retour aux notes</button></header>` + shareView(st);
     const todo = st.isTodo;
     // To do / Action liste : pas d'onglet Reportés (reporter = changer date et priorité), les anciens reportés restent à faire
     if (todo && ui.tab === "later") ui.tab = "shop";
@@ -494,6 +512,85 @@
   }
   const capInput = el => el.addEventListener("input", () => { if (el.value && el.value[0] !== el.value[0].toUpperCase()) { const p = el.selectionStart; el.value = cap(el.value); el.setSelectionRange(p, p); } });
 
+  // ------------------------------------------------------------ Notes (2.6.4), comme le téléphone
+  const fold = t => normalize(String(t || ""));
+  const noteHit = (l, q) => !q || fold(displayName(l)).includes(fold(q)) || fold(l.text).includes(fold(q));
+  // le mot cherché surligné (même longueur après normalisation, sinon sans surlignage)
+  function marked(t, q) {
+    t = String(t || ""); if (!q) return esc(t);
+    const f = fold(q), all = fold(t); if (all.length !== t.length) return esc(t);
+    let o = "", i = 0, k; while ((k = all.indexOf(f, i)) >= 0) { o += esc(t.slice(i, k)) + "<mark>" + esc(t.slice(k, k + f.length)) + "</mark>"; i = k + f.length; }
+    return o + esc(t.slice(i));
+  }
+  function around(t, q) { t = String(t || ""); if (!q) return t; const k = fold(t).indexOf(fold(q)); if (k <= 70) return t; const sp = t.lastIndexOf(" ", k - 30); return "…" + t.slice(sp < 0 ? k - 30 : sp + 1); }
+  const noteBorn = l => l.createdAt ? `Créée le ${new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(new Date(l.createdAt))}${l.createdBy ? " par " + l.createdBy : ""}` : "";
+  function noteCard(l, q) {
+    const u = LU.noteUnread(l), nm = displayName(l) || "Sans titre";
+    if (!ui.noteCards) return `<div class="ncard thin ${u ? "u" : ""}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
+      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q)}</b>${q && !fold(nm).includes(fold(q)) ? `<small>${marked(around(l.text, q).split("\n")[0].slice(0, 80), q)}</small>` : ""}</div>
+      <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
+    return `<div class="ncard ${u ? "u" : ""}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
+      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q)}</b><small>${esc(noteBorn(l))}</small><span>${marked(around(l.text, q), q)}</span></div>
+      <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
+  }
+  function notesBody(ls) {
+    const q = (ui.nq || "").trim(), L = lay();
+    const all = arranged(ls).filter(l => l.isNote), of = all.filter(l => noteHit(l, q));
+    let html = q ? `<div class="found"><b>${of.length}</b> ${of.length > 1 ? "notes contiennent" : "note contient"} « ${esc(q)} »</div>` : "";
+    const grid = a => a.length ? `<div class="ngrid ${ui.noteCards ? "" : "thin"}">${a.map(l => noteCard(l, q)).join("")}</div>` : "";
+    html += grid(of.filter(l => !groupOf(l.id)));
+    for (const g of L.groups.filter(g => of.some(l => groupOf(l.id) === g))) {
+      const inside = of.filter(l => groupOf(l.id) === g), shut = !q && L.closed.includes(g), nu = inside.filter(l => LU.noteUnread(l)).length;
+      html += `<div class="grp" data-grp="${esc(g)}"><div class="gh" draggable="true" data-grpdrag="${esc(g)}"><span class="gt" data-act="fold-grp" data-v="${esc(g)}">${ic("folder", BLUE, 18)}<b>${esc(g)} · ${inside.length}${nu ? ` <span class="red">· ${nu} à lire</span>` : ""}</b>${ic(shut ? "right" : "down", BLUE, 20)}</span>
+        <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("more", "#5d6680", 20)}</button></div>${shut ? "" : `<div class="gin">${grid(inside)}</div>`}</div>`;
+    }
+    if (!of.length) html += `<div class="empty">${q ? "Aucune note ne contient ce texte." : "Aucune note. « + Nouvelle note » pour en créer une."}</div>`;
+    return html;
+  }
+  function notesView(ls) {
+    const n = ls.filter(l => l.isNote && LU.noteUnread(l)).length;
+    return `<header class="top"><div class="t"><b>Notes</b><small>Toutes les notes</small></div><span class="grow"></span>${topCounter(n, "à lire")}</header>
+      <div class="nbar"><label class="nsearch">${ic("search", BLUE, 22)}<input id="nq" type="search" placeholder="Chercher" value="${esc(ui.nq || "")}" autocomplete="off">${ui.nq ? `<button class="icon-del" data-act="nqclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 22)}</button>` : ""}</label>
+        <div class="seg nview">${[["cards", "vcards", "Notes en cartes"], ["lines", "vlines", "Titres seuls"]].map(([k, i, t]) => `<button class="${(k === "cards") === !!ui.noteCards ? "on" : ""}" data-act="noteview" data-v="${k}" title="${t}" aria-label="${t}">${ic(i, (k === "cards") === !!ui.noteCards ? "#fff" : BLUE, 22)}</button>`).join("")}</div>
+        <span class="grow"></span><button class="btn-grad" data-act="newnote">+ Nouvelle note</button></div>
+      <div id="notesbody">${notesBody(ls)}</div>`;
+  }
+  /** Champ Description / Note : aperçu, un clic l'ouvre en grand ; double flèche en bas à droite (2.6.4). */
+  const descField = (id, label, value) => `<label>${label}<span class="descwrap"><textarea id="${id}" class="descpv" readonly title="Ouvrir en grand">${esc(value)}</textarea><span class="descopen" aria-hidden="true">${ic("expand", BLUE, 20)}</span></span></label>`;
+  function wireDesc(d, id, titleFn) {
+    const br = d.querySelector("#" + id);
+    const open = () => descEditor(titleFn(), br.value, v => { br.value = v; });
+    br.addEventListener("click", open); br.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    d.querySelector("#" + id).parentElement.querySelector(".descopen").addEventListener("click", open);
+  }
+  /** Fiche d'une note : Titre, date de création (non modifiable), Note. id null : nouvelle note. */
+  function noteDialog(id) {
+    const L = id && S().lists[id], st = L ? LU.state(L) : null;
+    if (st) LU.markNoteRead(st);
+    const shared = st && isShared(st), nu = st ? LU.unread(st).length : 0;
+    const d = dialog(`<div class="dh"><h2>${st ? "Note" : "Nouvelle note"}</h2>${st ? `${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="icon-del" data-x="share" aria-label="Partager la note" title="Partager">${ic("share", BLUE, 24)}</button><button class="icon-del" data-x="del" aria-label="Supprimer la note" title="Supprimer">${ic("del", "#b42318", 24)}</button>` : ""}<button class="icon-del" data-x="cancel" aria-label="Fermer" title="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+      <label>Titre<input type="text" id="nm" value="${esc(st ? displayName(st) : "")}" maxlength="120" autocomplete="off"></label>
+      <div class="born">${ic("cal", "#8a92a8", 16)}${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
+      ${descField("txt", "Note", st ? st.text : "")}
+      <button class="btn-grad wide" data-x="ok">Valider</button>`);
+    d.classList.add("notedlg");
+    capInput(d.querySelector("#nm"));
+    wireDesc(d, "txt", () => d.querySelector("#nm").value.trim() || "Note");
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.x === "cancel") close();
+      if (b.dataset.x === "chat") { close(); chatDialog(st.id, null); }
+      if (b.dataset.x === "share") { close(); ui.cur = st.id; ui.tab = "share"; ui.notes = false; saveUi(); render(); }
+      if (b.dataset.x === "del") askConfirm(`Supprimer la note « ${displayName(st)} » ?`, st.members.filter(m => m.active).length > 1 ? "Elle disparaît de ce PC et du téléphone ; les autres participants la gardent." : "", "Supprimer", () => { LU.deleteList(st.id); close(); });
+      if (b.dataset.x === "ok") {
+        const t = d.querySelector("#nm").value.trim(), x = d.querySelector("#txt").value;
+        if (!st) { if (t || x.trim()) LU.createNote(t || x.trim().split("\n")[0].slice(0, 40), x); }
+        else { if (t && t !== st.name) LU.rename(st.id, t); LU.setNoteText(st.id, x); }
+        close(); render();
+      }
+    });
+  }
+
   function newListDialog() {
     // type choisi avant, avec les boutons Shopping / To do / Action
     const kind = firstKind(), K = KINDS.find(k => k[0] === kind) || KINDS[0];
@@ -591,15 +688,13 @@
         <div style="display:flex;gap:12px;align-items:flex-end"><label style="width:120px">Quantité<input type="number" id="qty" min="0" step="any" value="${esc(num(x.qty).replace(",", "."))}"></label>
         <div class="chips" id="unit">${[["piece", "Pièces"], ["kg", "Kg"], ["l", "L"]].map(([u, l]) => `<button data-u="${u}" class="${u === unit ? "on" : ""}">${l}</button>`).join("")}</div></div>
         <label>Catégorie<select id="cat"><option value="">${isNew ? "Automatique" : ""}</option>${cats().map(c => `<option ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="+new">+ Nouvelle catégorie…</option></select></label>`}
-      <label>Description<textarea id="brand">${esc(x.brand)}</textarea></label>
+      ${descField("brand", "Description", x.brand)}
       <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Photos et documents</div><div class="phs" id="phs"></div></div>
       ${!todo && isNew ? `<button class="btn-line wide" data-x="scan">${ic("scan", BLUE, 20)} Scanner un code-barres</button>` : ""}
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
     // Description : un clic l'ouvre en page plein écran, texte simple, sans barre d'outils (2.6.3)
-    { const br = d.querySelector("#brand"); br.readOnly = true; br.classList.add("descpv"); br.title = "Ouvrir en grand";
-      const openDesc = () => descEditor(d.querySelector("#nm").value.trim() || "Description", br.value, v => { br.value = v; });
-      br.addEventListener("click", openDesc); br.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDesc(); } }); }
+    wireDesc(d, "brand", () => d.querySelector("#nm").value.trim() || "Description");
     if (todo) capInput(d.querySelector("#req"));
     // propositions : un produit déjà utilisé remplit tous les champs
     let code = "", source = "", ray = "";
@@ -1057,6 +1152,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.6.4", ["Nouveau type de liste : les Notes. Chaque note a un titre et un texte, et s’ouvre en fiche ; le texte s’agrandit sur tout l’écran comme la Description.", "Les notes sont rangées directement dans l’écran Listes (icône Notes à côté de Shopping, To do et Action), avec les groupes ; « + Nouvelle note » en crée une.", "Une note pas encore lue est en gras ; ouverte, elle passe en texte normal. Le nombre « à lire » est en haut de la section.", "Vue « titres seuls » (par défaut) ou en grandes cartes, et recherche d’un mot dans toutes les notes.", "Chaque note affiche sa date de création, celle de la personne qui l’a créée. Une liste refaite à partir d’une autre garde aussi la vraie date de création de ses éléments.", "Description : la double flèche pour l’agrandir est en bas à droite du champ (sur PC aussi)."]],
     ["2.6.3", ["Description : un appui l’ouvre en grand, sur tout l’écran, pour écrire et relire un long texte ; la croix en haut à droite revient à la fiche (sur PC aussi)."]],
     ["2.6.2", ["Listes To do et Action : le nombre « à faire » ou « faits » est tout en haut à droite (le chiffre au-dessus du mot), la messagerie juste à côté, à droite.", "Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.", "Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants."]],
     ["2.6.1", ["Même présentation sur tous les écrans : fond gris-bleu partout, boutons à contour bleu, bouton qui valide une fenêtre en dégradé bleu, gros boutons de même hauteur.",
@@ -1125,7 +1221,28 @@
     const act = el.dataset.act, id = el.dataset.id, v = el.dataset.v;
     const st = curList();
     switch (act) {
-      case "open": if (e.target.closest(".more")) return; ui.cur = id; if (ui.tab === "share" || ui.tab === "docs") ui.tab = "shop"; saveUi(); render(); break;
+      case "notes": ui.notes = true; saveUi(); render(); break;
+      case "opennote": if (e.target.closest(".more")) return; noteDialog(id); break;
+      case "newnote": noteDialog(null); break;
+      case "noteview": ui.noteCards = v === "cards"; render(); break;
+      case "nqclear": ui.nq = ""; render(); break;
+      case "notemenu": {
+        e.stopPropagation();
+        const L = S().lists[id]; if (!L) return; const ls = LU.state(L);
+        const g = groupOf(id);
+        menu(el, [
+          ...lay().groups.filter(x => x !== g).map(x => ({ label: `Ranger dans « ${x} »`, run: () => { setGroup(id, x); render(); } })),
+          { label: "Nouveau groupe…", run: () => askText("Nouveau groupe", "", "Créer", n => { setGroup(id, n); render(); }) },
+          ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
+          { label: "Partager", run: () => { ui.cur = id; ui.tab = "share"; ui.notes = false; saveUi(); render(); } },
+          { label: "Supprimer", red: true, run: () => {
+            const shared = ls.members.filter(m => m.active).length > 1;
+            askConfirm(`Supprimer la note « ${displayName(ls)} » ?`, shared ? "Elle disparaît de ce PC et du téléphone ; les autres participants la gardent." : "", "Supprimer", () => LU.deleteList(id));
+          } },
+        ]);
+        break;
+      }
+      case "open": if (e.target.closest(".more")) return; ui.cur = id; ui.notes = false; ui.noteCards = false; if (ui.tab === "share" || ui.tab === "docs") ui.tab = "shop"; saveUi(); render(); break;
       case "listmenu": {
         e.stopPropagation();
         const L = S().lists[id]; if (!L) return; const ls = LU.state(L);
@@ -1239,6 +1356,8 @@
     }
   }
   app.addEventListener("change", e => { if (e.target.id === "file") attach([...e.target.files]); });
+  // recherche dans les notes : seul le contenu de la page Notes est redessiné
+  app.addEventListener("input", e => { if (e.target.id === "nq") { ui.nq = e.target.value; const b = document.getElementById("notesbody"); if (b) b.innerHTML = notesBody(lists()); } });
 
   // glisser-déposer : produits (ordre personnel, changement de catégorie), catégories, fichiers
   app.addEventListener("dragstart", e => {

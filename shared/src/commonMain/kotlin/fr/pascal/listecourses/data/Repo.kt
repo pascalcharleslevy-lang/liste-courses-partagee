@@ -86,6 +86,11 @@ object Repo {
             }, ko.keys().asSequence().associateWith { l -> val a = ko.getJSONArray(l); List(a.length()) { a.getString(it) }.toSet() })
         }
         seenFile = base.child("seen.json")
+        notesReadFile = base.child("notes-lues.json")
+        runCatching {
+            val o = JSONObject(notesReadFile.readText())
+            _notesRead.value = o.keys().asSequence().associateWith { o.getLong(it) }
+        }
         runCatching {
             val o = JSONObject(layoutFile.readText())
             val a = o.getJSONArray("cats")
@@ -544,6 +549,41 @@ object Repo {
         }
     }
 
+    // ---------- Notes (2.6.4) : lue / pas lue, propre à ce téléphone (jamais synchronisé) ----------
+
+    private lateinit var notesReadFile: PFile
+    private val _notesRead = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val notesRead: StateFlow<Map<String, Long>> = _notesRead
+
+    /** Dernier changement du titre ou du texte fait par quelqu'un d'autre (0 : aucun, la note est à moi). */
+    private fun othersEdit(st: ListState) = st.noteEdits.filterKeys { it != deviceId }.values.maxOrNull() ?: 0L
+
+    /** Note pas encore lue : créée ou modifiée par quelqu'un d'autre depuis la dernière ouverture sur ce téléphone. */
+    fun noteUnread(st: ListState, read: Map<String, Long> = _notesRead.value) = st.isNote && othersEdit(st) > (read[st.id] ?: 0L)
+
+    fun markNoteRead(st: ListState) {
+        val c = othersEdit(st)
+        if (c == 0L || (_notesRead.value[st.id] ?: 0L) >= c) return
+        _notesRead.value = _notesRead.value + (st.id to c)
+        runCatching {
+            val o = JSONObject()
+            _notesRead.value.forEach { (k, v) -> o.put(k, v) }
+            notesReadFile.writeText(o.toString())
+        }
+    }
+
+    /** Nouvelle note : une liste de type « note » (titre = nom de la liste) et son texte. */
+    fun createNote(title: String, text: String): String {
+        val id = createList(title, kind = "note")
+        if (text.isNotEmpty()) setNoteText(id, text)
+        return id
+    }
+
+    fun setNoteText(listId: String, text: String) {
+        if (docs[listId]?.state()?.text == text) return
+        op(listId, "text") { put("text", text) }
+    }
+
     fun setName(n: String) {
         _name.value = n.trim()
         savePrefs()
@@ -658,7 +698,8 @@ object Repo {
         val st = store.trim().ifEmpty { src?.store.orEmpty() }
         if (kind == "shop" && st.isNotEmpty()) op(id, "store") { put("store", st) }
         src?.items?.filter { !onlyLater || it.status == Status.LATER }?.forEach {
-            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due, it.requester.ifEmpty { null }, it.asked.takeIf { a -> a != 0L }).takeIf { kind != "shop" })
+            // date de création d'origine gardée (pas le jour de la copie)
+            addItem(id, it.name, it.qty, it.unit, it.brand, todo = TodoInfo(it.assignee, it.prio, it.due, it.requester.ifEmpty { null }, it.asked.takeIf { a -> a != 0L }).takeIf { kind != "shop" }, born = it.addedAt)
         }
         return id
     }
@@ -847,10 +888,11 @@ object Repo {
     /** Ajoute un produit (ou un item de To do list) ; renvoie son identifiant. */
     fun addItem(
         listId: String, name: String, qty: Double, unit: QtyUnit, brand: String = "", barcode: String = "", ray: String = "",
-        todo: TodoInfo? = null,
+        todo: TodoInfo? = null, born: Long = 0L,
     ): String {
         val id = newId()
         op(listId, "add", id) {
+            if (born > 0) put("born", born)
             put("name", name); put("qty", qty); put("unit", unit.code); put("brand", brand); put("s", "todo")
             if (barcode.isNotEmpty()) put("code", barcode)
             if (ray.isNotEmpty()) put("ray", ray)
