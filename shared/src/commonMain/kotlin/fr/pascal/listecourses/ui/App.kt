@@ -356,6 +356,16 @@ fun App() {
         return
     }
 
+    // fiche Note (2.6.4) : vraie page de l'appli comme Mes cartes, pas une fenêtre par-dessus,
+    // pour que le bouton Valider reste au-dessus de la barre de navigation du téléphone (2.6.5)
+    var newNoteOpen by NewNote
+    if (newNoteOpen || noteOpen) {
+        val closeNote = { if (newNoteOpen) newNoteOpen = false else tabKey = Tab.LISTS.key }
+        SystemBack { closeNote() }
+        NotePage(if (newNoteOpen) null else list, onClose = closeNote, onChat = { chatItem = null; chatOpen = true })
+        return
+    }
+
     val todo = list?.isTodo == true
     // dans une liste, le retour du téléphone revient à l'écran Listes
     SystemBack(enabled = list != null && tab != Tab.LISTS) { tabKey = Tab.LISTS.key }
@@ -494,7 +504,6 @@ fun App() {
             val listConflicts = conflicts.filter { it.listId == list?.id }
             val ask: (Item) -> kotlin.Unit = { chatItem = it.id; chatOpen = true }
             if (tab == Tab.LISTS || list == null) ListsScreen(lists, list, onOpen = { open(it) })
-            if (noteOpen) NotePage(list, onClose = { tabKey = Tab.LISTS.key }, onChat = { chatItem = null; chatOpen = true })
             if (tab != Tab.LISTS && list != null) when (tab) {
                 Tab.SHARE -> ShareScreen(list)
                 Tab.SHOP -> if (todo) TodoScreen(list, Status.TODO, listConflicts, ask) else ShopScreen(list, listConflicts, ask) { tabKey = Tab.CART.key }
@@ -536,8 +545,8 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     var grouping by rememberSaveable { mutableStateOf(false) }
     // Notes (2.6.4) : titres seuls par défaut, à chaque retour sur l'écran Listes ; recherche dans les notes
     var noteCards by remember { mutableStateOf(false) }
-    var noteQuery by remember { mutableStateOf("") }
-    var newNote by remember { mutableStateOf(false) }
+    // la recherche est gardée quand on ouvre une note et qu'on revient
+    var noteQuery by NoteQuery
     val notesRead by Repo.notesRead.collectAsState()
     val drag = rememberDragState()
     val gdrag = rememberDragState()
@@ -555,7 +564,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     Column(Modifier.fillMaxSize()) {
     // Les deux premières lignes restent toujours visibles ; seules les listes défilent.
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (layout.first == "note") AddButton("Nouvelle note") { newNote = true } else AddButton("Nouvelle liste") { creating = true }
+        if (layout.first == "note") AddButton("Nouvelle note") { NewNote.value = true } else AddButton("Nouvelle liste") { creating = true }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(RowBtn),
@@ -666,7 +675,6 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     }
     }
     if (creating) NewListDialog(lists, layout.first, onDone = { creating = false }, onOpen = onOpen)
-    if (newNote) NotePage(null, onClose = { newNote = false }, onChat = {})
     if (grouping) GroupDialog(arranged, onDelete = { g -> groupDialog = "delete" to g }) { grouping = false }
     groupDialog?.let { (action, g) ->
         val inside = arranged.filter { layout.groupOf[it.id] == g }
@@ -2538,6 +2546,9 @@ private fun NoteRow(
     }
 }
 
+private val NewNote = mutableStateOf(false)
+private val NoteQuery = mutableStateOf("")
+
 /**
  * Fiche d'une note (page entière) : Titre, date de création (non modifiable), Note (plein écran comme la Description).
  * [list] null : nouvelle note, créée seulement à « Valider » si elle n'est pas vide.
@@ -2552,7 +2563,18 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
     val seenNow by Repo.seen.collectAsState()
     // ouverte = lue (et encore lue si quelqu'un la change pendant qu'elle est ouverte)
     LaunchedEffect(list?.id, list?.noteEdits) { list?.let { Repo.markNoteRead(it) } }
-    androidx.compose.ui.window.Dialog(onDismissRequest = onClose, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+    if (sharing && list != null) {
+        SystemBack { sharing = false }
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Partager", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                CloseX({ sharing = false })
+            }
+            ShareScreen(list)
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(Color(0xFFEEF1F8)).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
             Row(
                 Modifier.fillMaxWidth().background(Color.White).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -2571,7 +2593,7 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                 }
                 CloseX(onClose)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(title, { title = cap(it) }, label = { Text("Titre") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
                 // vraie date de création (celle du téléphone qui l'a créée, jamais celle de réception) : non modifiable
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
@@ -2582,7 +2604,7 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                DescriptionField(text, title.trim().ifEmpty { "Note" }, label = "Note", minLines = 10, maxLines = 18) { text = cap(it) }
+                DescriptionField(text, title.trim().ifEmpty { "Note" }, label = "Note", fill = true, modifier = Modifier.weight(1f)) { text = cap(it) }
             }
             OkButton(
                 onClick = {
@@ -2606,16 +2628,5 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
             if (list.members.count { it.active } > 1) "Elle disparaît de ce téléphone ; les autres participants la gardent." else null,
             onYes = { askDel = false; Repo.deleteList(list.id); platform.listsChanged(); onClose() }, onNo = { askDel = false },
         )
-        if (sharing && list != null) androidx.compose.ui.window.Dialog(
-            onDismissRequest = { sharing = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars)) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Partager", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    CloseX({ sharing = false })
-                }
-                ShareScreen(list)
-            }
-        }
     }
 }
