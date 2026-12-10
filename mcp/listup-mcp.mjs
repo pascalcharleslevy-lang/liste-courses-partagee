@@ -106,16 +106,17 @@ function readQty(op, q, u) {
 }
 const STATUSES = ["todo", "cart", "later"];
 function state(L) {
-  let name = "Liste", kind = "shop", creator = "";
+  let name = "Liste", kind = "shop", creator = "", text = "", createdAt = 0, createdBy = "";
   const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map();
   for (const op of opsSorted(L.ops)) {
     const i = op.i, who = op.who || "", at = op.at || 0;
     switch (op.t) {
-      case "name": name = op.name ?? name; if (!creator) creator = op.dev || ""; break;
+      case "name": name = op.name ?? name; if (!creator) { creator = op.dev || ""; createdAt = at; createdBy = who; } break;
       case "kind": kind = op.kind ?? kind; break;
+      case "text": text = op.text ?? ""; break;
       case "add": if (!items.has(i) && !deleted.has(i)) {
         const [q, u] = readQty(op, 1, "piece");
-        items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: STATUSES.includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "", addedAt: at, asked: op.asked || 0 });
+        items.set(i, { id: i, name: op.name || "", brand: op.brand || "", qty: q, unit: u, status: STATUSES.includes(op.s) ? op.s : "todo", statusBy: who, statusAt: at, order: op.c || 0, addedBy: who, ray: op.ray || "", to: op.to || "", prio: op.prio ?? 2, due: op.due || 0, req: op.req || "", addedAt: op.born > 0 ? op.born : at, asked: op.asked || 0 });
       } break;
       case "edit": { const x = items.get(i); if (x) { const [q, u] = op.unit != null ? readQty(op, x.qty, x.unit) : [op.qty != null ? Number(op.qty) : x.qty, x.unit]; Object.assign(x, { name: op.name ?? x.name, brand: op.brand ?? x.brand, qty: q, unit: u, to: op.to ?? x.to, prio: op.prio ?? x.prio, due: op.due ?? x.due, req: op.req ?? x.req, asked: op.asked ?? x.asked }); } break; }
       case "del": if (items.has(i)) removed.set(i, items.get(i)); items.delete(i); deleted.add(i); break;
@@ -128,7 +129,7 @@ function state(L) {
     }
   }
   return {
-    id: L.id, name, kind, creator, isTodo: kind === "todo" || kind === "action", isAction: kind === "action",
+    id: L.id, name, kind, creator, isTodo: kind === "todo" || kind === "action", isAction: kind === "action", isNote: kind === "note", text, createdAt, createdBy,
     // To do / Action liste (appli 2.5.2+) : plus d'état « reporté », les anciens reportés restent à faire
     items: [...items.values()].map(x => (kind === "todo" || kind === "action") && x.status === "later" ? { ...x, status: "todo" } : x).sort((a, b) => a.order - b.order),
     members: [...members.values()], questions: [...questions.values()], tickets: [...tickets.values()],
@@ -368,7 +369,7 @@ function session(token) {
 setInterval(() => { for (const [t, s] of sessions) if (Date.now() - s.used > 86400000 && !LISTUP_KEEP.has(t)) { s.stop(); sessions.delete(t); } }, 3600000).unref();
 
 // ------------------------------------------------------------ outils MCP
-const KINDS = { shop: "Shopping list", todo: "To do list", action: "Action liste" };
+const KINDS = { shop: "Shopping list", todo: "To do list", action: "Action liste", note: "Note" };
 const STATUS_LABEL = { shop: { todo: "à prendre", cart: "pris", later: "reporté" }, todo: { todo: "à faire", cart: "fait", later: "reporté" } };
 const STATUS_IN = { a_faire: "todo", a_prendre: "todo", todo: "todo", fait: "cart", pris: "cart", caddie: "cart", cart: "cart", reporte: "later", later: "later" };
 const PRIO = { 1: "basse", 2: "normale", 3: "haute" };
@@ -414,7 +415,8 @@ const TOOLS = [
     element: { type: "string", description: "Facultatif : élément concerné par le message" },
     repondre_a: { type: "string", description: "Facultatif : id du message auquel répondre (voir listup_voir_liste)" },
   }, ["liste", "texte"]),
-  T("listup_creer_liste", "Crée une nouvelle liste (elle apparaît aussi sur le téléphone).", { nom: { type: "string" }, type: { type: "string", enum: ["shop", "todo", "action"], description: "shop = Shopping list, todo = To do list, action = Action liste" } }, ["nom", "type"]),
+  T("listup_creer_liste", "Crée une nouvelle liste (elle apparaît aussi sur le téléphone). Type note : une note seule (titre = nom, texte dans « texte »).", { nom: { type: "string" }, type: { type: "string", enum: ["shop", "todo", "action", "note"], description: "shop = Shopping list, todo = To do list, action = Action liste, note = Note (titre + texte)" }, texte: { type: "string", description: "Note seulement : son texte" } }, ["nom", "type"]),
+  T("listup_ecrire_note", "Remplace le texte d'une note (type note) ; elle repasse « à lire » chez les autres participants.", { liste: { type: "string", description: "Titre (ou id) de la note" }, texte: { type: "string" } }, ["liste", "texte"]),
   T("listup_renommer_liste", "Renomme une liste (pour tous ses participants).", { liste: LISTE, nom: { type: "string" } }, ["liste", "nom"]),
   T("listup_invitation", "Texte d'invitation (lien) à envoyer par WhatsApp ou e-mail pour faire rejoindre une liste.", { liste: LISTE }, ["liste"]),
 ];
@@ -491,21 +493,28 @@ async function callTool(se, name, a) {
 
   if (name === "listup_listes") {
     return { prenom: ident.name, listes: Object.values(se.S.lists).map(L => { const st = state(L); return {
-      id: L.id, nom: L.ops.length ? st.name : se.S.names[L.id] || st.name, type: KINDS[st.kind] || KINDS.shop, ...counts(st),
+      id: L.id, nom: L.ops.length ? st.name : se.S.names[L.id] || st.name, type: KINDS[st.kind] || KINDS.shop, ...(st.isNote ? { debut: st.text.slice(0, 80) } : counts(st)),
       participants: st.members.filter(m => m.active).map(m => m.name), messages: st.questions.length,
     }; }), ...warn };
   }
   if (name === "listup_creer_liste") {
-    if (!KINDS[a.type]) throw new Error("type : shop, todo ou action");
+    if (!KINDS[a.type]) throw new Error("type : shop, todo, action ou note");
     const id = newId(12);
     se.S.lists[id] = { id, key: newId(24), ops: [] }; delete se.S.gone[id]; se.S.synced[id] = Date.now();
     se.op(id, "name", null, { name: cap(a.nom) }); se.op(id, "kind", null, { kind: a.type }); se.op(id, "member", null, { target: ident.dev, name: ident.name, state: "active" });
+    if (a.type === "note" && a.texte) se.op(id, "text", null, { text: String(a.texte) });
     se.listsChanged(); await se.flush();
     return { ok: true, id, nom: cap(a.nom), type: KINDS[a.type] };
   }
   const L = findList(se, a.liste), st = state(L);
   switch (name) {
+    case "listup_ecrire_note": {
+      if (!st.isNote) throw new Error(`« ${st.name} » n'est pas une note`);
+      se.op(L.id, "text", null, { text: String(a.texte) }); await se.flush();
+      return { ok: true, note: st.name };
+    }
     case "listup_voir_liste": {
+      if (st.isNote) return { id: L.id, titre: st.name, type: "Note", texte: st.text, creee_le: st.createdAt ? day(st.createdAt) : null, creee_par: st.createdBy, participants: st.members.filter(m => m.active).map(m => m.name), ...warn };
       const byStatus = s => st.items.filter(x => x.status === s).map(x => itemView(se, st, x));
       const Lb = STATUS_LABEL[st.isTodo ? "todo" : "shop"];
       return {
@@ -572,7 +581,7 @@ async function callTool(se, name, a) {
 }
 
 // ------------------------------------------------------------ protocole MCP (JSON-RPC)
-const INSTRUCTIONS = "Connecteur de l'appli ListUp de l'utilisateur (listes de courses « Shopping list », listes de tâches « To do list » et « Action liste », partagées avec d'autres personnes). " +
+const INSTRUCTIONS = "Connecteur de l'appli ListUp de l'utilisateur (listes de courses « Shopping list », listes de tâches « To do list » et « Action liste », et notes (titre + texte), partagées avec d'autres personnes). " +
   "Les changements sont faits au nom de l'utilisateur et arrivent sur les téléphones de tous les participants en quelques secondes. " +
   "Commencer par listup_listes pour connaître les noms exacts. Shopping list : états à prendre / pris (dans le caddie) / reporté. To do : à faire / fait / reporté. " +
   "Ne jamais supprimer d'éléments ou de listes sans demande explicite.";

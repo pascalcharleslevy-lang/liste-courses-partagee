@@ -104,4 +104,30 @@ class CoreTest {
         assertEquals("Liste de fête & co (n°1)", uriDecode(uriEncode("Liste de fête & co (n°1)")))
         assertEquals("a+b", uriDecode("a+b"))
     }
+
+    @Test
+    fun noteEtDateDeCreation() {
+        fun op(id: String, c: Long, dev: String, who: String, at: Long, t: String, f: JSONObject.() -> Unit = {}) =
+            JSONObject().put("id", id).put("c", c).put("dev", dev).put("who", who).put("at", at).put("t", t).apply(f)
+        val d = ListDoc("n", "k")
+        d.add(op("1", 1, "A", "Marie", 1000L, "name") { put("name", "Codes") })
+        d.add(op("2", 2, "A", "Marie", 1001L, "kind") { put("kind", "note") })
+        d.add(op("3", 3, "A", "Marie", 1002L, "text") { put("text", "Digicode 4271B") })
+        // reçue bien plus tard par un autre : la date de création reste celle de Marie
+        d.add(op("4", 4, "B", "Pascal", 9000L, "name") { put("name", "Codes utiles") })
+        val st = d.state()
+        assertTrue(st.isNote)
+        assertEquals("note", st.kindKey)
+        assertEquals("Codes utiles", st.name)
+        assertEquals("Digicode 4271B", st.text)
+        assertEquals(1000L, st.createdAt)
+        assertEquals("Marie", st.createdBy)
+        assertEquals(mapOf("A" to 3L, "B" to 4L), st.noteEdits)
+        // élément recopié d'une autre liste : sa date de création d'origine est gardée
+        val s = ListDoc("s", "k")
+        s.add(op("5", 1, "B", "Pascal", 5000L, "add") { put("i", "x"); put("name", "Lait"); put("born", 1234L) })
+        s.add(op("6", 2, "B", "Pascal", 5000L, "add") { put("i", "y"); put("name", "Pain") })
+        assertEquals(1234L, s.state().item("x")?.addedAt)
+        assertEquals(5000L, s.state().item("y")?.addedAt)
+    }
 }

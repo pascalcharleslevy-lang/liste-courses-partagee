@@ -46,6 +46,14 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.4" to listOf(
+            "Nouveau type de liste : les Notes. Chaque note a un titre et un texte, et s’ouvre en fiche ; le texte s’agrandit sur tout l’écran comme la Description.",
+            "Les notes sont rangées directement dans l’écran Listes (icône Notes à côté de Shopping, To do et Action), avec les groupes ; « + Nouvelle note » en crée une.",
+            "Une note pas encore lue est en gras ; ouverte, elle passe en texte normal. Le nombre « à lire » est en haut de la section.",
+            "Vue « titres seuls » (par défaut) ou en grandes cartes, et recherche d’un mot dans toutes les notes.",
+            "Chaque note affiche sa date de création, celle de la personne qui l’a créée. Une liste refaite à partir d’une autre garde aussi la vraie date de création de ses éléments.",
+            "Description : la double flèche pour l’agrandir est en bas à droite du champ (sur PC aussi).",
+        ),
         "2.6.3" to listOf(
             "Description : un appui l’ouvre en grand, sur tout l’écran, pour écrire et relire un long texte ; la croix en haut à droite revient à la fiche (sur PC aussi).",
         ),

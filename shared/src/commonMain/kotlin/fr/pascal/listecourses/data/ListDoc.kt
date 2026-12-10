@@ -18,7 +18,8 @@ import fr.pascal.listecourses.platform.decimalFr
  *   c    horloge de Lamport
  *   dev  identifiant du téléphone auteur
  *   who  prénom de l'auteur
- *   t    type : name | kind | store | add | edit | del | status | member | ask | answer | ticket | product
+ *   t    type : name | kind | store | text | add | edit | del | status | member | ask | answer | ticket | product
+ *   born (add) date de création d'origine (ms) quand l'élément est recopié d'une autre liste
  *   i    produit ou question concerné (selon le type)
  *   ...  champs propres au type
  */
@@ -108,13 +109,22 @@ data class ListState(
     val creator: String = "",
     /** Magasin de la Shopping list (vide si aucun). */
     val store: String = "",
+    /** Note (2.6.4) : son texte (op « text », le plus récent gagne). */
+    val text: String = "",
+    /** Vraie date de création (heure du téléphone qui l'a créée, op « name » d'origine) et prénom de son auteur. */
+    val createdAt: Long = 0L,
+    val createdBy: String = "",
+    /** Note : dernier changement du titre ou du texte, par téléphone (horloge de Lamport) — sert au gras « pas encore lue ». */
+    val noteEdits: Map<String, Long> = emptyMap(),
 ) {
+    /** Note (2.6.4) : une liste à elle seule, un titre (le nom) et un texte. */
+    val isNote get() = kind == "note"
     /** To do list ou Action liste : mêmes écrans (personne, priorité, date). */
     val isTodo get() = kind == "todo" || kind == "action"
     /** Action liste : le responsable de chaque item est un nom saisi librement (champ "to"), pas un téléphone. */
     val isAction get() = kind == "action"
-    /** Type pour l'écran Listes : shop, todo ou action (un type inconnu est rangé avec les Shopping lists). */
-    val kindKey get() = if (kind == "todo" || kind == "action") kind else "shop"
+    /** Type pour l'écran Listes : shop, todo, action ou note (un type inconnu est rangé avec les Shopping lists). */
+    val kindKey get() = if (kind == "todo" || kind == "action" || kind == "note") kind else "shop"
     fun photosOf(itemId: String) = tickets.filter { it.item == itemId }
     /** To do / Action liste (depuis 2.5.2) : plus d'onglet Reportés, les éléments encore « reportés » restent à faire. */
     val todo get() = items.filter { it.status == Status.TODO || (isTodo && it.status == Status.LATER) }
@@ -153,6 +163,10 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         var kind = "shop"
         var creator = ""
         var store = ""
+        var text = ""
+        var createdAt = 0L
+        var createdBy = ""
+        val edits = HashMap<String, Long>()
         val items = LinkedHashMap<String, Item>()
         val deleted = HashSet<String>()
         val members = LinkedHashMap<String, Member>()
@@ -167,7 +181,15 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
             val who = op.optString("who")
             val at = op.optLong("at")
             when (op.optString("t")) {
-                "name" -> { name = op.optString("name", name); if (creator.isEmpty()) creator = op.optString("dev") }
+                "name" -> {
+                    name = op.optString("name", name)
+                    if (creator.isEmpty()) { creator = op.optString("dev"); createdAt = at; createdBy = who }
+                    edits[op.optString("dev")] = maxOf(edits[op.optString("dev")] ?: 0L, op.optLong("c"))
+                }
+                "text" -> {
+                    text = op.optString("text")
+                    edits[op.optString("dev")] = maxOf(edits[op.optString("dev")] ?: 0L, op.optLong("c"))
+                }
                 "kind" -> kind = op.optString("kind", kind)
                 "store" -> store = op.optString("store").trim()
                 "add" -> if (i !in items && i !in deleted) {
@@ -177,7 +199,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                         status = Status.of(op.optString("s")), statusBy = who, statusAt = at, order = op.optLong("c"),
                         addedBy = who, addedDev = op.optString("dev"), ray = op.optString("ray"),
                         assignee = op.optString("to"), prio = op.optInt("prio", 2), due = op.optLong("due"),
-                        requester = op.optString("req"), addedAt = at, asked = op.optLong("asked"),
+                        requester = op.optString("req"), addedAt = op.optLong("born").takeIf { it > 0 } ?: at, asked = op.optLong("asked"),
                     )
                 }
                 "edit" -> items[i]?.let {
@@ -225,7 +247,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         }
         return ListState(
             id, name, items.values.sortedBy { it.order }, members.values.map { it.copy(ver = vers[it.dev].orEmpty()) }, questions.values.toList(),
-            tickets.values.toList(), products, kind, creator, store,
+            tickets.values.toList(), products, kind, creator, store, text, createdAt, createdBy, edits,
         )
     }
 
