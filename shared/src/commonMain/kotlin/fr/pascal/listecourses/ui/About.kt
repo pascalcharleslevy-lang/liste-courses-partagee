@@ -46,6 +46,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.7" to listOf(
+            "Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.",
+            "Notes : « Marquer comme non lue » (ou « comme lue ») dans le menu ⋮ d’une note.",
+            "Page Notes : tri Mon ordre / Non lues / Lues à côté de la recherche.",
+            "Recherche : barre « 2 / 7 » avec ▲ ▼ pour passer d’une occurrence à l’autre, surlignée en orange ; la même barre dans la note ouverte.",
+        ),
         "2.6.6" to listOf(
             "Écran Listes : les notes tiennent sur une seule ligne « Notes : N » (avec le nombre à lire) ; un appui ouvre la page Notes (recherche, titres ou cartes, groupes).",
             "Notes reste un type de liste : son bouton l’affiche en premier, et « + Nouvelle note » ouvre directement la page d’écriture.",

@@ -558,16 +558,29 @@ object Repo {
     /** Dernier changement du titre ou du texte fait par quelqu'un d'autre (0 : aucun, la note est à moi). */
     private fun othersEdit(st: ListState) = st.noteEdits.filterKeys { it != deviceId }.values.maxOrNull() ?: 0L
 
-    /** Note pas encore lue : créée ou modifiée par quelqu'un d'autre depuis la dernière ouverture sur ce téléphone. */
-    fun noteUnread(st: ListState, read: Map<String, Long> = _notesRead.value) = st.isNote && othersEdit(st) > (read[st.id] ?: 0L)
+    /** Note pas encore lue : créée ou modifiée par quelqu'un d'autre depuis la dernière ouverture sur ce téléphone,
+     *  ou remise « non lue » à la main (valeur -1, 2.6.7). */
+    fun noteUnread(st: ListState, read: Map<String, Long> = _notesRead.value): Boolean {
+        if (!st.isNote) return false
+        val r = read[st.id]
+        return r == -1L || othersEdit(st) > (r ?: 0L)
+    }
 
     fun markNoteRead(st: ListState) {
         val c = othersEdit(st)
-        if (c == 0L || (_notesRead.value[st.id] ?: 0L) >= c) return
-        _notesRead.value = _notesRead.value + (st.id to c)
+        val r = _notesRead.value[st.id]
+        if (r != -1L && (c == 0L || (r ?: 0L) >= c)) return
+        saveNotesRead(_notesRead.value + (st.id to c))
+    }
+
+    /** Menu ⋮ d'une note : la remettre « non lue » sur ce téléphone (2.6.7). */
+    fun markNoteUnread(st: ListState) = saveNotesRead(_notesRead.value + (st.id to -1L))
+
+    private fun saveNotesRead(m: Map<String, Long>) {
+        _notesRead.value = m
         runCatching {
             val o = JSONObject()
-            _notesRead.value.forEach { (k, v) -> o.put(k, v) }
+            m.forEach { (k, v) -> o.put(k, v) }
             notesReadFile.writeText(o.toString())
         }
     }

@@ -25,6 +25,7 @@
     del: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
     x: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
     down: "M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z",
+    up: "M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z",
     right: "M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z",
     card: "M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z",
     note: "M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z",
@@ -523,32 +524,53 @@
   // ------------------------------------------------------------ Notes (2.6.4), comme le téléphone
   const fold = t => normalize(String(t || ""));
   const noteHit = (l, q) => !q || fold(displayName(l)).includes(fold(q)) || fold(l.text).includes(fold(q));
-  // le mot cherché surligné (même longueur après normalisation, sinon sans surlignage)
-  function marked(t, q) {
-    t = String(t || ""); if (!q) return esc(t);
-    const f = fold(q), all = fold(t); if (all.length !== t.length) return esc(t);
-    let o = "", i = 0, k; while ((k = all.indexOf(f, i)) >= 0) { o += esc(t.slice(i, k)) + "<mark>" + esc(t.slice(k, k + f.length)) + "</mark>"; i = k + f.length; }
+  // minuscules sans accents, caractère pour caractère (même longueur : sert à surligner et à repérer les occurrences)
+  const fold1 = t => String(t || "").split("").map(c => c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")[0] || c).join("");
+  // le mot cherché surligné ; celui de la position cur (occurrence en cours, 2.6.7) en orange vif
+  function marked(t, q, cur = -1) {
+    t = String(t || ""); q = String(q || "").trim(); if (!q) return esc(t);
+    const f = fold1(q), all = fold1(t);
+    let o = "", i = 0, k; while ((k = all.indexOf(f, i)) >= 0) { o += esc(t.slice(i, k)) + `<mark${k === cur ? ' class="cur"' : ""}>` + esc(t.slice(k, k + f.length)) + "</mark>"; i = k + f.length; }
     return o + esc(t.slice(i));
   }
+  /** Positions du mot cherché dans un texte. */
+  function hitsIn(t, q) { const f = fold1(String(q || "").trim()), all = fold1(t), r = []; if (!f) return r; let i = all.indexOf(f); while (i >= 0) { r.push(i); i = all.indexOf(f, i + f.length); } return r; }
+  /** Occurrences dans une note : celles du titre, puis celles du texte. */
+  const occurrences = (l, q) => [...hitsIn(displayName(l), q).map(at => ({ note: l.id, title: true, at })), ...hitsIn(l.text, q).map(at => ({ note: l.id, title: false, at }))];
+  /** Texte à partir d'un peu avant la position k si elle est loin du début, avec le décalage. */
+  function aroundAt(t, k) { t = String(t || ""); if (k <= 70) return [t, 0]; const sp = t.lastIndexOf(" ", k - 30), st = Math.max(0, sp < 0 ? k - 30 : sp + 1); return ["…" + t.slice(st), st - 1]; }
   function around(t, q) { t = String(t || ""); if (!q) return t; const k = fold(t).indexOf(fold(q)); if (k <= 70) return t; const sp = t.lastIndexOf(" ", k - 30); return "…" + t.slice(sp < 0 ? k - 30 : sp + 1); }
   const noteBorn = l => l.createdAt ? `Créée le ${new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(new Date(l.createdAt))}${l.createdBy ? " par " + l.createdBy : ""}` : "";
-  function noteCard(l, q) {
+  function noteCard(l, q, cur) {
     const u = LU.noteUnread(l), nm = displayName(l) || "Sans titre";
-    if (!ui.noteCards) return `<div class="ncard thin ${u ? "u" : ""}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
-      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q)}</b>${q && !fold(nm).includes(fold(q)) ? `<small>${marked(around(l.text, q).split("\n")[0].slice(0, 80), q)}</small>` : ""}</div>
+    // texte montré autour de l'occurrence en cours, sinon autour de la première
+    const [ex, sh] = cur && !cur.title ? aroundAt(l.text, cur.at) : [around(l.text, q), null], exCur = sh === null || !cur ? -1 : cur.at - sh;
+    const tCur = cur && cur.title ? cur.at : -1, cc = cur ? " cur" : "";
+    if (!ui.noteCards) return `<div class="ncard thin ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
+      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q, tCur)}</b>${q && !fold(nm).includes(fold(q)) ? `<small>${marked(ex.split("\n")[0].slice(0, 80), q, exCur)}</small>` : ""}</div>
       <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
-    return `<div class="ncard ${u ? "u" : ""}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
-      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q)}</b><small>${esc(noteBorn(l))}</small><span>${marked(around(l.text, q), q)}</span></div>
+    return `<div class="ncard ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
+      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q, tCur)}</b><small>${esc(noteBorn(l))}</small><span>${marked(ex, q, exCur)}</span></div>
       <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
   }
   function notesBody(ls) {
     const q = (ui.nq || "").trim(), L = lay();
-    const all = arranged(ls).filter(l => l.isNote), of = all.filter(l => noteHit(l, q));
-    let html = q ? `<div class="found"><b>${of.length}</b> ${of.length > 1 ? "notes contiennent" : "note contient"} « ${esc(q)} »</div>` : "";
-    const grid = a => a.length ? `<div class="ngrid ${ui.noteCards ? "" : "thin"}">${a.map(l => noteCard(l, q)).join("")}</div>` : "";
+    const all = arranged(ls).filter(l => l.isNote);
+    // tri (2.6.7, choix A) : mon ordre, non lues en tête, lues en tête
+    const srt = a => ui.nsort === "unread" ? [...a].sort((x, y) => LU.noteUnread(y) - LU.noteUnread(x)) : ui.nsort === "read" ? [...a].sort((x, y) => LU.noteUnread(x) - LU.noteUnread(y)) : a;
+    const of = srt(all.filter(l => noteHit(l, q)));
+    // occurrences dans l'ordre affiché : sans groupe d'abord, puis les groupes
+    const shown = [...of.filter(l => !groupOf(l.id)), ...L.groups.flatMap(g => of.filter(l => groupOf(l.id) === g))];
+    const occs = q ? shown.flatMap(l => occurrences(l, q)) : [];
+    ui.occN = occs.length; ui.occ = occs.length ? Math.min(ui.occ || 0, occs.length - 1) : 0;
+    const cur = occs[ui.occ];
+    const inN = new Set(occs.map(o => o.note)).size;
+    let html = occs.length ? `<div class="occbar"><span><b>${ui.occ + 1}</b> / ${occs.length} · dans ${inN} note${inN > 1 ? "s" : ""}</span><button data-act="occ" data-v="-1" aria-label="Occurrence précédente" title="Précédente (Maj + Entrée)">${ic("up", BLUE, 22)}</button><button data-act="occ" data-v="1" aria-label="Occurrence suivante" title="Suivante (Entrée)">${ic("down", BLUE, 22)}</button></div>`
+      : q ? `<div class="found">Aucune note ne contient « ${esc(q)} »</div>` : "";
+    const grid = a => a.length ? `<div class="ngrid ${ui.noteCards ? "" : "thin"}">${a.map(l => noteCard(l, q, cur && cur.note === l.id ? cur : null)).join("")}</div>` : "";
     html += grid(of.filter(l => !groupOf(l.id)));
     for (const g of L.groups.filter(g => of.some(l => groupOf(l.id) === g))) {
-      const inside = of.filter(l => groupOf(l.id) === g), shut = !q && L.closed.includes(g), nu = inside.filter(l => LU.noteUnread(l)).length;
+      const inside = of.filter(l => groupOf(l.id) === g), shut = !q && (ui.nsort || "mine") === "mine" && L.closed.includes(g), nu = inside.filter(l => LU.noteUnread(l)).length;
       html += `<div class="grp" data-grp="${esc(g)}"><div class="gh" draggable="true" data-grpdrag="${esc(g)}"><span class="gt" data-act="fold-grp" data-v="${esc(g)}">${ic("folder", BLUE, 18)}<b>${esc(g)} · ${inside.length}${nu ? ` <span class="red">· ${nu} à lire</span>` : ""}</b>${ic(shut ? "right" : "down", BLUE, 20)}</span>
         <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("more", "#5d6680", 20)}</button></div>${shut ? "" : `<div class="gin">${grid(inside)}</div>`}</div>`;
     }
@@ -560,6 +582,7 @@
     return `<header class="top"><div class="t"><b>Notes</b><small>Toutes les notes</small></div><span class="grow"></span>${topCounter(n, "à lire")}</header>
       <div class="nbar"><label class="nsearch">${ic("search", BLUE, 22)}<input id="nq" type="search" placeholder="Chercher" value="${esc(ui.nq || "")}" autocomplete="off">${ui.nq ? `<button class="icon-del" data-act="nqclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 22)}</button>` : ""}</label>
         <div class="seg nview">${[["cards", "vcards", "Notes en cartes"], ["lines", "vlines", "Titres seuls"]].map(([k, i, t]) => `<button class="${(k === "cards") === !!ui.noteCards ? "on" : ""}" data-act="noteview" data-v="${k}" title="${t}" aria-label="${t}">${ic(i, (k === "cards") === !!ui.noteCards ? "#fff" : BLUE, 22)}</button>`).join("")}</div>
+        <div class="nsorts">${[["mine", "Mon ordre"], ["unread", "Non lues"], ["read", "Lues"]].map(([k, t]) => `<button class="${(ui.nsort || "mine") === k ? "on" : ""}" data-act="nsort" data-v="${k}">${t}</button>`).join("")}</div>
         <span class="grow"></span><button class="btn-grad" data-act="newnote">+ Nouvelle note</button></div>
       <div id="notesbody">${notesBody(ls)}</div>`;
   }
@@ -576,17 +599,33 @@
     const L = id && S().lists[id], st = L ? LU.state(L) : null;
     if (st) LU.markNoteRead(st);
     const shared = st && isShared(st), nu = st ? LU.unread(st).length : 0;
+    // recherche en cours sur la page Notes : barre ▲ ▼ pour aller d'une occurrence à l'autre dans le texte (2.6.7)
+    const nq = (ui.nq || "").trim(), nhits = st && nq ? hitsIn(st.text, nq) : [];
+    let hi = 0;
     const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="btn-grad nok" data-x="ok">${ic("check", "#fff", 20)}Valider</button></div>
+      ${nhits.length ? `<div class="occbar"><span id="nocc"></span><button data-x="oprev" aria-label="Occurrence précédente">${ic("up", BLUE, 22)}</button><button data-x="onext" aria-label="Occurrence suivante">${ic("down", BLUE, 22)}</button><button data-x="oclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 20)}</button></div>` : ""}
       <input type="text" id="nm" class="ntitle" placeholder="Titre" value="${esc(st ? displayName(st) : "")}" maxlength="120" autocomplete="off">
       <div class="born">${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
       <textarea id="txt" class="ntext" placeholder="Écrire la note…">${esc(st ? st.text : "")}</textarea>`);
     d.classList.add("notedlg", "notesheet");
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#txt"));
     setTimeout(() => { const t = d.querySelector(st ? "#nm" : "#txt"); if (!st) t.focus(); }, 200);
+    const showHit = () => {
+      if (!nhits.length) return;
+      const ta = d.querySelector("#txt"), k = nhits[hi];
+      d.querySelector("#nocc").innerHTML = `<b>${hi + 1}</b> / ${nhits.length} · « ${esc(nq)} » dans cette note`;
+      ta.focus(); ta.setSelectionRange(k, k + nq.length);
+      // amène la ligne de l'occurrence au milieu de la zone de texte
+      const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24, before = ta.value.slice(0, k).split("\n").length - 1;
+      ta.scrollTop = Math.max(0, before * lh - ta.clientHeight / 2);
+    };
+    if (nhits.length) setTimeout(showHit, 250);
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "chat") { close(); chatDialog(st.id, null); }
+      if (b.dataset.x === "onext" || b.dataset.x === "oprev") { hi = (hi + (b.dataset.x === "onext" ? 1 : -1) + nhits.length) % nhits.length; showHit(); }
+      if (b.dataset.x === "oclear") { ui.nq = ""; b.closest(".occbar").remove(); render(); }
       if (b.dataset.x === "ok") {
         const t = d.querySelector("#nm").value.trim(), x = d.querySelector("#txt").value;
         if (!st) { if (t || x.trim()) LU.createNote(t || x.trim().split("\n")[0].slice(0, 40), x); }
@@ -1157,6 +1196,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.6.7", ["Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.", "Notes : « Marquer comme non lue » (ou « comme lue ») dans le menu ⋮ d’une note.", "Page Notes : tri Mon ordre / Non lues / Lues à côté de la recherche.", "Recherche : barre « 2 / 7 » avec ▲ ▼ pour passer d’une occurrence à l’autre, surlignée en orange ; la même barre dans la note ouverte."]],
     ["2.6.6", ["Écran Listes : les notes tiennent sur une seule ligne « Notes : N » (avec le nombre à lire) ; un appui ouvre la page Notes (recherche, titres ou cartes, groupes).", "Notes reste un type de liste : son bouton l’affiche en premier, et « + Nouvelle note » ouvre directement la page d’écriture.", "Page d’écriture d’une note : titre et texte modifiables directement, bouton Valider en haut à droite ; la croix annule. Partager une note : menu ⋮ de la note."]],
     ["2.6.5", ["Fiche Note : le champ Note prend toute la hauteur de l’écran et le bouton Valider reste au-dessus des boutons du téléphone."]],
     ["2.6.4", ["Nouveau type de liste : les Notes. Chaque note a un titre et un texte, et s’ouvre en fiche ; le texte s’agrandit sur tout l’écran comme la Description.", "Les notes sont rangées directement dans l’écran Listes (icône Notes à côté de Shopping, To do et Action), avec les groupes ; « + Nouvelle note » en crée une.", "Une note pas encore lue est en gras ; ouverte, elle passe en texte normal. Le nombre « à lire » est en haut de la section.", "Vue « titres seuls » (par défaut) ou en grandes cartes, et recherche d’un mot dans toutes les notes.", "Chaque note affiche sa date de création, celle de la personne qui l’a créée. Une liste refaite à partir d’une autre garde aussi la vraie date de création de ses éléments.", "Description : la double flèche pour l’agrandir est en bas à droite du champ (sur PC aussi)."]],
@@ -1232,12 +1272,16 @@
       case "opennote": if (e.target.closest(".more")) return; noteDialog(id); break;
       case "newnote": noteDialog(null); break;
       case "noteview": ui.noteCards = v === "cards"; render(); break;
+      case "nsort": ui.nsort = v; render(); break;
+      case "occ": moveOcc(Number(v)); break;
       case "nqclear": ui.nq = ""; render(); break;
       case "notemenu": {
         e.stopPropagation();
         const L = S().lists[id]; if (!L) return; const ls = LU.state(L);
         const g = groupOf(id);
         menu(el, [
+          // lu / non lu, sur ce PC seulement (2.6.7)
+          LU.noteUnread(ls) ? { label: "Marquer comme lue", run: () => { LU.markNoteRead(ls); render(); } } : { label: "Marquer comme non lue", run: () => { LU.markNoteUnread(ls); render(); } },
           ...lay().groups.filter(x => x !== g).map(x => ({ label: `Ranger dans « ${x} »`, run: () => { setGroup(id, x); render(); } })),
           { label: "Nouveau groupe…", run: () => askText("Nouveau groupe", "", "Créer", n => { setGroup(id, n); render(); }) },
           ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
@@ -1268,7 +1312,7 @@
         break;
       }
       case "newlist": newListDialog(); break;
-      case "order": LU.setLay(Object.assign({}, lay(), { first: v })); render(); break;
+      case "order": { LU.setLay(Object.assign({}, lay(), { first: v })); render(); const a = document.querySelector("aside"); if (a) a.scrollTop = 0; break; }
       case "about": aboutView(); break;
       case "cards": walletView(); break;
       case "showcard": { const cs = cardsFor(st && st.store); if (cs.length === 1) cardShow(cs[0].id); else menu(el, cs.map(c => ({ label: c.store + (c.code ? " · …" + c.code.slice(-4) : ""), run: () => cardShow(c.id) }))); break; }
@@ -1364,7 +1408,16 @@
   }
   app.addEventListener("change", e => { if (e.target.id === "file") attach([...e.target.files]); });
   // recherche dans les notes : seul le contenu de la page Notes est redessiné
-  app.addEventListener("input", e => { if (e.target.id === "nq") { ui.nq = e.target.value; const b = document.getElementById("notesbody"); if (b) b.innerHTML = notesBody(lists()); } });
+  app.addEventListener("input", e => { if (e.target.id === "nq") { ui.nq = e.target.value; ui.occ = 0; const b = document.getElementById("notesbody"); if (b) b.innerHTML = notesBody(lists()); } });
+  // occurrence suivante / précédente (2.6.7) : la carte de l'occurrence en cours vient à l'écran
+  function moveOcc(d) {
+    if (!ui.occN) return;
+    ui.occ = ((ui.occ || 0) + d + ui.occN) % ui.occN;
+    const b = document.getElementById("notesbody"); if (!b) return;
+    b.innerHTML = notesBody(lists());
+    const c = b.querySelector("mark.cur") || b.querySelector(".ncard.cur"); if (c) c.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  app.addEventListener("keydown", e => { if (e.target.id === "nq" && e.key === "Enter") { e.preventDefault(); moveOcc(e.shiftKey ? -1 : 1); } });
 
   // glisser-déposer : produits (ordre personnel, changement de catégorie), catégories, fichiers
   app.addEventListener("dragstart", e => {

@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.6.6";
+  const VERSION = "2.6.7";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -338,8 +338,10 @@
   }
   // note (2.6.4) : pas encore lue = créée ou modifiée par quelqu'un d'autre depuis la dernière ouverture ici
   const othersEdit = st => Math.max(0, ...Object.entries(st.edits || {}).filter(([d]) => d !== S.ident.dev).map(([, c]) => c));
-  function noteUnread(st) { return !!st.isNote && othersEdit(st) > (S.notesRead[st.id] || 0); }
-  function markNoteRead(st) { const c = othersEdit(st); if (!c || (S.notesRead[st.id] || 0) >= c) return; S.notesRead[st.id] = c; save(); emit(); }
+  // -1 : remise « non lue » à la main (2.6.7)
+  function noteUnread(st) { const r = S.notesRead[st.id]; return !!st.isNote && (r === -1 || othersEdit(st) > (r || 0)); }
+  function markNoteRead(st) { const c = othersEdit(st), r = S.notesRead[st.id]; if (r !== -1 && (!c || (r || 0) >= c)) return; S.notesRead[st.id] = c; save(); emit(); }
+  function markNoteUnread(st) { S.notesRead[st.id] = -1; save(); emit(); }
   function unread(st) { const s = new Set(S.seen[st.id] || []); return messageKeys(st).filter(k => !k[2] && !s.has(k[0])).map(k => [k[0], k[1]]); }
   function markSeen(st) { const keys = messageKeys(st).map(k => k[0]); const old = S.seen[st.id] || []; if (old.length === keys.length && keys.every(k => old.includes(k))) return; S.seen[st.id] = keys; save(); emit(); }
 
@@ -666,7 +668,7 @@
 
   G.LU = {
     VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, createNote, setNoteText, deleteList, deleteLocal, removeMember, addItem, editItem,
-    setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, unlink, arrivals,
+    setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
     setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },
