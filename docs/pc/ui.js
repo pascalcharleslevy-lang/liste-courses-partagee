@@ -274,7 +274,7 @@
     };
     // note : une ligne fine (titre en gras tant qu'elle n'est pas lue), un clic ouvre sa fiche
     const nrow = l => `<div class="lrow nline ${LU.noteUnread(l) ? "u" : ""} ${flash.has(l.id) ? "flash" : ""}" draggable="true" data-list="${l.id}" data-act="opennote" data-id="${l.id}">
-        <span class="nm">${LU.noteUnread(l) ? `<span class="dot"></span>` : ""}${esc(displayName(l) || "Sans titre")}</span>
+        <span class="nm">${esc(displayName(l) || "Sans titre")}</span>
         <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(displayName(l))}">${ic("more", "#5d6680", 20)}</button></div>`;
     for (const kind of order) {
       const of = all.filter(l => l.kindKey === kind);
@@ -546,10 +546,10 @@
     // texte montré autour de l'occurrence en cours, sinon autour de la première
     const [ex, sh] = cur && !cur.title ? aroundAt(l.text, cur.at) : [around(l.text, q), null], exCur = sh === null || !cur ? -1 : cur.at - sh;
     const tCur = cur && cur.title ? cur.at : -1, cc = cur ? " cur" : "";
-    if (!ui.noteCards) return `<div class="ncard thin ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
+    if (!ui.noteCards) return `<div class="ncard thin ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"><div class="handle">${ic("drag", "#9aa3b5", 22)}</div>
       <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q, tCur)}</b>${q && !fold(nm).includes(fold(q)) ? `<small>${marked(ex.split("\n")[0].slice(0, 80), q, exCur)}</small>` : ""}</div>
       <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
-    return `<div class="ncard ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"><div class="handle">${u ? `<span class="dot"></span>` : ""}${ic("drag", "#9aa3b5", 22)}</div>
+    return `<div class="ncard ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"><div class="handle">${ic("drag", "#9aa3b5", 22)}</div>
       <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q, tCur)}</b><small>${esc(noteBorn(l))}</small><span>${marked(ex, q, exCur)}</span></div>
       <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
   }
@@ -604,11 +604,16 @@
     let hi = 0;
     const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="btn-grad nok" data-x="ok">${ic("check", "#fff", 20)}Valider</button></div>
       ${nhits.length ? `<div class="occbar"><span id="nocc"></span><button data-x="oprev" aria-label="Occurrence précédente">${ic("up", BLUE, 22)}</button><button data-x="onext" aria-label="Occurrence suivante">${ic("down", BLUE, 22)}</button><button data-x="oclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 20)}</button></div>` : ""}
-      <input type="text" id="nm" class="ntitle" placeholder="Titre" value="${esc(st ? displayName(st) : "")}" maxlength="120" autocomplete="off">
+      <textarea id="nm" class="ntitle" rows="1" placeholder="Titre" maxlength="120" autocomplete="off">${esc(st ? displayName(st) : "")}</textarea>
       <div class="born">${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
       <textarea id="txt" class="ntext" placeholder="Écrire la note…">${esc(st ? st.text : "")}</textarea>`);
     d.classList.add("notedlg", "notesheet");
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#txt"));
+    // titre long : retour à la ligne, la zone grandit en hauteur (2.6.8) ; Entrée passe au texte
+    const ti = d.querySelector("#nm"), grow = () => { ti.style.height = "auto"; ti.style.height = ti.scrollHeight + "px"; };
+    ti.addEventListener("input", () => { if (ti.value.includes("\n")) { ti.value = ti.value.replace(/\n/g, ""); d.querySelector("#txt").focus(); } grow(); });
+    ti.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); d.querySelector("#txt").focus(); } });
+    setTimeout(grow, 0);
     setTimeout(() => { const t = d.querySelector(st ? "#nm" : "#txt"); if (!st) t.focus(); }, 200);
     const showHit = () => {
       if (!nhits.length) return;

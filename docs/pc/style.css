@@ -326,7 +326,7 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; }
 .notesheet { width: min(860px, 94vw); height: 86vh; display: flex; flex-direction: column; gap: 8px; }
 .notesheet .dh { border-bottom: 1px solid #e1e5ee; padding-bottom: 8px; }
 .notesheet .nok { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 18px; }
-.notesheet input.ntitle, .dlg .notesheet input.ntitle { border: 0 !important; box-shadow: none !important; border-bottom: 1px solid #e1e5ee; border-radius: 0; font-size: 20px; font-weight: 700; padding: 8px 2px; outline: none; }
+.notesheet textarea.ntitle, .dlg .notesheet textarea.ntitle { border: 0 !important; box-shadow: none !important; border-bottom: 1px solid #e1e5ee !important; border-radius: 0; font: inherit; font-size: 20px; font-weight: 700; line-height: 1.3; padding: 8px 2px; outline: none; resize: none; overflow: hidden; min-height: 0; flex: none; }
 .notesheet .born { font-size: 12px; }
 .notesheet textarea.ntext { flex: 1; border: 0; resize: none; font: inherit; font-size: 16px; line-height: 1.5; outline: none; padding: 4px 2px; min-height: 0; }
 /* Notes (2.6.7) : tri, occurrence en cours, barre ▲ ▼ */

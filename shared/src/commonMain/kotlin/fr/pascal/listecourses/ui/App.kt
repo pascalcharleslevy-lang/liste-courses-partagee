@@ -2620,7 +2620,6 @@ private fun NoteRow(
         Row(verticalAlignment = if (cards) Alignment.Top else Alignment.CenterVertically) {
             Box(if (cards) Modifier.fillMaxHeight() else Modifier, contentAlignment = Alignment.Center) {
                 DragHandle(drag, l.id, nm, gap, move = move)
-                if (unread) Box(Modifier.align(Alignment.TopCenter).padding(top = if (cards) 8.dp else 4.dp).size(8.dp).background(Color(0xFFD93025), CircleShape))
             }
             Column(
                 Modifier.weight(1f).then(if (cards) Modifier.fillMaxHeight() else Modifier).clickable { onOpen(l.id) }
@@ -2650,8 +2649,7 @@ private fun NoteRow(
                         text = { Text("Marquer comme lue") }, leadingIcon = { Icon(Icons.Filled.Check, null) },
                         onClick = { menu = false; Repo.markNoteRead(l) },
                     ) else DropdownMenuItem(
-                        text = { Text("Marquer comme non lue", fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { Box(Modifier.size(10.dp).background(Color(0xFFD93025), CircleShape)) },
+                        text = { Text("Marquer comme non lue", fontWeight = FontWeight.ExtraBold) },
                         onClick = { menu = false; Repo.markNoteUnread(l) },
                     )
                     layout.groups.filter { it != group }.forEach { g ->
@@ -2794,8 +2792,10 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
             Box {
                 if (title.isEmpty()) Text("Titre", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = hint)
+                // titre long : retour à la ligne, la zone grandit en hauteur (2.6.8) ; Entrée passe au texte
                 androidx.compose.foundation.text.BasicTextField(
-                    title, { title = cap(it) }, singleLine = true, keyboardOptions = CapKb,
+                    title, { v -> if ('\n' in v) { title = cap(v.replace("\n", "")); runCatching { focus.requestFocus() } } else title = cap(v) },
+                    singleLine = false, keyboardOptions = CapKb,
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink),
                     cursorBrush = SolidColor(CartBlue), modifier = Modifier.fillMaxWidth(),
                 )
