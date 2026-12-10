@@ -46,6 +46,11 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.10" to listOf(
+            "Mes cartes : deux sections, « Utilisées régulièrement » (montrées en caisse 2 fois en 60 jours, la plus utilisée d’abord) puis « Autres » (A→Z), qui se replie. Comptage sur le téléphone et le PC relié seulement.",
+            "Style « comme la vraie carte » : grand logo de l’enseigne au centre, sur sa couleur. Proposé avec un avant / après à l’enregistrement d’une carte ; seule l’adresse du site de l’enseigne part en ligne.",
+            "Lien « Mettre à jour logos et couleurs » en bas de Mes cartes pour les cartes déjà enregistrées.",
+        ),
         "2.6.9" to listOf(
             "Courses : nouveau rayon Frais (lait et œufs), juste avant Crèmerie.",
         ),

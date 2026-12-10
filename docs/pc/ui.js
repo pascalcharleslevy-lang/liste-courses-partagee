@@ -1247,6 +1247,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.6.10", ["Mes cartes : deux sections, « Utilisées régulièrement » (montrées en caisse 2 fois en 60 jours, la plus utilisée d’abord) puis « Autres » (A→Z), qui se replie. Comptage sur le téléphone et le PC relié seulement.", "Style « comme la vraie carte » : grand logo de l’enseigne au centre, sur sa couleur. Proposé avec un avant / après à l’enregistrement d’une carte ; seule l’adresse du site de l’enseigne part en ligne.", "Lien « Mettre à jour logos et couleurs » en bas de Mes cartes pour les cartes déjà enregistrées."]],
     ["2.6.9", ["Courses : nouveau rayon Frais (lait et œufs), juste avant Crèmerie."]],
     ["2.6.8", ["Notes : un titre trop long revient à la ligne dans la page d’écriture et reste visible en entier.", "Page Notes : une note non lue est en gras, une note lue en écriture normale (plus de point rouge)."]],
     ["2.6.7", ["Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.", "Notes : « Marquer comme non lue » (ou « comme lue ») dans le menu ⋮ d’une note.", "Page Notes : tri Mon ordre / Non lues / Lues à côté de la recherche.", "Recherche : barre « 2 / 7 » avec ▲ ▼ pour passer d’une occurrence à l’autre, surlignée en orange ; la même barre dans la note ouverte."]],
