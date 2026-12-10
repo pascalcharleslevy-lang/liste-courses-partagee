@@ -329,3 +329,13 @@ mark { background: #ffe58a; color: inherit; border-radius: 3px; }
 .notesheet input.ntitle, .dlg .notesheet input.ntitle { border: 0 !important; box-shadow: none !important; border-bottom: 1px solid #e1e5ee; border-radius: 0; font-size: 20px; font-weight: 700; padding: 8px 2px; outline: none; }
 .notesheet .born { font-size: 12px; }
 .notesheet textarea.ntext { flex: 1; border: 0; resize: none; font: inherit; font-size: 16px; line-height: 1.5; outline: none; padding: 4px 2px; min-height: 0; }
+/* Notes (2.6.7) : tri, occurrence en cours, barre ▲ ▼ */
+.nsorts { display: flex; gap: 3px; background: #e4e9fa; border-radius: 12px; padding: 3px; height: 46px; }
+.nsorts button { border: 0; background: transparent; border-radius: 9px; padding: 0 14px; font-weight: 600; font-size: 14px; color: #5d6680; cursor: pointer; }
+.nsorts button.on { background: #2a4bc8; color: #fff; }
+.occbar { display: flex; align-items: center; gap: 6px; background: #fff4d6; border: 1.5px solid #f0b429; border-radius: 12px; padding: 3px 4px 3px 12px; height: 44px; max-width: 640px; font-size: 14px; margin-bottom: 8px; }
+.occbar span { flex: 1; }
+.occbar b { color: #2a4bc8; }
+.occbar button { width: 36px; height: 36px; border: 0; border-radius: 9px; background: #fff; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+mark.cur { background: #ff8a00; color: #fff; }
+.ncard.cur { outline: 2px solid #ff8a00; }
