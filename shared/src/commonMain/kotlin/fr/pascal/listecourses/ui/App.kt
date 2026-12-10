@@ -150,6 +150,7 @@ import fr.pascal.listecourses.resources.Res
 import fr.pascal.listecourses.resources.logo_synclist
 import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.delay
+import androidx.compose.ui.focus.focusRequester
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.isoDayNumber
@@ -365,6 +366,35 @@ fun App() {
         NotePage(if (newNoteOpen) null else list, onClose = closeNote, onChat = { chatItem = null; chatOpen = true })
         return
     }
+    // partage d'une note (menu ⋮ de la note, 2.6.6)
+    var noteShare by NoteShare
+    lists.firstOrNull { it.id == noteShare }?.let { l ->
+        SystemBack { noteShare = null }
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars)) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Partager « ${Repo.displayName(l)} »", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                CloseX({ noteShare = null })
+            }
+            ShareScreen(l)
+        }
+        return
+    }
+    // page Notes (2.6.6) : ouverte par la ligne « Notes : N » de l'écran Listes
+    var notesOpen by NotesOpen
+    if (notesOpen) {
+        val closeNotes = { notesOpen = false; NoteCards.value = false }
+        SystemBack { closeNotes() }
+        val notesRead by Repo.notesRead.collectAsState()
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+            Row(Modifier.fillMaxWidth().background(Color.White).padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = closeNotes) { Icon(Icons.Filled.ArrowBack, "Retour aux listes", tint = CartBlue) }
+                Text("Notes", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                TopCounter(lists.count { it.isNote && Repo.noteUnread(it, notesRead) }, "à lire")
+            }
+            ListsScreen(lists, null, onOpen = { open(it) }, notesOnly = true)
+        }
+        return
+    }
 
     val todo = list?.isTodo == true
     // dans une liste, le retour du téléphone revient à l'écran Listes
@@ -538,20 +568,20 @@ private fun NameScreen() {
 // ---------------------------------------------------------------- 1 Listes
 
 @Composable
-private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit) {
+private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (String) -> kotlin.Unit, notesOnly: Boolean = false) {
     val platform = LocalPlatform.current
     val layout by Repo.listsLayout.collectAsState()
     var creating by rememberSaveable { mutableStateOf(false) }
     var grouping by rememberSaveable { mutableStateOf(false) }
-    // Notes (2.6.4) : titres seuls par défaut, à chaque retour sur l'écran Listes ; recherche dans les notes
-    var noteCards by remember { mutableStateOf(false) }
+    // Notes : titres seuls par défaut, remis à chaque retour sur l'écran Listes ; recherche dans les notes
+    var noteCards by NoteCards
     // la recherche est gardée quand on ouvre une note et qu'on revient
     var noteQuery by NoteQuery
     val notesRead by Repo.notesRead.collectAsState()
     val drag = rememberDragState()
     val gdrag = rememberDragState()
     val gap = with(LocalDensity.current) { 8.dp.toPx() }
-    val arranged = Repo.arrangeLists(lists, layout)
+    val arranged = Repo.arrangeLists(lists, layout).filter { !notesOnly || it.isNote }
     val all by rememberUpdatedState(lists)
     // listes qui viennent de sortir d'un groupe : surlignées quelques minutes
     var flash by remember { mutableStateOf(mapOf<String, Long>()) }
@@ -564,8 +594,10 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     Column(Modifier.fillMaxSize()) {
     // Les deux premières lignes restent toujours visibles ; seules les listes défilent.
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (layout.first == "note") AddButton("Nouvelle note") { NewNote.value = true } else AddButton("Nouvelle liste") { creating = true }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (notesOnly || layout.first == "note") AddButton("Nouvelle note") { NewNote.value = true } else AddButton("Nouvelle liste") { creating = true }
+        if (notesOnly) NoteTools(noteQuery, { noteQuery = it }, noteCards, { noteCards = it },
+            if (noteQuery.isNotBlank()) arranged.count { noteHit(it, noteQuery) } else null)
+        if (!notesOnly) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
                 onClick = { grouping = true }, enabled = lists.isNotEmpty(), modifier = Modifier.weight(1f).height(RowBtn),
                 border = BorderStroke(1.5.dp, CartBlue), shape = RoundedCornerShape(12.dp),
@@ -585,22 +617,33 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     }
     HorizontalDivider(color = Color(0xFFE1E5EE))
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (kind in listOf(layout.first) + KINDS.filter { it != layout.first }) {
+        val kinds = if (notesOnly) listOf("note") else listOf(layout.first) + KINDS.filter { it != layout.first }
+        for (kind in kinds) {
             val allOfKind = arranged.filter { it.kindKey == kind }
-            if (allOfKind.isEmpty()) continue
             val isNotes = kind == "note"
+            // écran Listes (2.6.6) : la section Notes n'est qu'une ligne « Notes : N », qui ouvre la page Notes
+            if (isNotes && !notesOnly) {
+                if (allOfKind.isEmpty() && layout.first != "note") continue
+                item(key = "sec:note") {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue)
+                    }
+                }
+                item(key = "notes:entry") { NotesEntry(allOfKind.size, allOfKind.count { Repo.noteUnread(it, notesRead) }) { NotesOpen.value = true } }
+                continue
+            }
+            if (allOfKind.isEmpty()) continue
             val searching = isNotes && noteQuery.isNotBlank()
             val ofKind = if (searching) allOfKind.filter { noteHit(it, noteQuery) } else allOfKind
-            item(key = "sec:$kind") {
+            if (!notesOnly) item(key = "sec:$kind") {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
                     if (isNotes) TopCounter(allOfKind.count { Repo.noteUnread(it, notesRead) }, "à lire")
                 }
-            }
-            if (isNotes) item(key = "notes:tools") {
-                NoteTools(noteQuery, { noteQuery = it }, noteCards, { noteCards = it }, if (searching) ofKind.size else null)
             }
             fun row(l: ListState, move: (Int) -> Boolean): @Composable () -> kotlin.Unit = {
                 if (isNotes) NoteRow(l, noteCards, noteQuery.trim(), Repo.noteUnread(l, notesRead), drag, gap, layout, onOpen, flash = l.id in flash, move = move)
@@ -671,7 +714,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 }
             }
         }
-        if (lists.isEmpty()) item { Text("Aucune liste.", modifier = Modifier.padding(8.dp)) }
+        if (arranged.isEmpty()) item { Text(if (notesOnly) "Aucune note." else "Aucune liste.", modifier = Modifier.padding(8.dp)) }
     }
     }
     if (creating) NewListDialog(lists, layout.first, onDone = { creating = false }, onOpen = onOpen)
@@ -2523,6 +2566,10 @@ private fun NoteRow(
                         onClick = { menu = false; Repo.setListGroup(l.id, null) },
                     )
                     DropdownMenuItem(
+                        text = { Text("Partager") }, leadingIcon = { Icon(Icons.Filled.PersonAdd, null) },
+                        onClick = { menu = false; NoteShare.value = l.id },
+                    )
+                    DropdownMenuItem(
                         text = { Text("Supprimer", color = Color(0xFFB42318)) }, leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Color(0xFFB42318)) },
                         onClick = { menu = false; dialog = "delete" },
                     )
@@ -2548,85 +2595,102 @@ private fun NoteRow(
 
 private val NewNote = mutableStateOf(false)
 private val NoteQuery = mutableStateOf("")
+private val NoteCards = mutableStateOf(false)
+private val NotesOpen = mutableStateOf(false)
+private val NoteShare = mutableStateOf<String?>(null)
+
+/** Ligne « Notes : N » de l'écran Listes (2.6.6) : un appui ouvre la page Notes. */
+@Composable
+private fun NotesEntry(n: Int, unread: Int, onClick: () -> kotlin.Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).border(1.5.dp, CartBlue, RoundedCornerShape(12.dp))
+            .clickable(onClickLabel = "Ouvrir les notes", onClick = onClick).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(RowBtn).background(CartBlue, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+            Icon(kindIcon("note"), null, tint = Color.White, modifier = Modifier.size(RowIcon))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text("Notes : ", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text("$n", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+        if (unread > 0) Text(
+            "$unread à lire", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.background(Color(0xFFD93025), RoundedCornerShape(10.dp)).padding(horizontal = 8.dp, vertical = 1.dp),
+        )
+        Icon(Icons.Filled.KeyboardArrowRight, null, tint = CartBlue)
+    }
+}
 
 /**
- * Fiche d'une note (page entière) : Titre, date de création (non modifiable), Note (plein écran comme la Description).
- * [list] null : nouvelle note, créée seulement à « Valider » si elle n'est pas vide.
+ * Page d'écriture d'une note (2.6.6) : titre puis texte, directement modifiables, Valider en haut à droite ;
+ * la croix (ou le retour du téléphone) annule. [list] null : nouvelle note, créée à « Valider » si elle n'est pas vide.
  */
 @Composable
 private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () -> kotlin.Unit) {
     val platform = LocalPlatform.current
     var title by remember(list?.id) { mutableStateOf(list?.name ?: "") }
     var text by remember(list?.id) { mutableStateOf(list?.text ?: "") }
-    var askDel by remember { mutableStateOf(false) }
-    var sharing by remember { mutableStateOf(false) }
     val seenNow by Repo.seen.collectAsState()
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     // ouverte = lue (et encore lue si quelqu'un la change pendant qu'elle est ouverte)
     LaunchedEffect(list?.id, list?.noteEdits) { list?.let { Repo.markNoteRead(it) } }
-    if (sharing && list != null) {
-        SystemBack { sharing = false }
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars)) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Partager", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                CloseX({ sharing = false })
+    // nouvelle note : clavier ouvert tout de suite dans le texte
+    LaunchedEffect(Unit) { if (list == null) { delay(150); runCatching { focus.requestFocus() } } }
+    fun save() {
+        val t = title.trim()
+        if (list == null) {
+            if (t.isNotEmpty() || text.isNotBlank()) {
+                Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
+                platform.listsChanged()
             }
-            ShareScreen(list)
+        } else {
+            if (t.isNotEmpty() && t != list.name) Repo.rename(list.id, t)
+            Repo.setNoteText(list.id, text)
         }
-        return
+        onClose()
     }
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Color(0xFFEEF1F8)).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
-            Row(
-                Modifier.fillMaxWidth().background(Color.White).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(if (list == null) "Nouvelle note" else "Note", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                if (list != null) {
-                    if (isShared(list)) IconButton(onClick = onChat) {
-                        val n = Repo.unread(list, seenNow).size
-                        BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$n", color = Color.White) } }) {
-                            Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
-                        }
-                    }
-                    IconButton(onClick = { sharing = true }) { Icon(Icons.Filled.PersonAdd, "Partager la note", tint = CartBlue) }
-                    TrashButton("Supprimer la note") { askDel = true }
+    val ink = Color(0xFF1B1F2A)
+    val hint = Color(0xFF9AA1B3)
+    Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            CloseX(onClose, label = "Annuler")
+            Text(if (list == null) "Nouvelle note" else "Note", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            if (list != null && isShared(list)) IconButton(onClick = onChat) {
+                val n = Repo.unread(list, seenNow).size
+                BadgedBox(badge = { if (n > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$n", color = Color.White) } }) {
+                    Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
                 }
-                CloseX(onClose)
             }
-            Column(Modifier.weight(1f).padding(start = 12.dp, end = 12.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = cap(it) }, label = { Text("Titre") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
-                // vraie date de création (celle du téléphone qui l'a créée, jamais celle de réception) : non modifiable
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                    Icon(Icons.Filled.Event, null, tint = Color(0xFF8A92A8), modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (list != null) noteBorn(list) else "Créée le ${formatDate(nowMs(), "d MMMM yyyy", utc = false)} par ${Repo.name.value}",
-                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                DescriptionField(text, title.trim().ifEmpty { "Note" }, label = "Note", fill = true, modifier = Modifier.weight(1f)) { text = cap(it) }
+            OkButton(onClick = { save() }, modifier = Modifier.height(44.dp)) {
+                Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Valider")
             }
-            OkButton(
-                onClick = {
-                    val t = title.trim()
-                    if (list == null) {
-                        if (t.isNotEmpty() || text.isNotBlank()) {
-                            Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
-                            platform.listsChanged()
-                        }
-                    } else {
-                        if (t.isNotEmpty() && t != list.name) Repo.rename(list.id, t)
-                        Repo.setNoteText(list.id, text)
-                    }
-                    onClose()
-                },
-                modifier = Modifier.fillMaxWidth().padding(12.dp).height(52.dp),
-            ) { Text("Valider") }
         }
-        if (askDel && list != null) ConfirmDelete(
-            "Supprimer la note « ${Repo.displayName(list)} » ?",
-            if (list.members.count { it.active } > 1) "Elle disparaît de ce téléphone ; les autres participants la gardent." else null,
-            onYes = { askDel = false; Repo.deleteList(list.id); platform.listsChanged(); onClose() }, onNo = { askDel = false },
-        )
+        HorizontalDivider(color = Color(0xFFE1E5EE))
+        Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+            Box {
+                if (title.isEmpty()) Text("Titre", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = hint)
+                androidx.compose.foundation.text.BasicTextField(
+                    title, { title = cap(it) }, singleLine = true, keyboardOptions = CapKb,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ink),
+                    cursorBrush = SolidColor(CartBlue), modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            HorizontalDivider(color = Color(0xFFE1E5EE), modifier = Modifier.padding(vertical = 6.dp))
+            // vraie date de création (celle du téléphone qui l'a créée, jamais celle de réception) : non modifiable
+            Text(
+                if (list != null) noteBorn(list) else "Créée le ${formatDate(nowMs(), "d MMMM yyyy", utc = false)} par ${Repo.name.value}",
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (text.isEmpty()) Text("Écrire la note…", fontSize = 16.sp, color = hint)
+                androidx.compose.foundation.text.BasicTextField(
+                    text, { text = cap(it) }, keyboardOptions = CapKb,
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = ink),
+                    cursorBrush = SolidColor(CartBlue),
+                    modifier = Modifier.fillMaxSize().focusRequester(focus),
+                )
+            }
+        }
     }
 }
