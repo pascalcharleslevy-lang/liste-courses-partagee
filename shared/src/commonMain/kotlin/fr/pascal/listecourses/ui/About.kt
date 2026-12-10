@@ -46,6 +46,10 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.1" to listOf(
+            "Appli allégée : environ 35 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.",
+            "ListUp s’installe désormais seulement sur les téléphones 64 bits (presque tous ceux vendus depuis 2019).",
+        ),
         "2.7.0" to listOf(
             "Couleur sur chaque élément : bouton en haut à gauche de la fiche (produit, tâche, action, note) ; « Couleur » dans le menu ⋮ des listes et des groupes ; appui long sur le titre d’une catégorie.",
             "Bord foncé + intérieur pâle ; un groupe ou une catégorie colorés colorent tous leurs éléments (la couleur propre d’un élément l’emporte). Couleurs gardées sur ce téléphone et vos PC, jamais envoyées aux autres.",

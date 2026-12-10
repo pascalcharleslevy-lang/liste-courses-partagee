@@ -16,6 +16,9 @@ android {
         versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 3
         versionName = (project.findProperty("versionName") as String?) ?: "0.3.0"
         buildConfigField("String", "REPO", "\"pascalcharleslevy-lang/liste-courses-partagee\"")
+        // Téléphones 64 bits seulement (choix de Pascal, 2026-12-10) : les moteurs WebRTC et ML Kit
+        // ne sont plus embarqués pour les ordinateurs (x86, x86_64) ni pour les vieux téléphones 32 bits.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     signingConfigs {
@@ -64,16 +67,13 @@ dependencies {
     implementation(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     // version récente imposée : les bibliothèques Google en tirent une ancienne (demandes d'autorisation)
     implementation(libs.androidx.fragment)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons)
-    implementation(libs.androidx.navigation.compose)
 
     implementation(libs.kotlinx.coroutines.android)
     // Synchro directe entre téléphones proches (gratuit, sans serveur)
