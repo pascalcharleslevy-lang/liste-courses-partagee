@@ -100,6 +100,7 @@ object Repo {
             val cl = o.optJSONArray("closed")
             if (cl != null) _closed.value = List(cl.length()) { cl.getString(it) }.toSet()
         }
+        addFreshAisle()
         runCatching {
             val o = JSONObject(seenFile.readText())
             _seen.value = o.keys().asSequence().associateWith { k -> val a = o.getJSONArray(k); List(a.length()) { a.getString(it) }.toSet() }
@@ -194,7 +195,10 @@ object Repo {
     }
 
     fun categoryOf(x: Item, pc: Map<String, String> = _prodCat.value, cats: List<String> = _cats.value): String {
-        val c = pc[Categories.normalize(x.name)] ?: x.ray.ifEmpty { null } ?: Categories.guess(x.name) ?: Categories.OTHER
+        val g = Categories.guess(x.name)
+        // produit scanné rangé « Crèmerie » avant la 2.6.9 : le lait et les œufs vont au rayon Frais
+        val ray = x.ray.ifEmpty { null }?.let { if (it == "Crèmerie" && g == Categories.FRESH) g else it }
+        val c = pc[Categories.normalize(x.name)] ?: ray ?: g ?: Categories.OTHER
         return if (c in cats) c else Categories.OTHER
     }
 
@@ -495,11 +499,31 @@ object Repo {
 
     private fun saveHandled() = runCatching { layoutsFile.writeText(JSONArray(handledLayouts.toList()).toString()) }
 
+    /**
+     * Une seule fois (2.6.9) : ajoute le rayon Frais juste avant Crèmerie sur un téléphone qui avait déjà ses catégories,
+     * et rend au rayon Frais le lait et les œufs que l'ancienne version avait notés « Crèmerie » (organisation diffusée).
+     * Un produit rangé ailleurs à la main n'est pas touché.
+     */
+    private fun addFreshAisle() {
+        if (!layoutFile.exists() || runCatching { JSONObject(layoutFile.readText()).optBoolean("frais") }.getOrDefault(false)) return
+        fun withFresh(l: List<String>): List<String> {
+            if (Categories.FRESH in l) return l
+            val m = l.toMutableList()
+            val i = m.indexOf("Crèmerie").takeIf { it >= 0 } ?: m.indexOf(Categories.OTHER).takeIf { it >= 0 } ?: m.size
+            m.add(i, Categories.FRESH)
+            return m
+        }
+        _cats.value = withFresh(_cats.value)
+        _prodCat.value = _prodCat.value.filterNot { (k, v) -> v == "Crèmerie" && Categories.guess(k) == Categories.FRESH }
+        _shop.value.cats?.let { _shop.value = _shop.value.copy(cats = withFresh(it)); saveShop() }
+        saveLayout()
+    }
+
     private fun saveLayout() = runCatching {
         val pc = JSONObject()
         _prodCat.value.forEach { (k, v) -> pc.put(k, v) }
         layoutFile.writeText(JSONObject().put("cats", JSONArray(_cats.value)).put("prod", pc)
-            .put("closed", JSONArray(_closed.value.toList())).toString())
+            .put("closed", JSONArray(_closed.value.toList())).put("frais", true).toString())
     }
 
     // ---------- Nouveaux produits reçus (surlignés 5 minutes, ou jusqu'au prochain arrivage) ----------

@@ -9,10 +9,12 @@ import fr.pascal.listecourses.platform.stripAccents
  */
 object Categories {
     const val OTHER = "Autre"
+    /** Rayon Frais (2.6.9) : seulement le lait et les œufs, juste avant Crèmerie. */
+    const val FRESH = "Frais"
 
     /** Catégories de départ, dans l'ordre d'un magasin. */
     val DEFAULTS = listOf(
-        "Fruits et légumes", "Boulangerie", "Boucherie", "Poissonnerie", "Crèmerie", "Épicerie salée", "Épicerie sucrée",
+        "Fruits et légumes", "Boulangerie", "Boucherie", "Poissonnerie", FRESH, "Crèmerie", "Épicerie salée", "Épicerie sucrée",
         "Surgelés", "Boissons", "Hygiène", "Entretien", "Animaux", OTHER,
     )
 
@@ -38,9 +40,10 @@ object Categories {
             "chipolata", "hache", "boulette", "blanquette", "pot-au-feu", "magret", "volaille",
         ),
         "Poissonnerie" to listOf("poisson", "saumon", "cabillaud", "colin", "merlu", "thon frais", "truite", "sole", "dorade", "bar", "crevette", "moule", "huitre", "coquille", "calamar", "surimi", "crabe", "langoustine"),
+        FRESH to listOf("lait", "oeuf"),
         "Crèmerie" to listOf(
-            "lait", "beurre", "creme", "yaourt", "yogourt", "fromage", "camembert", "comte", "emmental", "gruyere", "brie",
-            "chevre", "mozzarella", "parmesan", "raclette", "roquefort", "feta", "ricotta", "mascarpone", "oeuf", "skyr",
+            "beurre", "creme", "yaourt", "yogourt", "fromage", "camembert", "comte", "emmental", "gruyere", "brie",
+            "chevre", "mozzarella", "parmesan", "raclette", "roquefort", "feta", "ricotta", "mascarpone", "skyr",
             "fromage blanc", "petit suisse", "dessert lacte", "jambon", "lardon", "saucisson", "pate", "rillette", "chorizo",
         ),
         "Épicerie salée" to listOf(
@@ -89,7 +92,8 @@ object Categories {
             "beverages" in t || "waters" in t || "wines" in t || "beers" in t || "juices" in t -> "Boissons"
             "fishes" in t || "seafood" in t -> "Poissonnerie"
             "meats" in t || "poultries" in t -> "Boucherie"
-            "dairies" in t || "cheeses" in t || "yogurts" in t || "eggs" in t || "charcuteries" in t -> "Crèmerie"
+            tags.any { it.substringAfter(':') == "eggs" || it.substringAfter(':') == "milks" } -> FRESH
+            "dairies" in t || "cheeses" in t || "yogurts" in t || "charcuteries" in t -> "Crèmerie"
             "breads" in t || "viennoiseries" in t -> "Boulangerie"
             "fruits" in t || "vegetables" in t -> "Fruits et légumes"
             "sweet" in t || "chocolates" in t || "breakfasts" in t || "biscuits" in t || "confectioneries" in t || "coffees" in t || "teas" in t -> "Épicerie sucrée"
