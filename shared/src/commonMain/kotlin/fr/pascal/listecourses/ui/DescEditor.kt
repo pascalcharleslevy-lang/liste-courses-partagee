@@ -1,0 +1,88 @@
+package fr.pascal.listecourses.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+/**
+ * Champ Description des fiches (2.6.3, choix de Pascal) : dans la fiche, un aperçu ;
+ * un appui ouvre une page plein écran, texte simple écrit au clavier du téléphone (aucune barre d'outils).
+ * La croix en haut à droite (ou le retour du téléphone) revient à la fiche en gardant le texte.
+ */
+@Composable
+internal fun DescriptionField(value: String, title: String, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value, {}, readOnly = true, label = { Text("Description") },
+            minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
+            trailingIcon = { Icon(Icons.Filled.OpenInFull, null, tint = CartBlue, modifier = Modifier.padding(2.dp)) },
+        )
+        // couche transparente : tout appui sur le champ ouvre la page plein écran
+        Box(
+            Modifier.matchParentSize().padding(top = 8.dp)
+                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Ouvrir la description en grand") { open = true },
+        )
+    }
+    if (open) DescriptionPage(value, title, onChange) { open = false }
+}
+
+@Composable
+private fun DescriptionPage(value: String, title: String, onChange: (String) -> Unit, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val focus = remember { FocusRequester() }
+        Column(Modifier.fillMaxSize().background(Color.White).systemBarsPadding().imePadding()) {
+            Row(
+                Modifier.fillMaxWidth().background(Color(0xFFEEF1F8)).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                CloseX(onClose)
+            }
+            BasicTextField(
+                value, onChange, keyboardOptions = CapKb,
+                textStyle = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = Color(0xFF1B1F2A)),
+                cursorBrush = SolidColor(CartBlue),
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp, vertical = 12.dp).focusRequester(focus),
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+        // description vide : on ouvre directement le clavier ; sinon la page entière pour relire
+        LaunchedEffect(Unit) { if (value.isBlank()) runCatching { focus.requestFocus() } }
+    }
+}

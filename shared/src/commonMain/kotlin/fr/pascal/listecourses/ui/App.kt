@@ -1136,10 +1136,8 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                     name, { name = cap(it); query = it }, keyboardOptions = CapKb, label = { Text(when { list.isAction -> "Action"; todoMode -> "À faire"; else -> "Produit" }) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    brand, { brand = cap(it); query = it }, keyboardOptions = CapKb, label = { Text("Description") },
-                    minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
-                )
+                // Description : un appui l'ouvre en page plein écran (2.6.3)
+                DescriptionField(brand, name.trim().ifEmpty { "Description" }) { brand = cap(it); query = it }
                 // produits déjà utilisés : un appui remplit tout (modifiable ensuite)
                 if (item == null && !todoMode) {
                     val sugg = remember(query) { Repo.suggestions(query) }
