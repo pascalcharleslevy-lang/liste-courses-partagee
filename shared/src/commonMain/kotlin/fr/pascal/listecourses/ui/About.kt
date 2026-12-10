@@ -46,6 +46,9 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.6.3" to listOf(
+            "Description : un appui l’ouvre en grand, sur tout l’écran, pour écrire et relire un long texte ; la croix en haut à droite revient à la fiche (sur PC aussi).",
+        ),
         "2.6.2" to listOf(
             "Listes To do et Action : le nombre « à faire » ou « faits » est tout en haut à droite (le chiffre au-dessus du mot), la messagerie juste à côté, à droite.",
             "Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.",

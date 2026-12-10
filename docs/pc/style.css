@@ -263,3 +263,11 @@ header.top .t small { display: flex; align-items: center; gap: 6px; }
 .btn-grad.tall { height: 52px; font-size: 16px; }
 .btn-red:hover { filter: brightness(1.08); }
 textarea#ct { min-height: 120px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; resize: vertical; }
+
+/* Description en page plein écran (2.6.3) */
+.dlg textarea.descpv { cursor: pointer; resize: none; min-height: 90px; max-height: 160px; }
+.descfull { position: fixed; inset: 0; z-index: 35; background: rgba(15,22,48,.45); display: flex; align-items: stretch; justify-content: center; padding: 20px; }
+.descpanel { background: #fff; border-radius: 16px; width: 900px; max-width: 100%; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+.descpanel .dh { padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--line); }
+.descpanel .dh h2 { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.descpanel textarea { flex: 1; border: 0; outline: none; resize: none; padding: 20px 40px; font-size: 16px; line-height: 1.5; background: #fff; }

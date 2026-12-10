@@ -481,6 +481,17 @@
   function dialog(html) { modal.innerHTML = `<div class="veil" data-veil="1"><div class="dlg" role="dialog" aria-modal="true">${html}</div></div>`; const f = modal.querySelector("input,textarea"); if (f) f.focus(); return modal.querySelector(".dlg"); }
   modal.addEventListener("mousedown", e => { if (e.target.dataset && e.target.dataset.veil) close(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") { close(); closeMenu(); } });
+  // page plein écran pour écrire une Description (2.6.3) ; la croix (ou Échap) ferme et garde le texte
+  function descEditor(title, value, onClose) {
+    const w = document.createElement("div"); w.className = "descfull";
+    w.innerHTML = `<div class="descpanel" role="dialog" aria-modal="true"><div class="dh"><h2></h2><button class="icon-del" aria-label="Fermer" title="Fermer">${ic("x", "#4a5370", 24)}</button></div><textarea spellcheck="true"></textarea></div>`;
+    w.querySelector("h2").textContent = title;
+    const t = w.querySelector("textarea"); t.value = value; capInput(t);
+    const done = () => { onClose(t.value); w.remove(); };
+    w.querySelector("button").addEventListener("click", done);
+    w.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); done(); } });
+    document.body.appendChild(w); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
+  }
   const capInput = el => el.addEventListener("input", () => { if (el.value && el.value[0] !== el.value[0].toUpperCase()) { const p = el.selectionStart; el.value = cap(el.value); el.setSelectionRange(p, p); } });
 
   function newListDialog() {
@@ -585,6 +596,10 @@
       ${!todo && isNew ? `<button class="btn-line wide" data-x="scan">${ic("scan", BLUE, 20)} Scanner un code-barres</button>` : ""}
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
+    // Description : un clic l'ouvre en page plein écran, texte simple, sans barre d'outils (2.6.3)
+    { const br = d.querySelector("#brand"); br.readOnly = true; br.classList.add("descpv"); br.title = "Ouvrir en grand";
+      const openDesc = () => descEditor(d.querySelector("#nm").value.trim() || "Description", br.value, v => { br.value = v; });
+      br.addEventListener("click", openDesc); br.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDesc(); } }); }
     if (todo) capInput(d.querySelector("#req"));
     // propositions : un produit déjà utilisé remplit tous les champs
     let code = "", source = "", ray = "";
@@ -1042,6 +1057,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.6.3", ["Description : un appui l’ouvre en grand, sur tout l’écran, pour écrire et relire un long texte ; la croix en haut à droite revient à la fiche (sur PC aussi)."]],
     ["2.6.2", ["Listes To do et Action : le nombre « à faire » ou « faits » est tout en haut à droite (le chiffre au-dessus du mot), la messagerie juste à côté, à droite.", "Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.", "Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants."]],
     ["2.6.1", ["Même présentation sur tous les écrans : fond gris-bleu partout, boutons à contour bleu, bouton qui valide une fenêtre en dégradé bleu, gros boutons de même hauteur.",
       "Supprimer demande toujours une confirmation (produit, tâche, carte, catégorie, liste, groupe) ; dans une fiche, c’est la corbeille rouge en haut à droite, carte comprise.",
