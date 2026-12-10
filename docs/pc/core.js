@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.6.7";
+  const VERSION = "2.6.8";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
