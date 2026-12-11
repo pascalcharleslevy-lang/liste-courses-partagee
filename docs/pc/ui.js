@@ -122,6 +122,12 @@
     S().closed = S().closed.filter(k => k.slice(k.indexOf("|") + 1) !== c);
     LU.save();
   }
+  /** Partager une liste (bouton de Partager et menu ⋮ de Listes) : menu de partage du système quand le navigateur l'a, sinon copie. */
+  async function shareList(listId) {
+    const t = LU.inviteText(listId, categoryOf);
+    if (navigator.share) { try { await navigator.share({ title: "ListUp", text: t }); } catch {} }
+    else { try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { showCopy("Copiez le lien", t); } }
+  }
   function newCategory(cb) { askText("Nouvelle catégorie", "", "Créer", n => cb(addCategory(n))); }
   function mine(listId, items) {
     const ord = S().order[listId]; if (!ord) return items;
@@ -411,7 +417,7 @@
     const cs = status === "todo" ? cats().filter(c => byCat.has(c) || ownCat(c) || keptCats(st.id).includes(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
     const keys = cs.map(c => ui.tab + "|" + c);
     const label = `<b>${rows.length}</b> produit${rows.length > 1 ? "s" : ""} dans <b>${byCat.size}</b> catégorie${byCat.size > 1 ? "s" : ""}`;
-    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-line" data-act="newcat">+ Nouvelle catégorie</button><button class="btn-grad tall right" data-act="add">+ Ajouter</button>` : "");
+    let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-grad tall right" data-act="add">+ Ajouter</button>` : "");
     if (!cs.length) return html + `<div class="empty">${status === "todo" ? "Rien à prendre." : status === "later" ? "Rien de reporté." : "Rien dans le caddie."}</div>`;
     const closed = new Set(S().closed);
     html += `<div class="grid">`;
@@ -1314,6 +1320,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.7.3", ["« + Nouvelle catégorie » retiré : une catégorie se crée dans la fiche du produit (Catégorie › Nouvelle catégorie).", "Écran Listes : « Partager » dans le menu ⋮ de chaque liste.", "Partager une liste envoie aussi ses couleurs du moment (liste, produits, catégories) ; le nouveau participant les reçoit. Les changements de couleur suivants restent sur ce PC et votre téléphone.", "« Diffuser mon organisation de liste » envoie aussi les couleurs. À l’arrivée, cases à cocher : « Organisation » et/ou « Couleurs »."]],
     ["2.7.2", ["Notes : la couleur se choisit dans le menu ⋮ de la note (plus dans la note ouverte).", "Écran Listes : appui long sur Shopping, To do, Action ou Notes (PC : clic droit) = couleur de toutes les listes de la section.", "Palettes : « Aucune » (retour à l’affichage normal) et « Blanc » partout ; 24 couleurs, 48 pour les cartes de fidélité.", "Mes cartes : nom du magasin toujours écrit en petit en haut à gauche ; carte claire = texte foncé.", "Magasin d’une carte changé : la couleur suit la nouvelle enseigne, et une carte au style de son enseigne prend directement le nouveau logo (l’ancien logo trouvé sur Internet ne reste plus).", "Cartes partagées : leur aspect (couleur, style de l’enseigne) part avec elles. À la réception, deux sections à cocher (en entier ou carte par carte) : « Même numéro : aspect à reprendre » et « Cartes à ajouter »."]],
     ["2.7.1", ["Appli du téléphone allégée : 39 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.", "Sur téléphone, ListUp s’installe désormais seulement sur les modèles 64 bits (presque tous ceux vendus depuis 2019)."]],
     ["2.7.0", ["Couleur sur chaque élément : bouton en haut à gauche de la fiche (produit, tâche, action, note) ; « Couleur » dans le menu ⋮ des listes et des groupes ; clic droit sur le titre d’une catégorie.", "Bord foncé + intérieur pâle ; un groupe ou une catégorie colorés colorent tous leurs éléments (la couleur propre d’un élément l’emporte). Couleurs gardées sur ce PC et le téléphone, jamais envoyées aux autres.", "Palette de 24 couleurs, aussi pour les cartes de fidélité."]],
@@ -1447,6 +1454,8 @@
           { label: "Renommer", run: () => askText("Renommer la liste", displayName(ls), "OK", n => LU.rename(id, n)) },
           { label: "Couleur", run: () => colorDialog(`Couleur de « ${displayName(ls)} »`, LU.colOf(LU.colKey.list(id)), c => { LU.setCol(LU.colKey.list(id), c); render(); }) },
           ...(ls.isTodo ? [] : [{ label: "Magasin…", run: () => storeDialog(ls) }]),
+          // 2.7.3 : partager la liste d'ici (invitation, avec ses couleurs du moment)
+          { label: "Partager", run: () => shareList(id) },
           ...lay().groups.filter(x => x !== g).map(x => ({ label: `Ranger dans « ${x} »`, run: () => { setGroup(id, x); render(); } })),
           { label: "Nouveau groupe…", run: () => askText("Nouveau groupe", "", "Créer", n => { setGroup(id, n); render(); }) },
           ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
@@ -1499,7 +1508,6 @@
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
-      case "newcat": { newCategory(c => { if (c) render(); }); break; }
       case "delcat": { e.stopPropagation(); const st = curList(); askConfirm(`Supprimer la catégorie « ${v} » ?`, "", "Supprimer", () => { if (st) dropEmptyCategory(st, v); else removeCategory(v); render(); }); break; }
       case "foldall": { const keys = JSON.parse(el.dataset.keys); const c = new Set(S().closed); keys.forEach(k => v === "1" ? c.add(k) : c.delete(k)); S().closed = [...c]; LU.save(); render(); break; }
       case "sort": { const status = ui.tab === "shop" ? "todo" : ui.tab; const so = ui.sort[status] || { k: "person", asc: true }; ui.sort[status] = so.k === v ? { k: v, asc: !so.asc } : { k: v, asc: true }; saveUi(); render(); break; }
@@ -1509,25 +1517,23 @@
         break;
       }
       case "invite": {
-        const t = LU.inviteText(st.id);
+        const t = LU.inviteText(st.id, categoryOf);
         try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { showCopy("Copiez l’invitation", t); }
         break;
       }
-      case "sharelist": {
-        // menu de partage du système (mail, WhatsApp…) quand le navigateur l'a, sinon copie
-        const t = LU.inviteText(st.id);
-        if (navigator.share) { try { await navigator.share({ title: "ListUp", text: t }); } catch {} }
-        else { try { await navigator.clipboard.writeText(t); toast("Lien copié : collez-le dans un mail ou un message."); } catch { showCopy("Copiez le lien", t); } }
-        break;
-      }
+      case "sharelist": shareList(st.id); break;
       case "pick": document.getElementById("file").click(); break;
       case "journal": ui.journal = !ui.journal; render(); break;
       case "broadcast": {
         const others = st.members.filter(m => m.active && m.dev !== S().ident.dev).map(m => m.name).join(", ");
-        askConfirm(`Diffuser votre organisation à ${others} ?`, "Catégories et leur ordre, catégorie de chaque produit, ordre des produits. Chacun pourra accepter ou refuser.", "Diffuser", () => {
+        askConfirm(`Diffuser votre organisation à ${others} ?`, "Catégories et leur ordre, catégorie de chaque produit, ordre des produits, et couleurs. Chacun choisira de prendre l’organisation et/ou les couleurs.", "Diffuser", () => {
           const prod = {}; st.items.forEach(x => prod[normalize(x.name)] = categoryOf(x));
           const order = mine(st.id, st.items).slice().sort((a, b) => catIndex(categoryOf(a)) - catIndex(categoryOf(b))).map(x => x.id);
-          LU.broadcastLayout(st.id, cats(), prod, order); toast("Organisation envoyée");
+          // couleurs du moment (2.7.3) : chacun choisit à l'arrivée de les prendre ou non
+          const cc = st.isTodo ? [] : [...new Set(st.items.map(x => categoryOf(x)))];
+          const colk = [LU.colKey.list(st.id), ...st.items.map(x => LU.colKey.item(st.id, x.id)), ...cc.map(c => LU.colKey.cat(c))];
+          const col = {}; colk.forEach(k => { const c = LU.colOf(k); if (c) col[k] = c; });
+          LU.broadcastLayout(st.id, cats(), prod, order, col, colk); toast("Organisation envoyée");
         }, false);
         break;
       }

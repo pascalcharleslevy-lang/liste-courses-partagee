@@ -179,6 +179,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Checkbox
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.Dp
@@ -256,12 +257,27 @@ fun App() {
     val pendingLayout by Repo.pendingLayout.collectAsState()
     pendingLayout?.let { (lid, o) ->
         val lname = lists.firstOrNull { it.id == lid }?.name ?: "la liste"
+        // 2.7.3 : on choisit à l'arrivée de prendre l'organisation et/ou les couleurs (cases à cocher)
+        val hasCol = o.has("col")
+        var takeOrg by remember(o) { mutableStateOf(true) }
+        var takeCol by remember(o) { mutableStateOf(hasCol) }
         AlertDialog(
             onDismissRequest = {},
             title = { Text("${o.optString("who")} diffuse son organisation de « $lname »") },
-            text = { Text("Catégories, leur ordre et ordre des produits. Accepter remplace votre organisation pour cette liste.") },
+            text = {
+                Column {
+                    Row(Modifier.fillMaxWidth().clickable { takeOrg = !takeOrg }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(takeOrg, { takeOrg = it })
+                        Column { Text("Organisation"); Text("Catégories, leur ordre, ordre des produits", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                    if (hasCol) Row(Modifier.fillMaxWidth().clickable { takeCol = !takeCol }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(takeCol, { takeCol = it })
+                        Column { Text("Couleurs"); Text("De la liste, des produits et des catégories", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            },
             dismissButton = { TextButton(onClick = { Repo.answerLayout(false) }) { Text("Refuser") } },
-            confirmButton = { OkButton(onClick = { Repo.answerLayout(true) }) { Text("Accepter") } },
+            confirmButton = { OkButton(onClick = { Repo.answerLayout(true, takeOrg, takeCol) }, enabled = takeOrg || takeCol) { Text("Accepter") } },
         )
     }
     LaunchedEffect(notice) {
@@ -846,6 +862,11 @@ private fun ListRow(
                     if (!l.isTodo) DropdownMenuItem(
                         text = { Text("Magasin…") }, leadingIcon = { Icon(Icons.Filled.Storefront, null) },
                         onClick = { menu = false; dialog = "store" },
+                    )
+                    // 2.7.3 : partager la liste d'ici (invitation, avec ses couleurs du moment)
+                    DropdownMenuItem(
+                        text = { Text("Partager") }, leadingIcon = { Icon(Icons.Filled.Share, null) },
+                        onClick = { menu = false; platform.shareInvite(Repo.inviteText(l.id)) },
                     )
                     layout.groups.filter { it != group }.forEach { g ->
                         DropdownMenuItem(
@@ -1482,7 +1503,7 @@ private fun ShareScreen(list: ListState) {
             if (ask) AlertDialog(
                 onDismissRequest = { ask = false },
                 title = { Text("Diffuser votre organisation à ${others.joinToString(", ") { it.name }} ?") },
-                text = { Text("Catégories et leur ordre, catégorie de chaque produit, ordre des produits. Chacun pourra accepter ou refuser.") },
+                text = { Text("Catégories et leur ordre, catégorie de chaque produit, ordre des produits, et couleurs. Chacun choisira de prendre l’organisation et/ou les couleurs.") },
                 dismissButton = { TextButton(onClick = { ask = false }) { Text("Annuler") } },
                 confirmButton = { OkButton(onClick = { Repo.broadcastLayout(list.id); ask = false }) { Text("Diffuser") } },
             )
@@ -1755,7 +1776,6 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     val colors by rememberColors()
     var editing by remember { mutableStateOf<Item?>(null) }
     var adding by remember { mutableStateOf(false) }
-    var creating by remember { mutableStateOf(false) }
     val cats by Repo.categories.collectAsState()
     CatList(
         list, "shop", list.todo,
@@ -1769,9 +1789,6 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
                     }
                 }
             }
-        },
-        footer = {
-            item { LineButton(onClick = { creating = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("+ Nouvelle catégorie") } }
         },
     ) { x, handle, isNew ->
         ItemCard(
@@ -1790,7 +1807,6 @@ private fun ShopScreen(list: ListState, conflicts: List<Conflict>, ask: (Item) -
     }
     editing?.let { EditDialog(list, it) { editing = null } }
     if (adding) EditDialog(list, null) { adding = false }
-    if (creating) CategoryDialog("Nouvelle catégorie", null, cats, onlyNew = true, onPick = { c -> Repo.addCategory(c); creating = false }) { creating = false }
 }
 
 // ---------------------------------------------------------------- 5 Reportés / 6 Pris

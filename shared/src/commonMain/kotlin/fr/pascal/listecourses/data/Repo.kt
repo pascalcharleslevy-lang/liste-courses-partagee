@@ -130,6 +130,8 @@ object Repo {
         layoutsFile = base.child("organisations.json")
         runCatching { val a = JSONArray(layoutsFile.readText()); handledLayouts.addAll(List(a.length()) { a.getString(it) }) }
         docs.keys.toList().forEach { checkLayouts(it) }
+        inviteColFile = base.child("couleurs-invitation.json")
+        runCatching { val o = JSONObject(inviteColFile.readText()); o.keys().forEach { inviteCol[it] = o.optLong(it) } }
         addExamples()
         // après une mise à jour, on annonce sa nouvelle version aux autres participants
         val ver = version
@@ -454,6 +456,10 @@ object Repo {
             put("cats", JSONArray(shopCats()))
             put("prod", prod)
             put("order", JSONArray(arrangeShop(listId, st.items).map { it.id }))
+            // couleurs du moment (2.7.3) : chacun choisit à l'arrivée de les prendre ou non
+            val cc = if (st.isTodo) emptyList() else st.items.map { categoryOf(it) }.distinct()
+            put("col", Colors.forList(listId, st.items.map { it.id }, cc))
+            put("colk", JSONArray(listOf(Colors.listKey(listId)) + st.items.map { Colors.itemKey(listId, it.id) } + cc.map { Colors.catKey(it) }))
         } ?: return
         handledLayouts.add(o.getString("id")); saveHandled()
         notice.value = "Organisation envoyée"
@@ -468,11 +474,17 @@ object Repo {
         pendingLayout.value = listId to l
     }
 
-    fun answerLayout(accept: Boolean) {
+    /** Réponse à une organisation reçue : [org] = catégories et ordre, [colors] = couleurs (cases à cocher, 2.7.3). */
+    fun answerLayout(accept: Boolean, org: Boolean = true, colors: Boolean = true) {
         val (listId, o) = pendingLayout.value ?: return
         docs[listId]?.ops?.filter { it.optString("t") == "layout" }?.forEach { handledLayouts.add(it.optString("id")) }
         saveHandled()
-        if (accept) {
+        if (accept && colors) o.optJSONObject("col")?.let { col ->
+            val ka = o.optJSONArray("colk") ?: JSONArray()
+            val mine = docs[listId]?.state()?.items?.map { Colors.itemKey(listId, it.id) }.orEmpty()
+            Colors.adopt(col, List(ka.length()) { ka.getString(it) } + mine)
+        }
+        if (accept && org) {
             val ca = o.optJSONArray("cats") ?: JSONArray()
             val got = List(ca.length()) { ca.getString(it) }
             val merged = got.toMutableList()
@@ -767,6 +779,7 @@ object Repo {
         save(doc)
         if (name.isNotBlank()) pendingNames[id] = name
         publish()
+        awaitInviteColors(id)
     }
 
     /** Quand ce téléphone a rejoint (ou créé) la liste : dernière op « member » active le concernant. */
@@ -1007,9 +1020,48 @@ object Repo {
     fun inviteText(listId: String): String {
         val doc = docs[listId] ?: return ""
         val st = doc.state()
+        shareColors(listId, st)
         val link = "$INVITE_BASE#" + listOf(doc.id, doc.key, uriEncode(st.name)).joinToString(".")
         // lien de la liste seulement (la page du lien propose l'appli à qui ne l'a pas)
         return "📋 Liste « ${st.name} » sur ListUp\n${_name.value} vous invite :\n$link"
+    }
+
+    /**
+     * Partage d'une liste (2.7.3) : ses couleurs du moment (liste, éléments, catégories) partent avec elle (op « colors »),
+     * que le nouveau participant prend là où il n'a rien choisi. Les changements de couleur suivants restent locaux.
+     */
+    private fun shareColors(listId: String, st: ListState) {
+        val cc = if (st.isTodo) emptyList() else st.items.map { categoryOf(it) }.distinct()
+        val col = Colors.forList(listId, st.items.map { it.id }, cc)
+        val last = docs[listId]?.ops?.lastOrNull { it.optString("t") == "colors" && it.optString("dev") == deviceId }?.optJSONObject("col")
+        if (last?.toString() == col.toString() || (last == null && col.length() == 0)) return
+        op(listId, "colors") { put("col", col) }
+    }
+
+    // listes rejointes : on attend leurs couleurs d'invitation (liste → heure d'arrivée), 3 jours au plus
+    private lateinit var inviteColFile: PFile
+    private val inviteCol = HashMap<String, Long>()
+
+    private fun awaitInviteColors(listId: String) {
+        if (!::inviteColFile.isInitialized) return
+        locked(inviteCol) { inviteCol[listId] = nowMs() }
+        saveInviteCol()
+        checkInviteColors(listId)
+    }
+
+    private fun checkInviteColors(listId: String) {
+        val t = locked(inviteCol) { inviteCol[listId] } ?: return
+        if (nowMs() - t > 3 * 86_400_000L) { locked(inviteCol) { inviteCol.remove(listId) }; saveInviteCol(); return }
+        val o = docs[listId]?.ops?.filter { it.optString("t") == "colors" && it.optString("dev") != deviceId }?.maxByOrNull { it.optLong("at") } ?: return
+        o.optJSONObject("col")?.let { Colors.fillMissing(it) }
+        locked(inviteCol) { inviteCol.remove(listId) }
+        saveInviteCol()
+    }
+
+    private fun saveInviteCol() = runCatching {
+        val o = JSONObject()
+        locked(inviteCol) { inviteCol.forEach { (k, v) -> o.put(k, v) } }
+        inviteColFile.writeText(o.toString())
     }
 
     /** Rejoint une liste à partir du texte d'invitation. Renvoie l'id de la liste, ou null. */
@@ -1021,6 +1073,7 @@ object Repo {
             val doc = ListDoc(id, key)
             locked(this) { docs[id] = doc }
             save(doc)
+            awaitInviteColors(id)
         }
         // entrée automatique : on s'ajoute soi-même comme membre
         op(id, "member") { put("target", deviceId); put("name", _name.value); put("state", "active") }
@@ -1060,6 +1113,7 @@ object Repo {
         publish()
         conflicts.filter { it.restore }.forEach { c -> op(listId, "restore", c.itemId) { put("s", Status.CART.code) } }
         checkLayouts(listId)
+        checkInviteColors(listId)
     }
 
     /** Une op reçue en direct. */
@@ -1071,6 +1125,7 @@ object Repo {
         // To do list : un item qu'un autre vient de vous confier est signalé comme nouveau
         if (o.optString("t") == "edit" && o.optString("dev") != deviceId && o.optString("to") == deviceId) noteArrivals(listOf(o.optString("i")))
         if (o.optString("t") == "layout") checkLayouts(listId)
+        if (o.optString("t") == "colors") checkInviteColors(listId)
         save(doc)
         publish()
         val st = doc.state()
