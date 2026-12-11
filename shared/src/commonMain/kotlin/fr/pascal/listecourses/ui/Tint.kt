@@ -74,15 +74,24 @@ internal fun itemTint(l: ListState, x: Item, m: Map<String, Colors.Pick>): Color
 
 private val Rainbow = Brush.sweepGradient(listOf(Color(0xFFE03131), Color(0xFFFAB005), Color(0xFF2F9E44), Color(0xFF1C7ED6), Color(0xFF9C36B5), Color(0xFFE03131)))
 
-/** Bouton rond des fiches, en haut à gauche : montre la couleur actuelle, ouvre la palette. */
+/**
+ * Bouton couleur : le disque multicolore (ou la couleur actuelle). 2.7.9 (Pascal) : même cadre que les boutons
+ * appareil photo / galerie / trombone (fond blanc, contour bleu fin, 46 dp), et le même disque partout où l'on choisit une couleur.
+ */
 @Composable
 internal fun ColorButton(current: Long?, onClick: () -> Unit) {
-    Box(
-        Modifier.size(RowBtn).clip(RowBtnShape).border(1.5.dp, CartBlue, RowBtnShape).clickable(onClickLabel = "Couleur", onClick = onClick),
-        contentAlignment = Alignment.Center,
+    androidx.compose.material3.Surface(
+        onClick = onClick, shape = RowBtnShape, color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.dp, CartBlue), modifier = Modifier.size(RowBtn),
     ) {
-        Box(Modifier.size(RowIcon).clip(CircleShape).then(if (current == Colors.WHITE) Modifier.background(Color.White).border(1.5.dp, WhiteEdge, CircleShape) else if (current != null) Modifier.background(Color(current)) else Modifier.background(Rainbow)))
+        Box(contentAlignment = Alignment.Center) { ColorDot(current, RowIcon) }
     }
+}
+
+/** Disque de couleur : la couleur [current], sinon multicolore (« Couleur » des menus, 2.7.9). */
+@Composable
+internal fun ColorDot(current: Long? = null, size: androidx.compose.ui.unit.Dp = 22.dp) {
+    Box(Modifier.size(size).clip(CircleShape).then(if (current == Colors.WHITE) Modifier.background(Color.White).border(1.5.dp, WhiteEdge, CircleShape) else if (current != null) Modifier.background(Color(current)) else Modifier.background(Rainbow)))
 }
 
 /**

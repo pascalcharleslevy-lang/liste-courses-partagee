@@ -682,13 +682,10 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
                     modifier = Modifier.fillMaxWidth(),
                 )
                 // couleur : palette de 48 + Blanc + Aucune (2.7.2)
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Couleur") { colorDlg = true }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // 2.7.9 : même bouton couleur (disque) que dans les fiches
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Couleur", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
-                    Box(Modifier.size(width = 64.dp, height = 36.dp).clip(RoundedCornerShape(8.dp)).background(Color(color)).then(if (Colors.light(color)) Modifier.border(1.dp, WhiteEdge, RoundedCornerShape(8.dp)) else Modifier))
-                    Icon(Icons.Filled.KeyboardArrowRight, null, tint = CartBlue)
+                    ColorButton(color) { colorDlg = true }
                 }
             }
         },

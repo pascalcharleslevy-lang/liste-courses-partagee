@@ -1503,7 +1503,7 @@
       ${storeField(c.store)}
       <label>Numéro<input type="text" id="cn" value="${esc(c.code)}" maxlength="80"></label>
       <label>Code de paiement (facultatif)<input type="text" id="cp" value="${esc(c.pay || "")}" inputmode="numeric" maxlength="12" placeholder="Chiffres seulement"></label>
-      <button class="ccolor" data-x="color"><span>Couleur</span><i style="background:${swatch(color)}"></i>${ic("right", BLUE, 20)}</button>
+      <div class="ccolor"><span>Couleur</span><button class="colbtn" data-x="color" aria-label="Couleur" title="Couleur"><i style="background:${swatch(color)}"></i></button></div>
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
     storeHint(d);
     d.querySelector("#cp").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, "").slice(0, 12));
@@ -1641,7 +1641,7 @@
     closeMenu();
     const r = anchor.getBoundingClientRect();
     menuEl = document.createElement("div"); menuEl.className = "menu";
-    menuEl.innerHTML = entries.map((e, i) => `<button data-i="${i}" class="${e.red ? "red" : ""}" ${e.off ? "disabled" : ""}>${esc(e.label)}</button>`).join("");
+    menuEl.innerHTML = entries.map((e, i) => `<button data-i="${i}" class="${e.red ? "red" : ""}" ${e.off ? "disabled" : ""}>${e.dot ? `<i class="mdot" style="background:${RAINBOW}"></i>` : ""}${esc(e.label)}</button>`).join("");
     document.body.appendChild(menuEl);
     menuEl.style.left = Math.min(r.left, innerWidth - menuEl.offsetWidth - 8) + "px";
     menuEl.style.top = Math.min(r.bottom + 4, innerHeight - menuEl.offsetHeight - 8) + "px";
@@ -1687,7 +1687,7 @@
           { label: "Nouveau groupe…", run: () => askText("Nouveau groupe", "", "Créer", n => { setGroup(id, n); render(); }) },
           ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
           // couleur de la note : dans ce menu, pas dans la note ouverte (2.7.2)
-          { label: "Couleur", run: () => colorDialog(`Couleur de « ${displayName(ls)} »`, LU.colOf(LU.colKey.list(id)), c => { LU.setCol(LU.colKey.list(id), c); render(); }) },
+          { label: "Couleur", dot: true, run: () => colorDialog(`Couleur de « ${displayName(ls)} »`, LU.colOf(LU.colKey.list(id)), c => { LU.setCol(LU.colKey.list(id), c); render(); }) },
           // verrouiller par un code à 4 chiffres / déverrouiller (2.7.4)
           isLocked(id) ? { label: "Déverrouiller", run: () => askCode(`Déverrouiller « ${displayName(ls)} »`, "Code actuel", "Déverrouiller", c => lockOk(id, c), () => { LU.setCol("lock:" + id, null); render(); }) }
             : { label: "Verrouiller", run: () => lockDialog(id, displayName(ls) || "Sans titre") },
@@ -1711,7 +1711,7 @@
         const g = groupOf(id);
         menu(el, [
           { label: "Renommer", run: () => askText("Renommer la liste", displayName(ls), "OK", n => LU.rename(id, n)) },
-          { label: "Couleur", run: () => colorDialog(`Couleur de « ${displayName(ls)} »`, LU.colOf(LU.colKey.list(id)), c => { LU.setCol(LU.colKey.list(id), c); render(); }) },
+          { label: "Couleur", dot: true, run: () => colorDialog(`Couleur de « ${displayName(ls)} »`, LU.colOf(LU.colKey.list(id)), c => { LU.setCol(LU.colKey.list(id), c); render(); }) },
           ...(ls.isTodo ? [] : [{ label: "Magasin…", run: () => storeDialog(ls) }]),
           // 2.7.3 : partager la liste d'ici (invitation, avec ses couleurs du moment)
           { label: "Partager", run: () => shareList(id) },
@@ -1741,7 +1741,7 @@
             l.groups = l.groups.map(g => g === v ? t : g); for (const k of Object.keys(l.groupOf)) if (l.groupOf[k] === v) l.groupOf[k] = t;
             l.closed = l.closed.map(g => g === v ? t : g); LU.setLay(l); LU.renameCol(LU.colKey.group(v), LU.colKey.group(t)); render();
           }) },
-          { label: "Couleur", run: () => colorDialog(`Couleur du groupe « ${v} »`, LU.colOf(LU.colKey.group(v)), c => { LU.setCol(LU.colKey.group(v), c); render(); }) },
+          { label: "Couleur", dot: true, run: () => colorDialog(`Couleur du groupe « ${v} »`, LU.colOf(LU.colKey.group(v)), c => { LU.setCol(LU.colKey.group(v), c); render(); }) },
           { label: "Supprimer le groupe", red: true, run: () => deleteGroup(v) },
         ]);
         break;
@@ -1767,7 +1767,7 @@
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
-      case "catmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", run: () => catColor(v) }, { label: v === OTHER ? "Supprimer les produits" : "Supprimer la catégorie", red: true, run: () => deleteCategoryAsk(st, v) }]); break;
+      case "catmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", dot: true, run: () => catColor(v) }, { label: v === OTHER ? "Supprimer les produits" : "Supprimer la catégorie", red: true, run: () => deleteCategoryAsk(st, v) }]); break;
       case "headmenu": {
         e.stopPropagation();
         const ids = JSON.parse(el.dataset.ids), xs = st.items.filter(x => ids.includes(x.id)), n = xs.length;
@@ -1779,10 +1779,10 @@
       case "secmenu": {
         e.stopPropagation();
         const xs = lists().filter(l => l.kindKey === v), n = xs.length, K = KINDS.find(x => x[0] === v), w = v === "note" ? "note" : "liste";
-        menu(el, [{ label: "Couleur", run: () => sectionColor(v) }].concat(n ? [{ label: `Supprimer ${n > 1 ? `les ${n} ${w}s` : `la ${w}`} ${K[2]}`, red: true, run: () => deleteSection(v) }] : []));
+        menu(el, [{ label: "Couleur", dot: true, run: () => sectionColor(v) }].concat(n ? [{ label: `Supprimer ${n > 1 ? `les ${n} ${w}s` : `la ${w}`} ${K[2]}`, red: true, run: () => deleteSection(v) }] : []));
         break;
       }
-      case "notesmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", run: () => sectionColor("note") }]); break;
+      case "notesmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", dot: true, run: () => sectionColor("note") }]); break;
       case "foldall": { const keys = JSON.parse(el.dataset.keys); const c = new Set(S().closed); keys.forEach(k => v === "1" ? c.add(k) : c.delete(k)); S().closed = [...c]; LU.save(); render(); break; }
       case "sort": { const status = ui.tab === "shop" ? "todo" : ui.tab; const so = ui.sort[status] || { k: "person", asc: true }; ui.sort[status] = so.k === v ? { k: v, asc: !so.asc } : { k: v, asc: true }; saveUi(); render(); break; }
       case "remove": {

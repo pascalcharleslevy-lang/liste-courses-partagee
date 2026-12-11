@@ -183,7 +183,7 @@ nav.tabs .n { position: absolute; top: 2px; right: 6px; background: var(--blue);
 .lrow.drag-over, .gh.drag-over, .sec.drag-over { box-shadow: inset 0 3px 0 var(--blue); }
 .lrow .nm b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .lrow .nm small { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 400; overflow: hidden; white-space: nowrap; }
-.lic { width: 36px; height: 36px; border-radius: 10px; background: #dce3f8; display: flex; align-items: center; justify-content: center; flex: none; overflow: hidden; }
+.lic { width: 36px; height: 36px; border-radius: 10px; background: transparent; display: flex; align-items: center; justify-content: center; flex: none; overflow: hidden; }
 .lic.w { background: #fff; border: 1px solid #e3e6df; }
 .slogo { border-radius: 6px; object-fit: contain; display: inline-flex; }
 .slogo.ini { align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 600; }
@@ -473,7 +473,9 @@ input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 1
 .codew .eye { position: absolute; right: 6px; top: calc(50% + 5px); transform: translateY(-50%); width: 40px; height: 40px; border: 0; background: transparent; border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .codew .eye:hover { background: #e4e9fa; }
 .dlg textarea.descdirect { resize: vertical; min-height: 70px; }
-.phs .colbtn { margin-right: 0; }
+/* 2.7.9 : bouton couleur = même cadre que le bouton photo voisin */
+.phs .colbtn, .ccolor .colbtn { margin-right: 0; border: 0; border-radius: 8px; background: #eef2fd; }
+.menu .mdot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 8px; }
 
 /* 2.7.8 : écran Correspondances (ma liste | ticket) */
 .mhd, .mrow { display: grid; grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr); gap: 8px; align-items: stretch; }

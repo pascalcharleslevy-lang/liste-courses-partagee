@@ -758,7 +758,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                                         onClick = { groupMenu = null; groupText = g; groupDialog = "rename" to g },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                                         onClick = { groupMenu = null; groupDialog = "color" to g },
                                     )
                                     DropdownMenuItem(
@@ -872,7 +872,8 @@ private fun ListRow(
             DragHandle(drag, l.id, nm, gap, move = move)
             val logo = !l.isTodo && Stores.find(l.store) != null
             Box(
-                Modifier.size(RowBtn).background(if (logo) Color.White else Color(0xFFDCE3F8), RowBtnShape)
+                // 2.7.9 (Pascal) : icône de type posée sur la couleur de la ligne, sans carré ; les logos gardent le leur
+                Modifier.size(RowBtn).background(if (logo) Color.White else Color.Transparent, RowBtnShape)
                     .then(if (logo) Modifier.border(1.dp, Color(0xFFE3E6DF), RowBtnShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
@@ -898,7 +899,7 @@ private fun ListRow(
                         onClick = { menu = false; text = l.name; dialog = "rename" },
                     )
                     DropdownMenuItem(
-                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                         onClick = { menu = false; dialog = "color" },
                     )
                     if (!l.isTodo) DropdownMenuItem(
@@ -1669,7 +1670,7 @@ private fun CatList(
                             }
                             DropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                                    text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                                     onClick = { catMenu = false; catColor = cat },
                                 )
                                 DropdownMenuItem(
@@ -1937,7 +1938,7 @@ private fun SectionLabel(kind: String, count: Int, onColor: (String) -> kotlin.U
                 Icon(Icons.Filled.MoreHoriz, "Gérer la section ${kindTitle(kind)}", tint = CartBlue, modifier = Modifier.size(RowIcon))
             }
             DropdownMenu(expanded = m, onDismissRequest = { m = false }) {
-                DropdownMenuItem(text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) }, onClick = { m = false; onColor(kind) })
+                DropdownMenuItem(text = { Text("Couleur") }, leadingIcon = { ColorDot() }, onClick = { m = false; onColor(kind) })
                 if (count > 0) DropdownMenuItem(
                     text = { Text("Supprimer " + (if (count > 1) "les $count " else "la ") + (if (kind == "note") "note" else "liste") + (if (count > 1) "s " else " ") + kindTitle(kind), color = DangerRed) },
                     leadingIcon = { Icon(Icons.Filled.Delete, null, tint = DangerRed) },
@@ -2835,7 +2836,7 @@ private fun NoteRow(
                     )
                     // couleur de la note : choisie ici, pas dans la note ouverte (2.7.2)
                     DropdownMenuItem(
-                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                         onClick = { menu = false; dialog = "color" },
                     )
                     // verrouiller par un code à 4 chiffres / déverrouiller (2.7.4)
@@ -2995,7 +2996,7 @@ private fun NotesEntry(n: Int, unread: Int, onColor: () -> kotlin.Unit, onClick:
         Row(Modifier.tintBar(tint), verticalAlignment = Alignment.CenterVertically) {
             // place de la poignée des listes, pour aligner l'icône
             Spacer(Modifier.width(HandleW))
-            Box(Modifier.size(RowBtn).background(Color(0xFFDCE3F8), RowBtnShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(RowBtn), contentAlignment = Alignment.Center) {
                 Icon(kindIcon("note"), null, tint = CartBlue, modifier = Modifier.size(RowIcon))
             }
             Column(Modifier.weight(1f).clickable(onClickLabel = "Ouvrir les notes", onClick = onClick).padding(horizontal = 10.dp, vertical = 12.dp)) {
@@ -3007,7 +3008,7 @@ private fun NotesEntry(n: Int, unread: Int, onColor: () -> kotlin.Unit, onClick:
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Gérer l’étiquette Notes") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                         onClick = { menu = false; onColor() },
                     )
                 }
