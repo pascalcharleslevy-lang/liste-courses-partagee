@@ -807,7 +807,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             "Supprimer " + what + " " + kindTitle(k) + " ?", null,
             "" to listOfNotNull(
                 "L’étiquette ${kindTitle(k)} reste.",
-                shared.takeIf { it.isNotEmpty() }?.let { r -> r.joinToString(", ") { Repo.displayName(it) } + " : partagée" + (if (r.size > 1) "s" else "") + ", tu te désinscris, les autres " + (if (r.size > 1) "les" else "la") + " gardent." },
+                shared.takeIf { it.isNotEmpty() }?.let { r -> r.joinToString(", ") { Repo.displayName(it) } + " : partagée" + (if (r.size > 1) "s" else "") + ", vous vous désinscrivez, les autres " + (if (r.size > 1) "les" else "la") + " gardent." },
                 alone.takeIf { it.isNotEmpty() }?.let { r -> r.joinToString(", ") { Repo.displayName(it) } + " : effacée" + (if (r.size > 1) "s" else "") + " définitivement." },
             ).joinToString("\n"),
             yes = "Supprimer " + what,
@@ -832,7 +832,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 else ("Le groupe et " + (if (n > 1) "ses $n ${word}s" else "sa $word")) to
                     (if (shared.isEmpty()) "$names : effacée" + (if (n > 1) "s" else "") + " définitivement."
                     else shared.joinToString(", ") { Repo.displayName(it) } + " : partagée" + (if (shared.size > 1) "s" else "") +
-                        ", tu te désinscris, les autres la gardent." +
+                        ", vous vous désinscrivez, les autres la gardent." +
                         (inside - shared.toSet()).takeIf { it.isNotEmpty() }?.let { r -> " " + r.joinToString(", ") { Repo.displayName(it) } + " : effacée" + (if (r.size > 1) "s." else ".") }.orEmpty()),
                 onYes = { all ->
                     groupDialog = null
@@ -840,7 +840,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                 },
                 onNo = { groupDialog = null },
             )
-        }        ) else AlertDialog(
+        } else AlertDialog(
             onDismissRequest = { groupDialog = null },
             title = { DialogHead("Renommer le groupe", { groupDialog = null }, { Repo.renameGroup(g, groupText); groupDialog = null }, groupText.isNotBlank()) },
             text = { OutlinedTextField(groupText, { groupText = cap(it) }, singleLine = true, keyboardOptions = CapKb) },

@@ -285,7 +285,7 @@
       <div class="head"><button class="logo-btn" data-act="about" aria-label="À propos de ListUp"><img src="logo.png" alt=""></button><b>ListUp</b>
         <button class="icon-btn" style="margin-left:auto" data-act="cards" aria-label="Mes cartes de fidélité" title="Mes cartes">${ic("card", BLUE)}</button>
         <button class="icon-btn" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
-      ${fk === "note" ? `<button class="btn-grad tall" data-act="newnote">+ Nouvelle note</button>` : `<button class="btn-grad tall" data-act="newlist">+ Nouvelle liste</button>`}
+      ${fk === "note" ? `<button class="btn-grad tall" data-act="newnote">+ Note</button>` : `<button class="btn-grad tall" data-act="newlist">+ ${{ todo: "To do list", action: "Action list" }[fk] || "Shopping list"}</button>`}
       <div style="display:flex;gap:8px"><div class="seg">
         ${KINDS.map(([k, i, l]) => `<button class="${fk === k ? "on" : ""}" data-act="order" data-v="${k}" title="${l} en premier" aria-label="${l} en premier">${ic(i, fk === k ? "#fff" : BLUE, 20)}</button>`).join("")}</div></div>`;
     const lrow = l => {
@@ -308,7 +308,7 @@
         if (!of.length && fk !== "note") continue;
         const u = of.filter(l => LU.noteUnread(l)).length;
         // 2.7.4 : étiquette Notes présentée comme les listes (icône alignée), menu ⋮ Couleur ; sa couleur ne colore qu'elle
-        html += `<div class="sec" data-sec="note" title="Clic droit : couleur">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>
+        html += `<div class="sec" data-sec="note">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}<span class="grow"></span><button class="more secmore" data-act="secmenu" data-v="note" aria-label="Gérer la section">${ic("moreh", BLUE, 22)}</button></div>
           <div class="lrow ${ui.notes ? "on" : ""}" data-act="notes" role="button" tabindex="0" title="Voir toutes les notes"${tintSt(LU.colOf(LU.colKey.section("note")))}><span class="lic">${ic("note", BLUE, 20)}</span>
           <span class="nm"><b>Notes</b><small${u ? ' style="color:#d93025;font-weight:600"' : ""}>${of.length} note${of.length > 1 ? "s" : ""}${u ? ` · ${u} à lire` : ""}</small></span>
           <button class="more" data-act="notesmenu" aria-label="Gérer l’étiquette Notes">${ic("more", "#5d6680", 20)}</button></div>`;
@@ -317,12 +317,12 @@
       if (!of.length) continue;
       const isN = kind === "note", lrowK = isN ? nrow : lrow;
       html += isN ? `<div class="sec seclink ${ui.notes ? "on" : ""}" data-act="notes" data-sec="note" title="Voir toutes les notes">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}<span class="grow"></span>${of.filter(l => LU.noteUnread(l)).length ? `<small>${of.filter(l => LU.noteUnread(l)).length} à lire</small>` : ""}</div>`
-        : `<div class="sec" data-sec="${kind}" title="Clic droit : couleur">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
+        : `<div class="sec" data-sec="${kind}">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}<span class="grow"></span><button class="more secmore" data-act="secmenu" data-v="${kind}" aria-label="Gérer la section">${ic("moreh", BLUE, 22)}</button></div>`;
       html += of.filter(l => !groupOf(l.id)).map(lrowK).join("");
       for (const g of L.groups.filter(g => of.some(l => groupOf(l.id) === g))) {
         const inside = of.filter(l => groupOf(l.id) === g), shut = L.closed.includes(g);
         html += `<div class="grp" data-grp="${esc(g)}"><div class="gh" draggable="true" data-grpdrag="${esc(g)}"><span class="gt" data-act="fold-grp" data-v="${esc(g)}">${ic("folder", BLUE, 18)}<b>${esc(g)} · ${inside.length}</b>${ic(shut ? "right" : "down", BLUE, 20)}</span>
-          <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("more", "#5d6680", 20)}</button></div>
+          <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("moreh", BLUE, 22)}</button></div>
           ${shut ? "" : `<div class="gin">${inside.map(lrowK).join("")}</div>`}</div>`;
       }
     }
@@ -487,7 +487,7 @@
     if (!n) return html + `<div class="empty">${status === "todo" ? "Rien à faire." : status === "later" ? "Rien de reporté." : "Rien de fait pour l’instant."}</div>`;
     html += `<div class="grid">`;
     for (const [t, xs] of groups) {
-      html += `<section class="cat"><div class="ch">${esc(t.toUpperCase())} · ${xs.length}</div>`;
+      html += `<section class="cat"><div class="ch">${esc(t.toUpperCase())} · ${xs.length}<button class="more catmore" data-act="headmenu" data-v="${esc(t)}" data-ids="${esc(JSON.stringify(xs.map(x => x.id)))}" aria-label="Gérer « ${esc(t)} »">${ic("moreh", BLUE, 22)}</button></div>`;
       html += xs.map(x => {
         const [pn, pc] = prio(x.prio);
         const extra = `${x.brand && x.brand.trim() ? `<span>${esc(firstLine(x.brand))}</span>` : ""}<div class="pills">${(x.req || "").trim() ? `<span class="pill" style="background:${nameColor(st, x.req.trim())}">${esc(x.req.trim())}</span><span aria-label="demande à" style="color:#8a93a8">→</span>` : ""}<span class="pill" style="background:${respColor(st, x)}">${esc(respName(st, x))}</span><span class="pill" style="background:${pc}">${pn}</span>${x.due ? (status !== "cart" && x.due < today ? `<small class="late">en retard · ${dayFmt(x.due)}</small>` : `<small>avant le ${dayFmt(x.due)}</small>`) : ""}${status !== "todo" ? `<small style="color:${status === "cart" ? BLUE : "#a4510b"}">${status === "cart" ? "fait par " : "reporté par "}${esc(byName(x))} le ${localDay(x.statusAt)}</small>` : ""}</div>`;
@@ -585,7 +585,7 @@
     if (ok) {
       const label = ok.textContent.trim() || "Valider";
       ok.className = "okchk" + (ok.classList.contains("btn-red") ? " red" : "");
-      ok.innerHTML = ic("check", "#fff", 28); ok.setAttribute("aria-label", label); ok.title = label;
+      ok.innerHTML = ic("check", ok.classList.contains("red") ? "#b42318" : BLUE, 32); ok.setAttribute("aria-label", label); ok.title = label;
       head.appendChild(ok);
       if (no) no.remove();
       if (!acts.querySelector("button,input,select,a")) acts.remove();
@@ -593,6 +593,13 @@
     return dlg;
   }
   modal.addEventListener("mousedown", e => { if (e.target.dataset && e.target.dataset.veil) close(); });
+  // 2.7.7 (Pascal) : œil / œil barré pour afficher ou cacher le code d'une note verrouillée
+  document.addEventListener("click", e => {
+    const b = e.target.closest("[data-eye]"); if (!b) return;
+    const i = b.parentElement.querySelector("input"); const show = i.type === "password";
+    i.type = show ? "text" : "password"; b.innerHTML = ic(show ? "eyeoff" : "eye", BLUE, 22);
+    b.setAttribute("aria-label", show ? "Cacher le code" : "Afficher le code"); b.title = b.getAttribute("aria-label"); i.focus();
+  });
   document.addEventListener("keydown", e => { if (e.key === "Escape") { close(); closeMenu(); } });
   // page plein écran pour écrire une Description (2.6.3) ; la croix (ou Échap) ferme et garde le texte
   function descEditor(title, value, onClose) {
@@ -661,7 +668,7 @@
     for (const g of L.groups.filter(g => of.some(l => groupOf(l.id) === g))) {
       const inside = of.filter(l => groupOf(l.id) === g), shut = !q && (ui.nsort || "mine") === "mine" && L.closed.includes(g), nu = inside.filter(l => LU.noteUnread(l)).length;
       html += `<div class="grp" data-grp="${esc(g)}"><div class="gh" draggable="true" data-grpdrag="${esc(g)}"><span class="gt" data-act="fold-grp" data-v="${esc(g)}">${ic("folder", BLUE, 18)}<b>${esc(g)} · ${inside.length}${nu ? ` <span class="red">· ${nu} à lire</span>` : ""}</b>${ic(shut ? "right" : "down", BLUE, 20)}</span>
-        <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("more", "#5d6680", 20)}</button></div>${shut ? "" : `<div class="gin">${grid(inside)}</div>`}</div>`;
+        <button class="more" data-act="grpmenu" data-v="${esc(g)}" aria-label="Gérer le groupe ${esc(g)}">${ic("moreh", BLUE, 22)}</button></div>${shut ? "" : `<div class="gin">${grid(inside)}</div>`}</div>`;
     }
     if (!of.length) html += `<div class="empty">${q ? "Aucune note ne contient ce texte." : "Aucune note. « + Nouvelle note » pour en créer une."}</div>`;
     return html;
@@ -691,7 +698,7 @@
     // recherche en cours sur la page Notes : barre ▲ ▼ pour aller d'une occurrence à l'autre dans le texte (2.6.7)
     const nq = (ui.nq || "").trim(), nhits = st && nq ? hitsIn(st.text, nq) : [];
     let hi = 0;
-    const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="okchk" data-x="ok" aria-label="Valider" title="Valider">${ic("check", "#fff", 28)}</button></div>
+    const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="okchk" data-x="ok" aria-label="Valider" title="Valider">${ic("check", BLUE, 32)}</button></div>
       ${nhits.length ? `<div class="occbar"><span id="nocc"></span><button data-x="oprev" aria-label="Occurrence précédente">${ic("up", BLUE, 22)}</button><button data-x="onext" aria-label="Occurrence suivante">${ic("down", BLUE, 22)}</button><button data-x="oclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 20)}</button></div>` : ""}
       <textarea id="nm" class="ntitle" rows="1" placeholder="Titre" maxlength="120" autocomplete="off">${esc(st ? displayName(st) : "")}</textarea>
       <div class="born">${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
@@ -814,7 +821,7 @@
     const members = st.members.filter(m => m.active);
     const assignee = x.to || st.creator || S().ident.dev;
     let col = isNew ? null : LU.colOf(LU.colKey.item(st.id, x.id));
-    const d = dialog(`<div class="dh">${colorBtn(col)}<h2>${isNew ? (todo ? "Nouvelle tâche" : "Nouveau produit") : (todo ? "Tâche" : "Produit")}</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer" title="Supprimer">${ic("del", "#b42318", 24)}</button>`}</div>
+    const d = dialog(`<div class="dh"><h2>${isNew ? (todo ? "Nouvelle tâche" : "Nouveau produit") : (todo ? "Tâche" : "Produit")}</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer" title="Supprimer">${ic("del", "#b42318", 24)}</button>`}</div>
       <label>${st.isAction ? "Action" : todo ? "À faire" : "Nom"}<input type="text" id="nm" value="${esc(x.name)}" maxlength="120" autocomplete="off"></label>
       <div class="sugg" id="sugg"></div>
       ${todo ? `
@@ -827,13 +834,13 @@
         <div style="display:flex;gap:12px;align-items:flex-end"><label style="width:120px">Quantité<input type="number" id="qty" min="0" step="any" value="${esc(num(x.qty).replace(",", "."))}"></label>
         <div class="chips" id="unit">${[["piece", "Pièces"], ["kg", "Kg"], ["l", "L"]].map(([u, l]) => `<button data-u="${u}" class="${u === unit ? "on" : ""}">${l}</button>`).join("")}</div></div>
         <label>Catégorie<select id="cat"><option value="">${isNew ? "Automatique" : ""}</option>${cats().map(c => `<option ${c === curCat ? "selected" : ""}>${esc(c)}</option>`).join("")}<option value="+new">+ Nouvelle catégorie…</option></select></label>`}
-      ${descField("brand", "Description", x.brand)}
+      <label>Description<textarea id="brand" class="descdirect" rows="3">${esc(x.brand)}</textarea></label>
       <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Photos et documents</div><div class="phs" id="phs"></div></div>
       ${!todo && isNew ? `<button class="btn-line wide" data-x="scan">${ic("scan", BLUE, 20)} Scanner un code-barres</button>` : ""}
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">${isNew ? "Ajouter" : "Enregistrer"}</button></div>`);
     capInput(d.querySelector("#nm")); capInput(d.querySelector("#brand"));
     // Description : un clic l'ouvre en page plein écran, texte simple, sans barre d'outils (2.6.3)
-    wireDesc(d, "brand", () => d.querySelector("#nm").value.trim() || "Description");
+    capInput(d.querySelector("#brand")); // 2.7.7 : Description écrite directement dans l'encart (page en grand : notes seulement)
     if (todo) capInput(d.querySelector("#req"));
     // propositions : un produit déjà utilisé remplit tous les champs
     let code = "", source = "", ray = "";
@@ -855,7 +862,8 @@
       const have = isNew ? [] : st.tickets.filter(t => t.item === x.id);
       d.querySelector("#phs").innerHTML = have.map(t => `<span class="pbadge big" data-doc="${t.id}" data-th="${t.id}">${thumbs.get(t.id) ? `<img src="${thumbs.get(t.id)}" alt="">` : esc(ext(t))}</span>`).join("") +
         pending.map(f => `<span class="pbadge big">${esc((f.name.split(".").pop() || "DOC").toUpperCase().slice(0, 4))}</span>`).join("") +
-        `<button class="pbadge big add" data-x="addph" aria-label="Joindre une photo ou un document">${ic("cam", BLUE, 22)}</button><input type="file" id="phf" multiple hidden>`;
+        `<button class="pbadge big add" data-x="addph" aria-label="Joindre une photo ou un document">${ic("cam", BLUE, 22)}</button><input type="file" id="phf" multiple hidden>` +
+        colorBtn(col); // 2.7.7 : bouton couleur à côté du trombone
       d.querySelector("#phf").addEventListener("change", e => { for (const f of e.target.files) { if (f.size > 10 * 1024 * 1024) toast(`« ${f.name} » dépasse 10 Mo.`); else pending.push(f); } drawPh(); });
     };
     drawPh();
@@ -970,15 +978,57 @@
   });
   modal.addEventListener("click", e => { const b = e.target.closest("[data-x='cancel']"); if (b && modal.querySelector(".chat")) { chatCtx = null; close(); } });
 
+  const names = xs => xs.slice(0, 4).map(x => x.name || displayName(x)).join(", ") + (xs.length > 4 ? "…" : "");
+  /** 2.7.7 : suppression d'une ligne de séparation : keep = [titre, détail] du choix « seulement le séparateur » (coché d'office), ou null. */
+  function askChoice(title, keep, all, yes, onYes) {
+    const opt = (v, t, on, red) => `<label class="sepch ${red ? "red" : ""}"><input type="radio" name="sepch" value="${v}" ${on ? "checked" : ""}><span><b>${esc(t[0])}</b>${t[1] ? `<small>${esc(t[1])}</small>` : ""}</span></label>`;
+    const d = overlay(`<h2>${esc(title)}</h2>${keep ? opt("keep", keep, true) + opt("all", all, false, true) : `<div class="muted" style="white-space:pre-line">${esc(all[1])}</div>`}
+      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="btn-red" data-x="ok">${esc(yes || "Supprimer")}</button></div>`, "keepacts");
+    d.addEventListener("click", e => { const b = e.target.closest("[data-x]"); if (!b) return; const r = d.querySelector("input[name=sepch]:checked"); d.close(); if (b.dataset.x === "ok") onYes(!r || r.value === "all"); });
+  }
+  // 2.7.7 (comme Repo.deleteCategory) : produits → « Autre » (et y restent) ; avec produits : ceux affichés dessous dans cet onglet
+  function deleteCategoryAsk(st, c) {
+    const status = ui.tab === "shop" ? "todo" : ui.tab;
+    const xs = st.items.filter(x => x.status === status && categoryOf(x) === c), n = xs.length;
+    const what = n > 1 ? `${n} produits` : "le produit", gone = names(xs) + (n > 1 ? " : supprimés" : " : supprimé") + " pour tous les participants.";
+    const run = all => {
+      if (all) xs.forEach(x => LU.deleteItem(st.id, x.id));
+      if (c === OTHER) return render();
+      Object.values(S().lists).forEach(L => LU.state(L).items.forEach(x => { if (categoryOf(x) === c) S().prod[normalize(x.name)] = OTHER; }));
+      for (const k of Object.keys(S().prod)) if (S().prod[k] === c) S().prod[k] = OTHER;
+      S().cats = cats().filter(x => x !== c);
+      S().closed = S().closed.filter(k => k.slice(k.indexOf("|") + 1) !== c);
+      LU.save(); render();
+    };
+    if (c === OTHER) askChoice("Supprimer les produits de « Autre » ?", null, ["", gone], "Supprimer " + what, run);
+    else askChoice(`Supprimer la catégorie « ${c} » ?`, ["Seulement la catégorie", (n > 1 ? `Les ${n} produits restent et passent` : "Le produit reste et passe") + " dans « Autre »."], [`La catégorie et ${what}`, gone], "Supprimer", run);
+  }
+  // 2.7.7 : l'étiquette d'une section ne se supprime pas ; seulement toutes ses listes
+  function deleteSection(k) {
+    const xs = lists().filter(l => l.kindKey === k), n = xs.length, K = KINDS.find(x => x[0] === k), w = k === "note" ? "note" : "liste";
+    const shared = xs.filter(isShared), alone = xs.filter(l => !isShared(l));
+    const what = n > 1 ? `les ${n} ${w}s` : `la ${w}`;
+    const text = [`L’étiquette ${K[2]} reste.`, shared.length ? shared.map(displayName).join(", ") + (shared.length > 1 ? " : partagées, vous vous désinscrivez, les autres les gardent." : " : partagée, vous vous désinscrivez, les autres la gardent.") : "",
+      alone.length ? alone.map(displayName).join(", ") + (alone.length > 1 ? " : effacées définitivement." : " : effacée définitivement.") : ""].filter(Boolean).join("\n");
+    askChoice(`Supprimer ${what} ${K[2]} ?`, null, ["", text], "Supprimer " + what, () => { xs.forEach(l => LU.deleteList(l.id)); render(); });
+  }
   function deleteGroup(g) {
-    const inside = lists().filter(l => groupOf(l.id) === g);
-    const msg = inside.length ? (inside.length > 1 ? `Les ${inside.length} listes du groupe` : "La liste du groupe") + ` (${inside.map(displayName).join(", ")}) ` + (inside.length > 1 ? "sont gardées : elles sortent du groupe." : "est gardée : elle sort du groupe.") : "Ce groupe est vide.";
-    askConfirm(`Supprimer « ${g} » ?`, msg, "Supprimer", () => {
-    const l = JSON.parse(JSON.stringify(lay()));
-    const freed = Object.keys(l.groupOf).filter(k => l.groupOf[k] === g);
-    l.groups = l.groups.filter(x => x !== g); freed.forEach(k => delete l.groupOf[k]); l.closed = l.closed.filter(x => x !== g);
-    LU.setLay(l); flashIds(freed); render();
-    });
+    const inside = lists().filter(l => groupOf(l.id) === g), n = inside.length;
+    const w = n && inside.every(l => l.kindKey === "note") ? "note" : "liste";
+    const shared = inside.filter(isShared), alone = inside.filter(l => !isShared(l));
+    const drop = () => {
+      const l = JSON.parse(JSON.stringify(lay()));
+      const freed = Object.keys(l.groupOf).filter(k => l.groupOf[k] === g);
+      l.groups = l.groups.filter(x => x !== g); freed.forEach(k => delete l.groupOf[k]); l.closed = l.closed.filter(x => x !== g);
+      LU.setLay(l); return freed;
+    };
+    if (!n) return askChoice(`Supprimer le groupe « ${g} » ?`, null, ["", "Ce groupe est vide."], "Supprimer", () => { drop(); render(); });
+    const all = (shared.length ? shared.map(displayName).join(", ") + (shared.length > 1 ? " : partagées, vous vous désinscrivez, les autres les gardent." : " : partagée, vous vous désinscrivez, les autres la gardent.") : "") +
+      (alone.length ? (shared.length ? " " : "") + alone.map(displayName).join(", ") + (alone.length > 1 ? " : effacées." : " : effacée.") : "");
+    askChoice(`Supprimer le groupe « ${g} » ?`, ["Seulement le groupe", inside.map(displayName).join(", ") + (n > 1 ? " : restent, hors groupe." : " : reste, hors groupe.")],
+      ["Le groupe et " + (n > 1 ? `ses ${n} ${w}s` : `sa ${w}`), all], "Supprimer", withAll => {
+        if (withAll) { inside.forEach(l => LU.deleteList(l.id)); drop(); render(); } else { flashIds(drop()); render(); }
+      });
   }
   // « + Groupe » : tous les groupes (corbeille), ranger des listes dans un nouveau groupe
   function groupsDialog() {
@@ -1051,7 +1101,7 @@
   /** Demande le code à 4 chiffres d'une note ; auto : valide dès que le code est bon. */
   function askCode(title, text, yes, check, onOk, red = false, auto = true) {
     const d = overlay(`<div class="dh"><h2>${ic("lock", BLUE, 22)} ${esc(title)}</h2></div>${text ? `<div class="muted">${esc(text)}</div>` : ""}
-      <input type="password" id="code" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code à 4 chiffres"><div class="codeerr" hidden>Code incorrect</div>
+      <span class="codew"><input type="password" id="code" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code à 4 chiffres"><button type="button" class="eye" data-eye="code" aria-label="Afficher le code" title="Afficher le code">${ic("eye", BLUE, 22)}</button></span><div class="codeerr" hidden>Code incorrect</div>
       <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="${red ? "btn-red" : "btn-grad"}" data-x="ok" disabled>${esc(yes)}</button></div>`);
     const i = d.querySelector("#code"), ok = d.querySelector("[data-x='ok']"), err = d.querySelector(".codeerr");
     const go = () => { if (check(i.value)) { d.close(); onOk(i.value); } else err.hidden = false; };
@@ -1064,8 +1114,8 @@
   function lockDialog(id, name) {
     const d = overlay(`<div class="dh"><h2>${ic("lock", BLUE, 22)} Verrouiller « ${esc(name)} »</h2></div>
       <div class="muted">Ce code sera demandé pour ouvrir la note sur ce PC et votre téléphone. Gardez-le bien : sans lui, la note ne peut plus être ouverte ici.</div>
-      <input type="password" id="c1" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code à 4 chiffres">
-      <input type="password" id="c2" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Le même code, encore"><div class="codeerr" hidden>Les deux codes sont différents</div>
+      <span class="codew"><input type="password" id="c1" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code à 4 chiffres"><button type="button" class="eye" data-eye="c1" aria-label="Afficher le code" title="Afficher le code">${ic("eye", BLUE, 22)}</button></span>
+      <span class="codew"><input type="password" id="c2" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Le même code, encore"><button type="button" class="eye" data-eye="c2" aria-label="Afficher le code" title="Afficher le code">${ic("eye", BLUE, 22)}</button></span><div class="codeerr" hidden>Les deux codes sont différents</div>
       <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="btn-grad" data-x="ok" disabled>Verrouiller</button></div>`);
     const a = d.querySelector("#c1"), b = d.querySelector("#c2"), ok = d.querySelector("[data-x='ok']"), err = d.querySelector(".codeerr");
     const upd = () => { [a, b].forEach(x => x.value = x.value.replace(/\D/g, "").slice(0, 4)); ok.disabled = !(a.value.length === 4 && a.value === b.value); err.hidden = !(b.value.length === 4 && a.value !== b.value); };
@@ -1485,11 +1535,7 @@
     if (k !== "note") Object.values(S().lists).forEach(L => { const ls = LU.state(L); if (ls.kindKey === k) LU.setCol(LU.colKey.list(ls.id), null); });
     LU.setCol(LU.colKey.section(k), c); render();
   }); };
-  // clic droit sur l'étiquette d'une section de Listes (Shopping, To do, Action, Notes) : couleur de toutes ses listes (2.7.2)
-  app.addEventListener("contextmenu", e => {
-    const h = e.target.closest(".sec[data-sec]"); if (!h) return; e.preventDefault();
-    sectionColor(h.dataset.sec);
-  });
+  // 2.7.7 : étiquette d'une section de Listes : menu ⋯ (Couleur, Supprimer ses listes) à la place du clic droit
   app.addEventListener("click", async e => {
     const el = e.target.closest("[data-act]"); if (!el) return;
     const act = el.dataset.act, id = el.dataset.id, v = el.dataset.v;
@@ -1599,7 +1645,21 @@
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
-      case "catmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", run: () => catColor(v) }]); break;
+      case "catmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", run: () => catColor(v) }, { label: v === OTHER ? "Supprimer les produits" : "Supprimer la catégorie", red: true, run: () => deleteCategoryAsk(st, v) }]); break;
+      case "headmenu": {
+        e.stopPropagation();
+        const ids = JSON.parse(el.dataset.ids), xs = st.items.filter(x => ids.includes(x.id)), n = xs.length;
+        menu(el, [{ label: n > 1 ? `Supprimer les ${n} tâches en dessous` : "Supprimer la tâche en dessous", red: true, run: () =>
+          askChoice(n > 1 ? `Supprimer les ${n} tâches « ${v} » ?` : `Supprimer la tâche « ${v} » ?`, null, ["", names(xs) + (n > 1 ? " : supprimées" : " : supprimée") + " pour tous les participants."],
+            n > 1 ? `Supprimer les ${n} tâches` : "Supprimer la tâche", () => xs.forEach(x => LU.deleteItem(st.id, x.id))) }]);
+        break;
+      }
+      case "secmenu": {
+        e.stopPropagation();
+        const xs = lists().filter(l => l.kindKey === v), n = xs.length, K = KINDS.find(x => x[0] === v), w = v === "note" ? "note" : "liste";
+        menu(el, [{ label: "Couleur", run: () => sectionColor(v) }].concat(n ? [{ label: `Supprimer ${n > 1 ? `les ${n} ${w}s` : `la ${w}`} ${K[2]}`, red: true, run: () => deleteSection(v) }] : []));
+        break;
+      }
       case "notesmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", run: () => sectionColor("note") }]); break;
       case "foldall": { const keys = JSON.parse(el.dataset.keys); const c = new Set(S().closed); keys.forEach(k => v === "1" ? c.add(k) : c.delete(k)); S().closed = [...c]; LU.save(); render(); break; }
       case "sort": { const status = ui.tab === "shop" ? "todo" : ui.tab; const so = ui.sort[status] || { k: "person", asc: true }; ui.sort[status] = so.k === v ? { k: v, asc: !so.asc } : { k: v, asc: true }; saveUi(); render(); break; }
