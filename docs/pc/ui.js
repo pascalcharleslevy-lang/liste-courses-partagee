@@ -47,6 +47,8 @@
     kbd: "M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z",
     cam: "M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9z",
     clip: "M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z",
+    moreh: "M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z",
+    docscan: "M7 3H4v3H2V1h5v2zm15 3V1h-5v2h3v3h2zM7 21H4v-3H2v5h5v-2zm13-3v3h-3v2h5v-5h-2zM17 6H7v12h10V6zm2 12c0 1.1-.9 2-2 2H7c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2v12zM15 8H9v2h6V8zm0 3H9v2h6v-2zm0 3H9v2h6v-2z",
     lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
     sun: "M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7 1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91 1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z",
     copy: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
@@ -102,19 +104,22 @@
   }
   function setCategory(name, cat) {
     const c = addCategory(cat); if (!c) return;
-    S().prod[normalize(name)] = c; LU.save();
+    S().prod[normalize(name)] = c; LU.save(); pruneCategories();
   }
   const ownCat = c => !DEFAULTS.includes(c);
-  // catégories vidées par un déplacement : gardées affichées (vides) dans cette liste
-  const keptCats = id => (S().kept && S().kept[id]) || [];
-  function keepIfEmptied(st, cat, exceptId) {
-    if (st.items.some(i => i.id !== exceptId && i.status === "todo" && categoryOf(i) === cat)) return;
-    S().kept = S().kept || {}; const k = keptCats(st.id); if (!k.includes(cat)) S().kept[st.id] = k.concat(cat);
+  // 2.7.4 (comme Repo.pruneCategories) : une catégorie vidée n'est plus affichée ; une catégorie créée qui n'a plus aucun
+  // produit rangé dedans (dans aucune liste) est retirée. Un produit pris ou reporté garde la sienne, qui revient avec lui.
+  function pruneCategories() {
+    const used = new Set(Object.values(S().prod));
+    Object.values(S().lists).forEach(L => LU.state(L).items.forEach(x => { if (x.ray) used.add(x.ray); }));
+    const gone = cats().filter(c => ownCat(c) && c !== OTHER && !used.has(c));
+    if (!gone.length) return;
+    S().cats = cats().filter(c => !gone.includes(c));
+    S().closed = S().closed.filter(k => !gone.includes(k.slice(k.indexOf("|") + 1)));
+    LU.save();
   }
-  function dropEmptyCategory(st, c) {
-    if (S().kept && S().kept[st.id]) S().kept[st.id] = S().kept[st.id].filter(x => x !== c);
-    if (ownCat(c)) removeCategory(c); else LU.save();
-  }
+  /** Produit qui revient (décoché de Pris, remis depuis Reportés) : sa catégorie revient avec lui, recréée si besoin. */
+  function restoreCategory(x) { const c = S().prod[normalize(x.name)] || x.ray; if (c && !cats().includes(c)) addCategory(c); }
   function removeCategory(c) {
     if (!ownCat(c)) return;
     S().cats = cats().filter(x => x !== c);
@@ -254,6 +259,8 @@
     const a = document.activeElement, keep = a && a.id === "nq" ? [a.selectionStart, a.selectionEnd] : null;
     app.innerHTML = `<div class="shell">${sidebar(ls, st)}<main>${ui.notes ? notesView(ls) : st ? mainView(st) : `<div class="empty">Aucune liste. Créez-en une avec « + Nouvelle liste », ou attendez celles du téléphone.</div>`}</main></div>`;
     if (keep) { const q = document.getElementById("nq"); if (q) { q.focus(); q.setSelectionRange(keep[0], keep[1]); } }
+    // 2.7.4 : le haut de la page (jusqu'à « + Ajouter ») reste fixe sous la barre du titre
+    const hd = app.querySelector("main header.top"); if (hd) app.querySelector("main").style.setProperty("--hh", hd.offsetHeight + "px");
     window.scrollTo(0, y);
     if (st) loadThumbs(st);
   }
@@ -279,7 +286,7 @@
         <button class="icon-btn" style="margin-left:auto" data-act="cards" aria-label="Mes cartes de fidélité" title="Mes cartes">${ic("card", BLUE)}</button>
         <button class="icon-btn" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
       ${fk === "note" ? `<button class="btn-grad tall" data-act="newnote">+ Nouvelle note</button>` : `<button class="btn-grad tall" data-act="newlist">+ Nouvelle liste</button>`}
-      <div style="display:flex;gap:8px"><button class="btn-line grp" data-act="groups" ${ls.length ? "" : "disabled"}>+ Groupe</button><div class="seg">
+      <div style="display:flex;gap:8px"><div class="seg">
         ${KINDS.map(([k, i, l]) => `<button class="${fk === k ? "on" : ""}" data-act="order" data-v="${k}" title="${l} en premier" aria-label="${l} en premier">${ic(i, fk === k ? "#fff" : BLUE, 20)}</button>`).join("")}</div></div>`;
     const lrow = l => {
       const n = LU.unread(l).length, logo = !l.isTodo && findStore(l.store);
@@ -300,8 +307,11 @@
       if (kind === "note") {
         if (!of.length && fk !== "note") continue;
         const u = of.filter(l => LU.noteUnread(l)).length;
+        // 2.7.4 : étiquette Notes présentée comme les listes (icône alignée), menu ⋮ Couleur ; sa couleur ne colore qu'elle
         html += `<div class="sec" data-sec="note" title="Clic droit : couleur">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>
-          <div class="nentry ${ui.notes ? "on" : ""}" data-act="notes" role="button" tabindex="0" title="Voir toutes les notes"><span class="nic">${ic("note", "#fff", 22)}</span><span class="nt">Notes : <em>${of.length}</em></span>${u ? `<span class="nrd">${u} à lire</span>` : ""}${ic("right", BLUE, 22)}</div>`;
+          <div class="lrow ${ui.notes ? "on" : ""}" data-act="notes" role="button" tabindex="0" title="Voir toutes les notes"${tintSt(LU.colOf(LU.colKey.section("note")))}><span class="lic">${ic("note", BLUE, 20)}</span>
+          <span class="nm"><b>Notes</b><small${u ? ' style="color:#d93025;font-weight:600"' : ""}>${of.length} note${of.length > 1 ? "s" : ""}${u ? ` · ${u} à lire` : ""}</small></span>
+          <button class="more" data-act="notesmenu" aria-label="Gérer l’étiquette Notes">${ic("more", "#5d6680", 20)}</button></div>`;
         continue;
       }
       if (!of.length) continue;
@@ -328,7 +338,7 @@
   /** Couleur claire (blanc, pastels) : texte foncé par-dessus. */
   const lightC = c => { const n = Number(c) % 0x1000000; return 0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 200; };
   const itemTint = (st, x) => LU.colOf(LU.colKey.item(st.id, x.id)) || (!st.isTodo && LU.colOf(LU.colKey.cat(categoryOf(x)))) || null;
-  const listTint = l => LU.colOf(LU.colKey.list(l.id)) || (groupOf(l.id) && LU.colOf(LU.colKey.group(groupOf(l.id)))) || LU.colOf(LU.colKey.section(l.kindKey)) || null;
+  const listTint = l => LU.colOf(LU.colKey.list(l.id)) || (groupOf(l.id) && LU.colOf(LU.colKey.group(groupOf(l.id)))) || (l.isNote ? null : LU.colOf(LU.colKey.section(l.kindKey))) || null;
   const RAINBOW = "conic-gradient(#e03131,#fab005,#2f9e44,#1c7ed6,#9c36b5,#e03131)";
   const swatch = c => c ? (isWhite(c) ? "#fff;box-shadow:inset 0 0 0 1.5px #D5DAE5" : hexC(c)) : RAINBOW;
   const colorBtn = c => `<button class="colbtn" data-x="color" aria-label="Couleur" title="Couleur"><i style="background:${swatch(c)}"></i></button>`;
@@ -413,8 +423,8 @@
     const hl = highlighted();
     const byCat = new Map();
     for (const x of mine(st.id, rows)) { const c = categoryOf(x); if (!byCat.has(c)) byCat.set(c, []); byCat.get(c).push(x); }
-    // dans « À prendre », une catégorie créée reste visible même vide (on peut y glisser des produits, ou la supprimer)
-    const cs = status === "todo" ? cats().filter(c => byCat.has(c) || ownCat(c) || keptCats(st.id).includes(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
+    // 2.7.4 : plus jamais de catégorie vide affichée
+    const cs = status === "todo" ? cats().filter(c => byCat.has(c)) : [...byCat.keys()].sort((a, b) => catIndex(a) - catIndex(b));
     const keys = cs.map(c => ui.tab + "|" + c);
     const label = `<b>${rows.length}</b> produit${rows.length > 1 ? "s" : ""} dans <b>${byCat.size}</b> catégorie${byCat.size > 1 ? "s" : ""}`;
     let html = countBar(rows.length, label, keys, status === "todo" ? `<button class="btn-grad tall right" data-act="add">+ Ajouter</button>` : "");
@@ -424,7 +434,7 @@
     for (const c of cs) {
       const xs = byCat.get(c) || [], k = ui.tab + "|" + c, shut = closed.has(k);
       const hasNew = xs.some(x => hl.has(x.id));
-      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}" title="Clic droit ou appui long : couleur de la catégorie">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}${xs.length ? "" : `<button class="icon-del" style="margin-left:auto" data-act="delcat" data-v="${esc(c)}" aria-label="Supprimer la catégorie ${esc(c)}" title="Supprimer la catégorie">${ic("del", "#b42318", 24)}</button>`}</div>`;
+      html += `<section class="cat" data-cat="${esc(c)}"><div class="ch ${shut && hasNew ? "hl" : ""}" draggable="true" data-act="fold" data-v="${esc(k)}" data-catdrag="${esc(c)}">${ic(shut ? "right" : "down", BLUE, 18)}${esc(c.toUpperCase())} · ${xs.length}<button class="more catmore" data-act="catmenu" data-v="${esc(c)}" aria-label="Gérer la catégorie ${esc(c)}" title="Couleur de la catégorie">${ic("moreh", BLUE, 22)}</button></div>`;
       if (!shut) html += xs.map(x => row(x, st, status, hl, `<span>${esc(detail(x))}</span>` + (status === "todo" ? "" :
         `<span style="color:${status === "cart" ? BLUE : "#a4510b"}">${status === "cart" ? "Pris par " : "Reporté par "}${esc(byName(x))} · ${hourOf(x.statusAt)}</span>`))).join("");
       html += `</section>`;
@@ -521,7 +531,9 @@
   const isImg = t => (t.mime || "").startsWith("image/");
   const ext = t => { const m = /\.([A-Za-z0-9]{1,5})$/.exec(t.file || ""); return m ? m[1].toUpperCase() : isImg(t) ? "IMG" : "DOC"; };
   function docsView(st) {
-    let html = `<div class="drop" id="drop">Glissez des photos ou des documents ici, ou <button class="btn-line" data-act="pick">Joindre un fichier</button><input type="file" id="file" multiple hidden></div>`;
+    // Shopping list : lire le ticket de caisse pour compléter les produits pris (2.7.4)
+    const rb = !st.isTodo && !st.isNote ? `<button class="btn-line" data-act="receipt" ${st.tickets.some(isImg) ? "" : "disabled"}>${ic("docscan", BLUE, 20)} ${ui.reading ? "Lecture du ticket…" : "Reconnaître les produits"}</button>` : "";
+    let html = `<div class="drop" id="drop">Glissez des photos ou des documents ici, ou <button class="btn-line" data-act="pick">Joindre un fichier</button> ${rb}<input type="file" id="file" multiple hidden></div>`;
     if (!st.tickets.length) return html + `<div class="empty">Aucun document pour l’instant.</div>`;
     html += `<div class="docs">${st.tickets.slice().reverse().map(t => {
       const it = t.item ? st.items.find(x => x.id === t.item) : null;
@@ -561,7 +573,8 @@
 
   // ------------------------------------------------------------ Notes (2.6.4), comme le téléphone
   const fold = t => normalize(String(t || ""));
-  const noteHit = (l, q) => !q || fold(displayName(l)).includes(fold(q)) || fold(l.text).includes(fold(q));
+  // note verrouillée (2.7.4) : on ne cherche que dans son titre
+  const noteHit = (l, q) => !q || fold(displayName(l)).includes(fold(q)) || (!isLocked(l.id) && fold(l.text).includes(fold(q)));
   // minuscules sans accents, caractère pour caractère (même longueur : sert à surligner et à repérer les occurrences)
   const fold1 = t => String(t || "").split("").map(c => c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")[0] || c).join("");
   // le mot cherché surligné ; celui de la position cur (occurrence en cours, 2.6.7) en orange vif
@@ -574,7 +587,7 @@
   /** Positions du mot cherché dans un texte. */
   function hitsIn(t, q) { const f = fold1(String(q || "").trim()), all = fold1(t), r = []; if (!f) return r; let i = all.indexOf(f); while (i >= 0) { r.push(i); i = all.indexOf(f, i + f.length); } return r; }
   /** Occurrences dans une note : celles du titre, puis celles du texte. */
-  const occurrences = (l, q) => [...hitsIn(displayName(l), q).map(at => ({ note: l.id, title: true, at })), ...hitsIn(l.text, q).map(at => ({ note: l.id, title: false, at }))];
+  const occurrences = (l, q) => [...hitsIn(displayName(l), q).map(at => ({ note: l.id, title: true, at })), ...(isLocked(l.id) ? [] : hitsIn(l.text, q).map(at => ({ note: l.id, title: false, at })))];
   /** Texte à partir d'un peu avant la position k si elle est loin du début, avec le décalage. */
   function aroundAt(t, k) { t = String(t || ""); if (k <= 70) return [t, 0]; const sp = t.lastIndexOf(" ", k - 30), st = Math.max(0, sp < 0 ? k - 30 : sp + 1); return ["…" + t.slice(st), st - 1]; }
   function around(t, q) { t = String(t || ""); if (!q) return t; const k = fold(t).indexOf(fold(q)); if (k <= 70) return t; const sp = t.lastIndexOf(" ", k - 30); return "…" + t.slice(sp < 0 ? k - 30 : sp + 1); }
@@ -584,11 +597,13 @@
     // texte montré autour de l'occurrence en cours, sinon autour de la première
     const [ex, sh] = cur && !cur.title ? aroundAt(l.text, cur.at) : [around(l.text, q), null], exCur = sh === null || !cur ? -1 : cur.at - sh;
     const tCur = cur && cur.title ? cur.at : -1, cc = cur ? " cur" : "";
+    // note verrouillée (2.7.4) : cadenas devant le titre, texte caché
+    const lk = isLocked(l.id), pad = lk ? `<span class="nlock" title="Note verrouillée">${ic("lock", BLUE, 16)}</span>` : "";
     if (!ui.noteCards) return `<div class="ncard thin ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"${tintSt(listTint(l))}><div class="handle">${ic("drag", "#9aa3b5", 22)}</div>
-      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q, tCur)}</b>${q && !fold(nm).includes(fold(q)) ? `<small>${marked(ex.split("\n")[0].slice(0, 80), q, exCur)}</small>` : ""}</div>
+      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${pad}${marked(nm, q, tCur)}</b>${!lk && q && !fold(nm).includes(fold(q)) ? `<small>${marked(ex.split("\n")[0].slice(0, 80), q, exCur)}</small>` : ""}</div>
       <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
     return `<div class="ncard ${u ? "u" : ""}${cc}" draggable="true" data-list="${l.id}"${tintSt(listTint(l))}><div class="handle">${ic("drag", "#9aa3b5", 22)}</div>
-      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${marked(nm, q, tCur)}</b><small>${esc(noteBorn(l))}</small><span>${marked(ex, q, exCur)}</span></div>
+      <div class="ntx" data-act="opennote" data-id="${l.id}"><b>${pad}${marked(nm, q, tCur)}</b><small>${esc(noteBorn(l))}</small><span>${lk ? "Note verrouillée" : marked(ex, q, exCur)}</span></div>
       <button class="more" data-act="notemenu" data-id="${l.id}" aria-label="Gérer ${esc(nm)}">${ic("more", "#5d6680", 20)}</button></div>`;
   }
   function notesBody(ls) {
@@ -993,6 +1008,35 @@
     d.addEventListener("click", e => { const b = e.target.closest("[data-x]"); if (!b) return; if (b.dataset.x === "ok") go(); else d.close(); });
     i.addEventListener("keydown", e => { if (e.key === "Enter") go(); if (e.key === "Escape") d.close(); });
   }
+  // ---------- verrou des notes (2.7.4), comme data/NoteLock.kt : empreinte du code rangée avec les couleurs (clé « lock:liste »)
+  function lockHash(id, code) { const t = "listup-lock:" + id + ":" + code; let h = 0x811C9DC5 | 0; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h & 0x7fffffff) || 1; }
+  const isLocked = id => !!LU.colOf("lock:" + id);
+  const lockOk = (id, code) => LU.colOf("lock:" + id) === lockHash(id, code);
+  /** Demande le code à 4 chiffres d'une note ; auto : valide dès que le code est bon. */
+  function askCode(title, text, yes, check, onOk, red = false, auto = true) {
+    const d = overlay(`<div class="dh"><h2>${ic("lock", BLUE, 22)} ${esc(title)}</h2></div>${text ? `<div class="muted">${esc(text)}</div>` : ""}
+      <input type="password" id="code" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code à 4 chiffres"><div class="codeerr" hidden>Code incorrect</div>
+      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="${red ? "btn-red" : "btn-grad"}" data-x="ok" disabled>${esc(yes)}</button></div>`);
+    const i = d.querySelector("#code"), ok = d.querySelector("[data-x='ok']"), err = d.querySelector(".codeerr");
+    const go = () => { if (check(i.value)) { d.close(); onOk(i.value); } else err.hidden = false; };
+    i.addEventListener("input", () => { i.value = i.value.replace(/\D/g, "").slice(0, 4); ok.disabled = i.value.length !== 4; err.hidden = !(i.value.length === 4 && !check(i.value)); if (auto && i.value.length === 4 && check(i.value)) go(); });
+    i.addEventListener("keydown", e => { if (e.key === "Enter" && i.value.length === 4) go(); if (e.key === "Escape") d.close(); });
+    d.addEventListener("click", e => { const b = e.target.closest("[data-x]"); if (!b) return; if (b.dataset.x === "ok") go(); else d.close(); });
+    i.focus();
+  }
+  /** Choisir le code d'une note (deux fois). */
+  function lockDialog(id, name) {
+    const d = overlay(`<div class="dh"><h2>${ic("lock", BLUE, 22)} Verrouiller « ${esc(name)} »</h2></div>
+      <div class="muted">Ce code sera demandé pour ouvrir la note sur ce PC et votre téléphone. Gardez-le bien : sans lui, la note ne peut plus être ouverte ici.</div>
+      <input type="password" id="c1" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Code à 4 chiffres">
+      <input type="password" id="c2" class="code4" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="Le même code, encore"><div class="codeerr" hidden>Les deux codes sont différents</div>
+      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="btn-grad" data-x="ok" disabled>Verrouiller</button></div>`);
+    const a = d.querySelector("#c1"), b = d.querySelector("#c2"), ok = d.querySelector("[data-x='ok']"), err = d.querySelector(".codeerr");
+    const upd = () => { [a, b].forEach(x => x.value = x.value.replace(/\D/g, "").slice(0, 4)); ok.disabled = !(a.value.length === 4 && a.value === b.value); err.hidden = !(b.value.length === 4 && a.value !== b.value); };
+    a.addEventListener("input", upd); b.addEventListener("input", upd);
+    d.addEventListener("click", e => { const x = e.target.closest("[data-x]"); if (!x) return; if (x.dataset.x === "ok") { d.close(); LU.setCol("lock:" + id, lockHash(id, a.value)); render(); } else d.close(); });
+    a.focus();
+  }
   function showCopy(title, t) {
     const d = overlay(`<div class="dh"><h2>${esc(title)}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div><textarea readonly id="ct"></textarea>`);
     const a = d.querySelector("#ct"); a.value = t; a.focus(); a.select();
@@ -1320,6 +1364,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.7.4", ["Notes : verrouillage par un code à 4 chiffres (menu ⋮ de la note › Verrouiller). Cadenas sur la note, texte caché, code demandé pour l’ouvrir ; alerte si on essaie de la partager.", "Shopping list : « Reconnaître les produits » dans Joindre des documents. La photo du ticket est lue sur ce PC (rien n’est envoyé) : les produits pris sont complétés (catégorie, « Prix au jj/mm/aaaa : 3,50 € » ajouté à leur Description), ceux qui manquent sont ajoutés. Lecture incertaine : confirmation ligne par ligne, ou « Tout accepter ».", "Catégories : menu ⋯ à droite du titre pour choisir la couleur (remplace le clic droit).", "Une catégorie vidée par un déplacement ou par la validation d’un produit disparaît ; un produit décoché de Pris ou remis depuis Reportés revient avec sa catégorie.", "Le haut des pages reste fixe (jusqu’au bouton « + Ajouter ») : seul le contenu défile.", "Listes : bouton « + Groupe » retiré (un groupe se crée par le menu ⋮ d’une liste › Nouveau groupe…), boutons de type sur toute la largeur. Étiquette Notes présentée comme les listes, sa couleur ne colore plus les notes."]],
     ["2.7.3", ["« + Nouvelle catégorie » retiré : une catégorie se crée dans la fiche du produit (Catégorie › Nouvelle catégorie).", "Écran Listes : « Partager » dans le menu ⋮ de chaque liste.", "Partager une liste envoie aussi ses couleurs du moment (liste, produits, catégories) ; le nouveau participant les reçoit. Les changements de couleur suivants restent sur ce PC et votre téléphone.", "« Diffuser mon organisation de liste » envoie aussi les couleurs. À l’arrivée, cases à cocher : « Organisation » et/ou « Couleurs »."]],
     ["2.7.2", ["Notes : la couleur se choisit dans le menu ⋮ de la note (plus dans la note ouverte).", "Écran Listes : appui long sur Shopping, To do, Action ou Notes (PC : clic droit) = couleur de toutes les listes de la section.", "Palettes : « Aucune » (retour à l’affichage normal) et « Blanc » partout ; 24 couleurs, 48 pour les cartes de fidélité.", "Mes cartes : nom du magasin toujours écrit en petit en haut à gauche ; carte claire = texte foncé.", "Magasin d’une carte changé : la couleur suit la nouvelle enseigne, et une carte au style de son enseigne prend directement le nouveau logo (l’ancien logo trouvé sur Internet ne reste plus).", "Cartes partagées : leur aspect (couleur, style de l’enseigne) part avec elles. À la réception, deux sections à cocher (en entier ou carte par carte) : « Même numéro : aspect à reprendre » et « Cartes à ajouter »."]],
     ["2.7.1", ["Appli du téléphone allégée : 39 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.", "Sur téléphone, ListUp s’installe désormais seulement sur les modèles 64 bits (presque tous ceux vendus depuis 2019)."]],
@@ -1394,32 +1439,31 @@
   document.addEventListener("mousedown", e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); });
 
   // ------------------------------------------------------------ actions
-  // catégorie : clic droit, ou appui long (écran tactile), = sa couleur, prise par tous ses produits (2.6.8)
+  // catégorie : menu ⋯ à droite du titre (2.7.4, remplace le clic droit) = sa couleur, prise par tous ses produits
   const catColor = c => colorDialog(`Couleur · ${c}`, LU.colOf(LU.colKey.cat(c)), k => { LU.setCol(LU.colKey.cat(c), k); render(); });
-  app.addEventListener("contextmenu", e => { const h = e.target.closest(".ch[data-catdrag]"); if (!h) return; e.preventDefault(); catColor(h.dataset.catdrag); });
+  // étiquette Notes : sa couleur ne colore que l'étiquette (2.7.4)
+  const sectionColor = k => { const K = KINDS.find(x => x[0] === k); colorDialog(`Couleur · ${K ? K[2] : k}`, LU.colOf(LU.colKey.section(k)), c => {
+    if (k !== "note") Object.values(S().lists).forEach(L => { const ls = LU.state(L); if (ls.kindKey === k) LU.setCol(LU.colKey.list(ls.id), null); });
+    LU.setCol(LU.colKey.section(k), c); render();
+  }); };
   // clic droit sur l'étiquette d'une section de Listes (Shopping, To do, Action, Notes) : couleur de toutes ses listes (2.7.2)
   app.addEventListener("contextmenu", e => {
     const h = e.target.closest(".sec[data-sec]"); if (!h) return; e.preventDefault();
-    const k = h.dataset.sec, K = KINDS.find(x => x[0] === k);
-    colorDialog(`Couleur · ${K ? K[2] : k}`, LU.colOf(LU.colKey.section(k)), c => {
-      Object.values(S().lists).forEach(L => { const ls = LU.state(L); if (ls.kindKey === k) LU.setCol(LU.colKey.list(ls.id), null); });
-      LU.setCol(LU.colKey.section(k), c); render();
-    });
+    sectionColor(h.dataset.sec);
   });
-  let pressT = 0, pressed = false;
-  app.addEventListener("pointerdown", e => {
-    const h = e.target.closest(".ch[data-catdrag]"); if (!h || e.pointerType === "mouse") return;
-    pressed = false; clearTimeout(pressT); pressT = setTimeout(() => { pressed = true; catColor(h.dataset.catdrag); }, 550);
-  });
-  ["pointerup", "pointercancel", "pointermove"].forEach(t => app.addEventListener(t, e => { if (t !== "pointermove" || Math.abs(e.movementX) + Math.abs(e.movementY) > 6) clearTimeout(pressT); }));
-  app.addEventListener("click", e => { if (pressed && e.target.closest(".ch[data-catdrag]")) { pressed = false; e.stopImmediatePropagation(); } }, true);
   app.addEventListener("click", async e => {
     const el = e.target.closest("[data-act]"); if (!el) return;
     const act = el.dataset.act, id = el.dataset.id, v = el.dataset.v;
     const st = curList();
     switch (act) {
       case "notes": ui.notes = true; saveUi(); render(); break;
-      case "opennote": if (e.target.closest(".more")) return; noteDialog(id); break;
+      case "opennote": {
+        if (e.target.closest(".more")) return;
+        const L = S().lists[id];
+        if (L && isLocked(id)) askCode("Note verrouillée", `Code de « ${displayName(LU.state(L))} »`, "Ouvrir", c => lockOk(id, c), () => noteDialog(id));
+        else noteDialog(id);
+        break;
+      }
       case "newnote": noteDialog(null); break;
       case "noteview": ui.noteCards = v === "cards"; render(); break;
       case "nsort": ui.nsort = v; render(); break;
@@ -1437,7 +1481,15 @@
           ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
           // couleur de la note : dans ce menu, pas dans la note ouverte (2.7.2)
           { label: "Couleur", run: () => colorDialog(`Couleur de « ${displayName(ls)} »`, LU.colOf(LU.colKey.list(id)), c => { LU.setCol(LU.colKey.list(id), c); render(); }) },
-          { label: "Partager", run: () => { ui.cur = id; ui.tab = "share"; ui.notes = false; saveUi(); render(); } },
+          // verrouiller par un code à 4 chiffres / déverrouiller (2.7.4)
+          isLocked(id) ? { label: "Déverrouiller", run: () => askCode(`Déverrouiller « ${displayName(ls)} »`, "Code actuel", "Déverrouiller", c => lockOk(id, c), () => { LU.setCol("lock:" + id, null); render(); }) }
+            : { label: "Verrouiller", run: () => lockDialog(id, displayName(ls) || "Sans titre") },
+          { label: "Partager", run: () => {
+            const go = () => { ui.cur = id; ui.tab = "share"; ui.notes = false; saveUi(); render(); };
+            // note verrouillée : alerte avant de la partager
+            if (isLocked(id)) askCode("Note verrouillée", "Elle sera envoyée lisible, sans code, aux personnes avec qui vous la partagez. Code de la note pour la partager quand même :", "Partager quand même", c => lockOk(id, c), go, true, false);
+            else go();
+          } },
           { label: "Supprimer", red: true, run: () => {
             const shared = ls.members.filter(m => m.active).length > 1;
             askConfirm(`Supprimer la note « ${displayName(ls)} » ?`, shared ? "Elle disparaît de ce PC et du téléphone ; les autres participants la gardent." : "", "Supprimer", () => LU.deleteList(id));
@@ -1495,7 +1547,7 @@
       case "tab": ui.tab = v; saveUi(); render(); break;
       case "chat": chatDialog(st.id, null); break;
       case "chatitem": chatDialog(st.id, id); break;
-      case "status": LU.setStatus(st.id, id, v); break;
+      case "status": { if (v === "todo") { const x = st.items.find(i => i.id === id); if (x) restoreCategory(x); } LU.setStatus(st.id, id, v); if (v !== "todo") pruneCategories(); break; }
       case "warn": {
         const x = st.items.find(i => i.id === id); if (!x) break;
         const c = LU.conflicts.find(c => c.itemId === id), d = dupsOf(x, st);
@@ -1508,7 +1560,8 @@
       case "edit": itemDialog(st, st.items.find(x => x.id === id)); break;
       case "add": itemDialog(st, null); break;
       case "fold": { if (dragging) return; const c = new Set(S().closed); c.has(v) ? c.delete(v) : c.add(v); S().closed = [...c]; LU.save(); render(); break; }
-      case "delcat": { e.stopPropagation(); const st = curList(); askConfirm(`Supprimer la catégorie « ${v} » ?`, "", "Supprimer", () => { if (st) dropEmptyCategory(st, v); else removeCategory(v); render(); }); break; }
+      case "catmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", run: () => catColor(v) }]); break;
+      case "notesmenu": e.stopPropagation(); menu(el, [{ label: "Couleur", run: () => sectionColor("note") }]); break;
       case "foldall": { const keys = JSON.parse(el.dataset.keys); const c = new Set(S().closed); keys.forEach(k => v === "1" ? c.add(k) : c.delete(k)); S().closed = [...c]; LU.save(); render(); break; }
       case "sort": { const status = ui.tab === "shop" ? "todo" : ui.tab; const so = ui.sort[status] || { k: "person", asc: true }; ui.sort[status] = so.k === v ? { k: v, asc: !so.asc } : { k: v, asc: true }; saveUi(); render(); break; }
       case "remove": {
@@ -1523,6 +1576,13 @@
       }
       case "sharelist": shareList(st.id); break;
       case "pick": document.getElementById("file").click(); break;
+      case "receipt": {
+        if (ui.reading) break;
+        const ims = st.tickets.filter(isImg).reverse();
+        if (ims.length === 1) readReceipt(st, ims[0]);
+        else menu(el, ims.map(t => ({ label: "Photo du " + new Date(t.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + (t.item ? " · " + ((st.items.find(x => x.id === t.item) || {}).name || "") : ""), run: () => readReceipt(st, t) })));
+        break;
+      }
       case "journal": ui.journal = !ui.journal; render(); break;
       case "broadcast": {
         const others = st.members.filter(m => m.active && m.dev !== S().ident.dev).map(m => m.name).join(", ");
@@ -1552,6 +1612,101 @@
       case "unlink": askConfirm("Délier ce PC ?", "Ses listes et réglages y seront effacés (pas sur le téléphone).", "Délier", () => { toast("Déliaison…"); LU.unlink(); }); break;
     }
   });
+  // ------------------------------------------------------------ tickets de caisse (2.7.4), comme ui/ReceiptScreen.kt
+  // texte lu dans le navigateur par Tesseract (fichiers dans ocr/, chargés seulement à la première lecture, rien envoyé en ligne)
+  let tessP = null;
+  function loadTess() {
+    if (!tessP) tessP = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "ocr/tesseract.min.js"; sc.onload = res; sc.onerror = () => { tessP = null; rej(new Error("ocr")); }; document.head.appendChild(sc); });
+    return tessP;
+  }
+  /** Morceaux de texte de l'image ; la photo peut être de travers : on essaie aussi tournée d'un quart de tour. */
+  async function ocrBoxes(blob) {
+    await loadTess();
+    const base = new URL("ocr/", location.href).href;
+    const w = await Tesseract.createWorker("fra", 1, { workerPath: base + "worker.min.js", corePath: base + "tesseract-core-lstm.wasm.js", langPath: base.replace(/\/$/, ""), gzip: true });
+    try {
+      const img = await createImageBitmap(blob);
+      let best = null, bestN = -1;
+      for (const rot of [0, 90, 270]) {
+        const c = document.createElement("canvas"), sw = rot ? img.height : img.width, sh = rot ? img.width : img.height;
+        c.width = sw; c.height = sh; const g = c.getContext("2d");
+        g.translate(sw / 2, sh / 2); g.rotate(rot * Math.PI / 180); g.drawImage(img, -img.width / 2, -img.height / 2);
+        const { data } = await w.recognize(c);
+        const boxes = (data.lines || []).map(l => ({ text: l.text.trim(), left: l.bbox.x0, top: l.bbox.y0, right: l.bbox.x1, bottom: l.bbox.y1 }));
+        const n = LUReceipt.parse(LUReceipt.rows(boxes)).lines.length;
+        if (n > bestN) { best = boxes; bestN = n; }
+        if (n >= 3) break;
+      }
+      return best;
+    } finally { await w.terminate(); }
+  }
+  async function readReceipt(st, t) {
+    const b = await LU.ticketFile(st.id, t);
+    if (!b) { toast("Photo pas encore disponible : le téléphone qui l’a ajoutée doit être en ligne."); return; }
+    ui.reading = true; render(); toast("Lecture du ticket…");
+    let boxes = null;
+    try { boxes = await ocrBoxes(b); } catch { boxes = null; }
+    ui.reading = false; render();
+    if (!boxes) { toast("Lecture impossible dans ce navigateur."); return; }
+    const r = LUReceipt.parse(LUReceipt.rows(boxes));
+    if (!r.lines.length) { toast("Aucun article avec un prix n’a été lu sur cette photo."); return; }
+    const cur = curList() && curList().id === st.id ? curList() : st;
+    const cart = cur.items.filter(x => x.status === "cart");
+    const date = r.date || new Date(t.at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
+    let ps = LUReceipt.propose(r, cart);
+    // un article sans produit alors qu'il reste des produits pris non rapprochés : peut-être l'un d'eux, à confirmer
+    const left = cart.filter(x => !ps.some(p => p.itemId === x.id)).length;
+    ps = ps.map(p => !p.itemId && left > 0 ? Object.assign({}, p, { sure: false }) : p);
+    if (ps.every(p => p.sure)) toast(receiptSummary(applyReceipt(cur, ps, date)));
+    else receiptDialog(cur, date, ps, cart);
+  }
+  function applyReceipt(st, ps, date) {
+    let done = 0, added = 0;
+    const by = new Map(); ps.filter(p => p.itemId).forEach(p => { if (!by.has(p.itemId)) by.set(p.itemId, []); by.get(p.itemId).push(p); });
+    for (const [id, xs] of by) {
+      const x = st.items.find(i => i.id === id); if (!x) continue;
+      const br = (x.brand || "").trimEnd(), notes = xs.map(p => LUReceipt.priceNote(p.line.price, date)).filter(n => !br.includes(n));
+      if (notes.length) LU.editItem(st.id, x.id, { name: x.name, qty: x.qty, unit: x.unit, brand: [...(br ? [br] : []), ...notes].join("\n") });
+      if (categoryOf(x) === OTHER) { const g = xs.map(p => guess(p.line.name)).find(Boolean); if (g) setCategory(x.name, g); }
+      done++;
+    }
+    for (const p of ps.filter(p => !p.itemId)) {
+      const name = String(p.name || "").trim(); if (!name) continue;
+      const nid = LU.addItem(st.id, { name, qty: 1, unit: "piece", brand: LUReceipt.priceNote(p.line.price, date) });
+      LU.setStatus(st.id, nid, "cart"); added++;
+    }
+    return [done, added];
+  }
+  function receiptSummary([done, added]) {
+    const a = done ? `${done} produit${done > 1 ? "s" : ""} complété${done > 1 ? "s" : ""}` : "", b = added ? `${added} ajouté${added > 1 ? "s" : ""} aux produits pris` : "";
+    return "Ticket lu : " + ([a, b].filter(Boolean).join(", ") || "rien à changer") + ".";
+  }
+  /** Confirmation ligne par ligne (lignes sûres cochées, les autres « à vérifier »), « Valider » ou « Tout accepter ». */
+  function receiptDialog(st, date, ps, cart) {
+    const rows = ps.map(p => ({ p: Object.assign({}, p), on: p.sure }));
+    const opt = (r) => `<option value="">Nouveau produit</option>` + cart.map(x => `<option value="${x.id}" ${r.p.itemId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    const draw = () => rows.map((r, i) => `<div class="rcrow" data-i="${i}"><input type="checkbox" data-r="on" ${r.on ? "checked" : ""} aria-label="Accepter">
+      <div class="rct"><small>${esc(r.p.line.name)} · ${esc(LUReceipt.priceNote(r.p.line.price, date).split(": ")[1])}</small>
+      <div class="rcsel"><select data-r="to">${opt(r)}</select>${r.p.itemId ? "" : `<input type="text" data-r="name" value="${esc(r.p.name)}" placeholder="Nom du nouveau produit">`}</div>
+      ${r.p.sure ? "" : `<span class="rcwarn">${ic("warn", "#c2410c", 16)} À vérifier</span>`}</div></div>`).join("");
+    const d = overlay(`<div class="dh"><h2>Ticket lu</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+      <div class="muted">Prix au ${esc(date)} · ${rows.filter(r => !r.p.sure).length} à vérifier</div><div class="rclist">${draw()}</div>
+      <div class="acts"><button class="btn-line" data-x="sel">Valider (<span id="rcn">${rows.filter(r => r.on).length}</span>)</button><button class="btn-grad" data-x="all">Tout accepter</button></div>`, "rcdlg");
+    const list = d.querySelector(".rclist"), cnt = () => d.querySelector("#rcn").textContent = rows.filter(r => r.on).length;
+    list.addEventListener("change", e => {
+      const row = e.target.closest(".rcrow"); if (!row) return; const r = rows[+row.dataset.i], k = e.target.dataset.r;
+      if (k === "on") r.on = e.target.checked;
+      if (k === "to") { const x = cart.find(c => c.id === e.target.value); r.p.itemId = x ? x.id : null; r.p.name = x ? x.name : LUReceipt.niceName(r.p.line.name); r.p.sure = true; r.on = true; list.innerHTML = draw(); }
+      cnt();
+    });
+    list.addEventListener("input", e => { if (e.target.dataset.r !== "name") return; const r = rows[+e.target.closest(".rcrow").dataset.i]; r.p.name = cap(e.target.value); r.on = true; });
+    d.addEventListener("click", e => {
+      const b = e.target.closest("[data-x]"); if (!b) return;
+      const x = b.dataset.x; d.close();
+      if (x === "sel") toast(receiptSummary(applyReceipt(st, rows.filter(r => r.on).map(r => r.p), date)));
+      if (x === "all") toast(receiptSummary(applyReceipt(st, rows.map(r => r.p), date)));
+    });
+  }
   async function attach(files) {
     const st = curList(); if (!st) return;
     for (const f of files) {
@@ -1628,7 +1783,7 @@
       all.splice(at, 0, d.item);
       S().order[st.id] = all;
       const x = st.items.find(i => i.id === d.item);
-      if (!st.isTodo && x && sec && sec.dataset.cat && sec.dataset.cat !== categoryOf(x)) { const from = categoryOf(x); setCategory(x.name, sec.dataset.cat); if (x.status === "todo") keepIfEmptied(st, from, x.id); }
+      if (!st.isTodo && x && sec && sec.dataset.cat && sec.dataset.cat !== categoryOf(x)) setCategory(x.name, sec.dataset.cat);
       LU.save();
     } else if (d.cat) {
       const sec = e.target.closest(".cat"); if (sec && sec.dataset.cat && sec.dataset.cat !== d.cat) {

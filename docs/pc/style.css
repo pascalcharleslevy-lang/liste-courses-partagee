@@ -390,3 +390,26 @@ mark.cur { background: #ff8a00; color: #fff; }
 .cmini.brand { position: relative; }
 .cmini.brand small { position: absolute; left: 5px; top: 2px; font-size: 8px; }
 .recvdlg input[type=checkbox] { width: 20px; height: 20px; margin: 0; flex: none; }
+/* 2.7.4 : haut de page fixe (jusqu'à « + Ajouter ») sous la barre du titre ; seul le contenu défile */
+main > .bar, main > .nbar, main > .drop { position: sticky; top: var(--hh, 72px); z-index: 2; background: var(--bg); }
+main > .drop { margin: 0; padding: 16px 20px; border: 0; border-bottom: 2px dashed #c6cfe8; border-radius: 0; }
+main > .drop .btn-line { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+/* 2.7.4 : menu ⋯ à droite du titre de catégorie */
+.ch .catmore { margin-left: auto; width: 36px; height: 30px; border: 0; background: transparent; border-radius: 8px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.ch .catmore:hover { background: #e4e9fa; }
+/* 2.7.4 : notes verrouillées */
+.nlock { display: inline-flex; vertical-align: -2px; margin-right: 6px; }
+input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 100%; box-sizing: border-box; margin-top: 10px; }
+.codeerr { color: #b42318; font-size: 13px; margin-top: 4px; }
+.dh h2 svg { vertical-align: -3px; }
+/* 2.7.4 : confirmation du ticket lu */
+.dlg.rcdlg { width: 640px; max-width: calc(100vw - 32px); }
+.rclist { max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.rcrow { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.rcrow input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.rct { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.rct small { color: var(--muted); font-size: 13px; }
+.rcsel { display: flex; gap: 8px; flex-wrap: wrap; }
+.rcsel select, .rcsel input { height: 36px; border-radius: 8px; border: 1px solid #c6cfe8; padding: 0 8px; font: inherit; }
+.rcsel input { flex: 1; min-width: 160px; }
+.rcwarn { color: #c2410c; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
