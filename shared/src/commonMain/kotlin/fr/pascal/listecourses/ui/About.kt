@@ -46,6 +46,15 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.7" to listOf(
+            "Menu ⋯ à droite de toutes les lignes de séparation : catégories (Courses, Reportés, Pris), étiquettes et groupes de l’écran Listes, groupes de notes, titres de tri des To do et Action. Couleur et Supprimer.",
+            "Supprimer une catégorie ou un groupe : au choix, seulement la catégorie (les produits passent dans « Autre ») ou le groupe (les listes restent, hors groupe), ou bien avec tout ce qui est en dessous. Toujours une confirmation.",
+            "Écran Listes : l’étiquette Shopping, To do, Action ou Notes ne se supprime pas ; son menu ⋯ propose de supprimer toutes ses listes. Titres de tri des To do / Action : « Supprimer les tâches en dessous ».",
+            "Écran Listes : plus d’onglets gris en bas ; à leur place Mes cartes, PC et Messagerie (qui étaient en haut). Le gros bouton dit ce qu’il crée : « + Shopping list », « + To do list », « + Action list » ou « + Note ».",
+            "Notes verrouillées : œil pour afficher ou cacher le code pendant qu’on le tape.",
+            "Fiches : la Description s’écrit directement dans son encart (la page plein écran reste pour les notes). Coche de validation en bleu, sans fond. Bouton couleur à côté du trombone.",
+            "Batterie : photos et documents vérifiés quand ils changent (et toutes les 5 minutes au lieu de 20 secondes) ; les listes ne sont plus toutes recalculées à chaque changement.",
+        ),
         "2.7.6" to listOf(
             "Tickets de caisse : noms des articles nettoyés (poids, contenances, codes retirés) ; un article qui n’est pas dans les produits pris est ajouté, coché d’office. « À vérifier » seulement quand la lecture est douteuse ou que l’article ressemble à moitié à un produit pris.",
             "« Ticket lu » : nombre et total des articles présentés, comparés au nombre d’articles et au TOTAL du ticket. En cas d’écart, section « Non pris en compte » : lignes avec prix écartées (bouton Ajouter) et montant non retrouvé.",

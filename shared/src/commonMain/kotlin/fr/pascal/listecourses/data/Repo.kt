@@ -240,6 +240,22 @@ object Repo {
         _shop.value.cats?.let { if (cat in it) { _shop.value = _shop.value.copy(cats = it - cat); saveShop() } }
     }
 
+    /**
+     * 2.7.7 (Pascal) : supprime une catégorie depuis son menu ⋯. Ses produits (dans toutes les listes) passent dans
+     * « Autre » et y restent (même s'ils reviennent de Pris ou Reportés). [deleteIds] : produits de [listId]
+     * affichés sous la catégorie, à supprimer aussi (pour tous les participants). « Autre » elle-même ne se supprime pas.
+     */
+    fun deleteCategory(cat: String, listId: String, deleteIds: List<String>) {
+        deleteIds.forEach { deleteItem(listId, it) }
+        if (cat == Categories.OTHER) return
+        val names = docs.values.flatMap { d -> d.state().items.filter { categoryOf(it) == cat }.map { Categories.normalize(it.name) } }
+        _prodCat.value = _prodCat.value.mapValues { (_, c) -> if (c == cat) Categories.OTHER else c } + names.associateWith { Categories.OTHER }
+        _cats.value = _cats.value - cat
+        _closed.value = _closed.value.filterNot { it.substringAfter('|') == cat }.toSet()
+        saveLayout()
+        _shop.value.cats?.let { if (cat in it) { _shop.value = _shop.value.copy(cats = it - cat); saveShop() } }
+    }
+
     /** Fait monter (-1) ou descendre (+1) une catégorie parmi celles affichées. */
     fun moveCategory(cat: String, visible: List<String>, delta: Int): Boolean {
         val i = visible.indexOf(cat)
@@ -901,6 +917,12 @@ object Repo {
         _listsLayout.value = _listsLayout.value.copy(groups = l)
         saveListsLayout()
         return true
+    }
+
+    /** 2.7.7 : supprime un groupe et ses listes (chaque liste comme « Supprimer » : partagée = désinscription). */
+    fun deleteGroupWithLists(group: String) {
+        _listsLayout.value.groupOf.filterValues { it == group }.keys.toList().forEach { deleteList(it) }
+        deleteGroup(group)
     }
 
     /** Supprime un groupe (vide ou non) : ses listes sont gardées et en sortent. Renvoie leurs ids. */

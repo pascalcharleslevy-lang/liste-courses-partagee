@@ -129,6 +129,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import fr.pascal.listecourses.data.Categories
 import fr.pascal.listecourses.data.Colors
 import fr.pascal.listecourses.data.NoteLock
 import fr.pascal.listecourses.data.Conflict
@@ -180,6 +181,8 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -470,34 +473,6 @@ fun App() {
                                 Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
                             }
                         }
-                    } else Row {
-                        // page Listes, dans l'ordre : Mes cartes, relier un PC (ListUp dans le navigateur), messages
-                        IconButton(onClick = { walletOpen = true }) { Icon(Icons.Filled.CreditCard, "Mes cartes de fidélité", tint = CartBlue) }
-                        IconButton(onClick = { pcOpen = true }) { Icon(Icons.Filled.Computer, "Relier un PC", tint = CartBlue) }
-                        if (lists.isNotEmpty()) Box {
-                        // page Listes : messages non lus de toutes les listes, puis choix de la liste
-                        var pick by remember { mutableStateOf(false) }
-                        val unread = lists.associate { it.id to Repo.unread(it, seenNow).size }
-                        val total = unread.values.sum()
-                        IconButton(onClick = { pick = true }) {
-                            BadgedBox(badge = { if (total > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$total", color = Color.White) } }) {
-                                Icon(Icons.Filled.QuestionAnswer, "Messages de toutes les listes", tint = CartBlue)
-                            }
-                        }
-                        DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
-                            val withMsg = lists.filter { it.questions.isNotEmpty() }
-                                .sortedWith(compareByDescending<ListState> { unread[it.id] ?: 0 }.thenByDescending { l -> l.questions.maxOfOrNull { it.at } ?: 0L })
-                            if (withMsg.isEmpty()) DropdownMenuItem(text = { Text("Aucun message pour l’instant") }, onClick = { pick = false }, enabled = false)
-                            withMsg.forEach { l ->
-                                val n = unread[l.id] ?: 0
-                                DropdownMenuItem(
-                                    text = { Text(Repo.displayName(l) + if (n > 0) "  ·  $n non lu" + (if (n > 1) "s" else "") else "", fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal) },
-                                    leadingIcon = { Icon(kindIcon(l.kindKey), null, tint = CartBlue) },
-                                    onClick = { pick = false; currentId = l.id; chatItem = null; chatOpen = true },
-                                )
-                            }
-                        }
-                    }
                     }
                 },
             )
@@ -510,8 +485,10 @@ fun App() {
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(44.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // 2.7.7 (Pascal) : écran Listes = onglet Listes, puis Mes cartes, PC et Messagerie (plus d'onglets gris)
+                    val home = tab == Tab.LISTS || list == null
                     // To do / Action liste : pas d'onglet Reportés (reporter = changer date et priorité)
-                    Tab.entries.filter { !(todo && it == Tab.LATER) }.forEach { t ->
+                    Tab.entries.filter { !(todo && it == Tab.LATER) && (!home || it == Tab.LISTS) }.forEach { t ->
                         val enabled = t == Tab.LISTS || list != null
                         val on = t == tab
                         val count = when (t) {
@@ -539,6 +516,39 @@ fun App() {
                                     .background(CartBlue, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
                             )
                         }
+                    }
+                    if (home) {
+                        val seenNow by Repo.seen.collectAsState()
+                        Box(Modifier.weight(1f).fillMaxSize().clickable(onClickLabel = "Mes cartes de fidélité") { walletOpen = true }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.CreditCard, "Mes cartes de fidélité", tint = CartBlue, modifier = Modifier.size(24.dp))
+                        }
+                        Box(Modifier.weight(1f).fillMaxSize().clickable(onClickLabel = "Relier un PC") { pcOpen = true }, contentAlignment = Alignment.Center) {
+                            Icon(Icons.Filled.Computer, "Relier un PC", tint = CartBlue, modifier = Modifier.size(24.dp))
+                        }
+                        Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
+                        // page Listes : messages non lus de toutes les listes, puis choix de la liste
+                        var pick by remember { mutableStateOf(false) }
+                        val unread = lists.associate { it.id to Repo.unread(it, seenNow).size }
+                        val total = unread.values.sum()
+                        IconButton(onClick = { if (lists.isNotEmpty()) pick = true }) {
+                            BadgedBox(badge = { if (total > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$total", color = Color.White) } }) {
+                                Icon(Icons.Filled.QuestionAnswer, "Messages de toutes les listes", tint = CartBlue)
+                            }
+                        }
+                        DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
+                            val withMsg = lists.filter { it.questions.isNotEmpty() }
+                                .sortedWith(compareByDescending<ListState> { unread[it.id] ?: 0 }.thenByDescending { l -> l.questions.maxOfOrNull { it.at } ?: 0L })
+                            if (withMsg.isEmpty()) DropdownMenuItem(text = { Text("Aucun message pour l’instant") }, onClick = { pick = false }, enabled = false)
+                            withMsg.forEach { l ->
+                                val n = unread[l.id] ?: 0
+                                DropdownMenuItem(
+                                    text = { Text(Repo.displayName(l) + if (n > 0) "  ·  $n non lu" + (if (n > 1) "s" else "") else "", fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal) },
+                                    leadingIcon = { Icon(kindIcon(l.kindKey), null, tint = CartBlue) },
+                                    onClick = { pick = false; currentId = l.id; chatItem = null; chatOpen = true },
+                                )
+                            }
+                        }
+                    }
                     }
                 }
             }
@@ -623,6 +633,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     var groupText by remember { mutableStateOf("") }
     // appui long sur l'étiquette d'une section (Shopping, To do, Action, Notes) : couleur de toutes ses listes (2.7.2)
     var sectionColor by remember { mutableStateOf<String?>(null) }
+    var sectionDelete by remember { mutableStateOf<String?>(null) } // 2.7.7 : supprimer les listes d'une section
     // page Notes : notes dans l'ordre affiché (tri, sans groupe d'abord puis groupes), et leurs occurrences du mot cherché
     fun sortNotes(ns: List<ListState>) = when (noteSort) {
         "unread" -> ns.sortedBy { !Repo.noteUnread(it, notesRead) }
@@ -649,7 +660,9 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     Column(Modifier.fillMaxSize()) {
     // Les deux premières lignes restent toujours visibles ; seules les listes défilent.
     Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (notesOnly || layout.first == "note") AddButton("Nouvelle note") { NewNote.value = true } else AddButton("Nouvelle liste") { creating = true }
+        // 2.7.7 (Pascal) : le gros bouton dit ce qu'il crée, selon le type choisi juste en dessous
+        if (notesOnly || layout.first == "note") AddButton("Note") { NewNote.value = true }
+        else AddButton(when (layout.first) { "todo" -> "To do list"; "action" -> "Action list"; else -> "Shopping list" }) { creating = true }
         if (notesOnly) {
             NoteTools(noteQuery, { noteQuery = it; occIdx = 0 }, noteCards, { noteCards = it }, null)
             NoteSorts(noteSort) { noteSort = it }
@@ -684,13 +697,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             // écran Listes (2.6.6) : la section Notes n'est qu'une ligne « Notes : N », qui ouvre la page Notes
             if (isNotes && !notesOnly) {
                 if (allOfKind.isEmpty() && layout.first != "note") continue
-                item(key = "sec:note") {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp).sectionColor(kind) { sectionColor = it }, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
-                    }
-                }
+                item(key = "sec:note") { SectionLabel(kind, allOfKind.size, { sectionColor = it }, { sectionDelete = it }) }
                 item(key = "notes:entry") { NotesEntry(allOfKind.size, allOfKind.count { Repo.noteUnread(it, notesRead) }, onColor = { sectionColor = "note" }) { NotesOpen.value = true } }
                 continue
             }
@@ -698,10 +705,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             val searching = isNotes && (noteQuery.isNotBlank() || noteSort != "mine")
             val ofKind = if (isNotes && notesOnly) shownNotes else allOfKind
             if (!notesOnly) item(key = "sec:$kind") {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp).sectionColor(kind) { sectionColor = it }, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
+                SectionLabel(kind, allOfKind.size, { sectionColor = it }, { sectionDelete = it }) {
                     if (isNotes) TopCounter(allOfKind.count { Repo.noteUnread(it, notesRead) }, "à lire")
                 }
             }
@@ -745,7 +749,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                             }
                             Box {
                                 IconButton(onClick = { groupMenu = g }, modifier = Modifier.size(RowBtn)) {
-                                    Icon(Icons.Filled.MoreVert, "Gérer le groupe $g", modifier = Modifier.size(RowIcon))
+                                    Icon(Icons.Filled.MoreHoriz, "Gérer le groupe $g", tint = CartBlue, modifier = Modifier.size(RowIcon))
                                 }
                                 DropdownMenu(expanded = groupMenu == g, onDismissRequest = { groupMenu = null }) {
                                     DropdownMenuItem(
@@ -791,29 +795,52 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             sectionColor = null
         }) { sectionColor = null }
     }
+    sectionDelete?.let { k ->
+        // 2.7.7 : l'étiquette ne se supprime jamais ; seulement toutes les listes de la section
+        val xs = lists.filter { it.kindKey == k }
+        val n = xs.size
+        val word = if (k == "note") "note" else "liste"
+        val what = if (n > 1) "les $n ${word}s" else "la $word"
+        val shared = xs.filter { l -> l.members.count { it.active } > 1 }
+        val alone = xs - shared.toSet()
+        ConfirmSeparatorDelete(
+            "Supprimer " + what + " " + kindTitle(k) + " ?", null,
+            "" to listOfNotNull(
+                "L’étiquette ${kindTitle(k)} reste.",
+                shared.takeIf { it.isNotEmpty() }?.let { r -> r.joinToString(", ") { Repo.displayName(it) } + " : partagée" + (if (r.size > 1) "s" else "") + ", vous vous désinscrivez, les autres " + (if (r.size > 1) "les" else "la") + " gardent." },
+                alone.takeIf { it.isNotEmpty() }?.let { r -> r.joinToString(", ") { Repo.displayName(it) } + " : effacée" + (if (r.size > 1) "s" else "") + " définitivement." },
+            ).joinToString("\n"),
+            yes = "Supprimer " + what,
+            onYes = { sectionDelete = null; xs.forEach { Repo.deleteList(it.id) }; platform.listsChanged() },
+            onNo = { sectionDelete = null },
+        )
+    }
     groupDialog?.let { (action, g) ->
         val inside = arranged.filter { layout.groupOf[it.id] == g }
         // couleur d'un groupe : toutes ses listes la prennent, pas le titre (2.6.8)
         if (action == "color") ColorDialog("Couleur du groupe « $g »", Colors.of(Colors.groupKey(g)), onPick = { Colors.set(Colors.groupKey(g), it); groupDialog = null }) { groupDialog = null }
-        else if (action == "delete") AlertDialog(
-            onDismissRequest = { groupDialog = null },
-            title = { Text("Supprimer « $g » ?") },
-            text = {
-                Text(
-                    if (inside.isEmpty()) "Ce groupe est vide."
-                    else (if (inside.size > 1) "Les ${inside.size} listes du groupe" else "La liste du groupe") +
-                        " (" + inside.joinToString(", ") { Repo.displayName(it) } + ") " +
-                        (if (inside.size > 1) "sont gardées : elles sortent du groupe." else "est gardée : elle sort du groupe."),
-                )
-            },
-            confirmButton = {
-                OkButton(
-                    onClick = { groupDialog = null; freed(Repo.deleteGroup(g)) },
-                    red = true,
-                ) { Text("Supprimer") }
-            },
-            dismissButton = { TextButton(onClick = { groupDialog = null }) { Text("Annuler") } },
-        ) else AlertDialog(
+        else if (action == "delete") {
+            // 2.7.7 : seulement le groupe (listes gardées, hors groupe) ou le groupe et ses listes
+            val n = inside.size
+            val word = if (inside.all { it.isNote }) "note" else "liste"
+            val names = inside.joinToString(", ") { Repo.displayName(it) }
+            val shared = inside.filter { l -> l.members.count { it.active } > 1 }
+            ConfirmSeparatorDelete(
+                "Supprimer le groupe « $g » ?",
+                if (n == 0) null else "Seulement le groupe" to "$names : " + (if (n > 1) "restent, hors groupe." else "reste, hors groupe."),
+                if (n == 0) "" to "Ce groupe est vide."
+                else ("Le groupe et " + (if (n > 1) "ses $n ${word}s" else "sa $word")) to
+                    (if (shared.isEmpty()) "$names : effacée" + (if (n > 1) "s" else "") + " définitivement."
+                    else shared.joinToString(", ") { Repo.displayName(it) } + " : partagée" + (if (shared.size > 1) "s" else "") +
+                        ", vous vous désinscrivez, les autres la gardent." +
+                        (inside - shared.toSet()).takeIf { it.isNotEmpty() }?.let { r -> " " + r.joinToString(", ") { Repo.displayName(it) } + " : effacée" + (if (r.size > 1) "s." else ".") }.orEmpty()),
+                onYes = { all ->
+                    groupDialog = null
+                    if (all && n > 0) { Repo.deleteGroupWithLists(g); platform.listsChanged() } else freed(Repo.deleteGroup(g))
+                },
+                onNo = { groupDialog = null },
+            )
+        } else AlertDialog(
             onDismissRequest = { groupDialog = null },
             title = { DialogHead("Renommer le groupe", { groupDialog = null }, { Repo.renameGroup(g, groupText); groupDialog = null }, groupText.isNotBlank()) },
             text = { OutlinedTextField(groupText, { groupText = cap(it) }, singleLine = true, keyboardOptions = CapKb) },
@@ -1275,10 +1302,9 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     AlertDialog(
         onDismissRequest = onDone,
         title = {
-            // 2.7.5 (choix B) : croix à gauche, couleur, titre, corbeille, puis coche verte à droite
+            // 2.7.5 (choix B) : croix à gauche, titre, corbeille, puis coche à droite ; 2.7.7 : couleur à côté du trombone
             DialogHead(
                 if (item == null) "Ajouter" else "Modifier", onDone, save,
-                lead = { ColorButton(color) { colorPick = true } },
                 extra = { if (item != null) TrashButton("Supprimer") { askDel = true } },
             )
         },
@@ -1288,7 +1314,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                     name, { name = cap(it); query = it }, keyboardOptions = CapKb, label = { Text(when { list.isAction -> "Action"; todoMode -> "À faire"; else -> "Produit" }) },
                     singleLine = true, modifier = Modifier.fillMaxWidth(),
                 )
-                // Description : un appui l'ouvre en page plein écran (2.6.3)
+                // Description : écrite directement dans l'encart (2.7.7 ; la page plein écran reste pour les notes)
                 DescriptionField(brand, name.trim().ifEmpty { "Description" }) { brand = cap(it); query = it }
                 // produits déjà utilisés : un appui remplit tout (modifiable ensuite)
                 if (item == null && !todoMode) {
@@ -1395,6 +1421,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                         onClick = { attach.pickDocs() },
                         shape = RowBtnShape, border = BorderStroke(1.dp, CartBlue), modifier = Modifier.size(RowBtn),
                     ) { Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.AttachFile, "Joindre un document", tint = CartBlue) } }
+                    ColorButton(color) { colorPick = true }
                 }
                 if (item == null && !todoMode) {
                     LineButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
@@ -1579,6 +1606,24 @@ private fun CatList(
     val gap = with(LocalDensity.current) { 6.dp.toPx() }
     var catColor by remember { mutableStateOf<String?>(null) }
     catColor?.let { c -> ColorDialog("Couleur · $c", Colors.of(Colors.catKey(c)), onPick = { Colors.set(Colors.catKey(c), it); catColor = null }) { catColor = null } }
+    // 2.7.7 : suppression d'une catégorie (seulement la catégorie, ou avec les produits affichés dessous, dans cet onglet)
+    var catDelete by remember { mutableStateOf<String?>(null) }
+    catDelete?.let { c ->
+        val xs = groups[c].orEmpty()
+        val n = xs.size
+        val what = if (n > 1) "$n produits" else "le produit"
+        val names = xs.take(4).joinToString(", ") { it.name } + if (n > 4) "…" else ""
+        if (c == Categories.OTHER) ConfirmSeparatorDelete(
+            "Supprimer les produits de « Autre » ?", null, "" to "$names : supprimé" + (if (n > 1) "s" else "") + " pour tous les participants.",
+            yes = "Supprimer $what", onYes = { Repo.deleteCategory(c, list.id, xs.map { it.id }); catDelete = null }, onNo = { catDelete = null },
+        ) else ConfirmSeparatorDelete(
+            "Supprimer la catégorie « $c » ?",
+            "Seulement la catégorie" to (if (n > 1) "Les $n produits restent et passent" else "Le produit reste et passe") + " dans « Autre ».",
+            "La catégorie et $what" to "$names : supprimé" + (if (n > 1) "s" else "") + " pour tous les participants.",
+            onYes = { all -> Repo.deleteCategory(c, list.id, if (all) xs.map { it.id } else emptyList()); catDelete = null },
+            onNo = { catDelete = null },
+        )
+    }
     LaunchedEffect(ret) { if (ret != null) { kotlinx.coroutines.delay(8_500); if (Repo.returned.value == ret) Repo.returned.value = null } }
     // 2.7.4 : le haut (compteur, replier, « + Ajouter ») reste fixe ; seules les catégories défilent
     Column(Modifier.fillMaxSize()) {
@@ -1625,6 +1670,11 @@ private fun CatList(
                                 DropdownMenuItem(
                                     text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
                                     onClick = { catMenu = false; catColor = cat },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (cat == Categories.OTHER) "Supprimer les produits" else "Supprimer la catégorie", color = DangerRed) },
+                                    leadingIcon = { Icon(Icons.Filled.Delete, null, tint = DangerRed) },
+                                    onClick = { catMenu = false; catDelete = cat },
                                 )
                             }
                         }
@@ -1869,9 +1919,33 @@ private fun isShared(list: ListState) = list.members.any { it.active && it.dev !
 /** Les 3 types de listes, dans l'ordre par défaut de l'écran Listes. */
 private val KINDS = listOf("shop", "todo", "action", "note")
 private fun kindIcon(k: String) = when (k) { "todo" -> Icons.Filled.Checklist; "action" -> CircleA; "note" -> Icons.Filled.Description; else -> Icons.Filled.ShoppingCart }
-/** Appui long sur l'étiquette d'une section de l'écran Listes : choisir sa couleur. */
-private fun Modifier.sectionColor(kind: String, onLong: (String) -> kotlin.Unit): Modifier =
-    combinedClickable(onClickLabel = null, onLongClickLabel = "Couleur", onLongClick = { onLong(kind) }) {}
+/**
+ * Étiquette d'une section de l'écran Listes (2.7.7) : menu ⋯ à droite (remplace l'appui long) avec Couleur et
+ * « Supprimer les listes » ; l'étiquette elle-même ne se supprime jamais.
+ */
+@Composable
+private fun SectionLabel(kind: String, count: Int, onColor: (String) -> kotlin.Unit, onDelete: (String) -> kotlin.Unit, extra: @Composable () -> kotlin.Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
+        extra()
+        Box {
+            var m by remember(kind) { mutableStateOf(false) }
+            IconButton(onClick = { m = true }, modifier = Modifier.size(RowBtn)) {
+                Icon(Icons.Filled.MoreHoriz, "Gérer la section ${kindTitle(kind)}", tint = CartBlue, modifier = Modifier.size(RowIcon))
+            }
+            DropdownMenu(expanded = m, onDismissRequest = { m = false }) {
+                DropdownMenuItem(text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) }, onClick = { m = false; onColor(kind) })
+                if (count > 0) DropdownMenuItem(
+                    text = { Text("Supprimer " + (if (count > 1) "les $count " else "la ") + (if (kind == "note") "note" else "liste") + (if (count > 1) "s " else " ") + kindTitle(kind), color = DangerRed) },
+                    leadingIcon = { Icon(Icons.Filled.Delete, null, tint = DangerRed) },
+                    onClick = { m = false; onDelete(kind) },
+                )
+            }
+        }
+    }
+}
 
 private fun kindTitle(k: String) = when (k) { "todo" -> "To do"; "action" -> "Action"; "note" -> "Notes"; else -> "Shopping" }
 
@@ -1966,6 +2040,7 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
     var asc by rememberSaveable(status) { mutableStateOf(true) } // 2e appui sur le même tri : sens inverse
     var editing by remember { mutableStateOf<Item?>(null) }
     var adding by remember { mutableStateOf(false) }
+    var headDelete by remember { mutableStateOf<Pair<String, List<Item>>?>(null) }
     val ord by Repo.order.collectAsState()
     val arr by Repo.arrivals.collectAsState()
     val hl = Repo.highlighted(arr, rememberNow())
@@ -2037,13 +2112,38 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
         }
     }
     HorizontalDivider(color = Color(0xFFE1E5EE))
+    headDelete?.let { (title, xs) ->
+        val n = xs.size
+        ConfirmSeparatorDelete(
+            if (n > 1) "Supprimer les $n tâches « $title » ?" else "Supprimer la tâche « $title » ?", null,
+            "" to xs.take(4).joinToString(", ") { it.name } + (if (n > 4) "…" else "") + " : supprimée" + (if (n > 1) "s" else "") + " pour tous les participants.",
+            yes = if (n > 1) "Supprimer les $n tâches" else "Supprimer la tâche",
+            onYes = { xs.forEach { Repo.deleteItem(list.id, it.id) }; headDelete = null }, onNo = { headDelete = null },
+        )
+    }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (rows.isEmpty()) item {
             Text(when (status) { Status.TODO -> "Rien à faire."; Status.LATER -> "Rien de reporté."; else -> "Rien de fait pour l’instant." }, modifier = Modifier.padding(8.dp))
         }
         groups.forEach { (title, xs) ->
             item(key = "h:$title") {
-                Text(title.uppercase() + " · " + xs.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
+                // 2.7.7 : menu ⋯ à droite du titre de tri : seulement « Supprimer les tâches en dessous » (le titre dépend du tri)
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(title.uppercase() + " · " + xs.size, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
+                    Box {
+                        var m by remember(title) { mutableStateOf(false) }
+                        IconButton(onClick = { m = true }, modifier = Modifier.size(RowBtn)) {
+                            Icon(Icons.Filled.MoreHoriz, "Gérer « $title »", tint = CartBlue, modifier = Modifier.size(RowIcon))
+                        }
+                        DropdownMenu(expanded = m, onDismissRequest = { m = false }) {
+                            DropdownMenuItem(
+                                text = { Text(if (xs.size > 1) "Supprimer les ${xs.size} tâches en dessous" else "Supprimer la tâche en dessous", color = DangerRed) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = DangerRed) },
+                                onClick = { m = false; headDelete = title to xs },
+                            )
+                        }
+                    }
+                }
             }
             items(xs, key = { it.id }) { x ->
                 val isNew = x.id in hl
@@ -2785,16 +2885,29 @@ private fun NoteRow(
 /** Champ de code à 4 chiffres (verrou des notes, 2.7.4). */
 @Composable
 private fun CodeField(value: String, label: String, error: Boolean, onChange: (String) -> kotlin.Unit) {
+    var shown by remember { mutableStateOf(false) }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { delay(150); runCatching { focus.requestFocus() } }
     OutlinedTextField(
         value, { v -> onChange(v.filter { it.isDigit() }.take(4)) }, label = { Text(label) }, singleLine = true, isError = error,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        visualTransformation = codeMask(shown),
+        trailingIcon = { EyeButton(shown) { shown = !shown } },
         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, letterSpacing = 6.sp),
         supportingText = if (error) { { Text("Code incorrect", color = Color(0xFFB42318)) } } else null,
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )
+}
+
+/** 2.7.7 (Pascal) : œil / œil barré pour afficher ou cacher un code. */
+private fun codeMask(shown: Boolean) =
+    if (shown) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation()
+
+@Composable
+private fun EyeButton(shown: Boolean, onClick: () -> kotlin.Unit) {
+    IconButton(onClick = onClick) {
+        Icon(if (shown) Icons.Filled.VisibilityOff else Icons.Filled.Visibility, if (shown) "Cacher le code" else "Afficher le code", tint = CartBlue)
+    }
 }
 
 /** Demande le code d'une note verrouillée ; [auto] : valide dès que les 4 chiffres sont bons. */
@@ -2840,11 +2953,13 @@ private fun LockDialog(name: String, onOk: (String) -> kotlin.Unit, onNo: () -> 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ce code sera demandé pour ouvrir la note sur ce téléphone et vos PC reliés. Gardez-le bien : sans lui, la note ne peut plus être ouverte ici.",
                     fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                var shownB by remember { mutableStateOf(false) }
                 CodeField(a, "Code à 4 chiffres", false) { a = it }
                 OutlinedTextField(
                     b, { v -> b = v.filter { it.isDigit() }.take(4) }, label = { Text("Le même code, encore") }, singleLine = true, isError = differ,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    visualTransformation = codeMask(shownB),
+                    trailingIcon = { EyeButton(shownB) { shownB = !shownB } },
                     textStyle = androidx.compose.ui.text.TextStyle(fontSize = 22.sp, letterSpacing = 6.sp),
                     supportingText = if (differ) { { Text("Les deux codes sont différents", color = Color(0xFFB42318)) } } else null,
                     modifier = Modifier.fillMaxWidth(),

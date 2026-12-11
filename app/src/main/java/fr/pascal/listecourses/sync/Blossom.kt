@@ -5,7 +5,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -31,6 +35,7 @@ object Blossom {
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).writeTimeout(90, TimeUnit.SECONDS).build()
     private val rnd = SecureRandom()
     private var started = false
+    private val wake = Channel<Unit>(Channel.CONFLATED)
     /** Nombre d'échecs par fichier (on espace les nouvelles tentatives). */
     private val fails = HashMap<String, Int>()
     private val nextTry = HashMap<String, Long>()
@@ -38,11 +43,20 @@ object Blossom {
     fun start() {
         if (started) return
         started = true
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        // 2.7.7 (batterie) : un passage quand une photo ou un document apparaît ou reçoit sa copie en ligne,
+        // sinon un passage de secours toutes les 5 minutes (au lieu de toutes les 20 s)
+        scope.launch {
+            Repo.lists.map { ls -> ls.flatMap { l -> l.tickets.map { it.id + ":" + it.blob } }.toSet() }
+                .distinctUntilChanged().collect { wake.trySend(Unit) }
+        }
+        scope.launch {
             delay(5_000)
             while (true) {
                 runCatching { round() }
-                delay(20_000)
+                withTimeoutOrNull(5 * 60_000L) { wake.receive() }
+                delay(3_000) // regroupe les changements qui arrivent ensemble
+                while (wake.tryReceive().isSuccess) Unit
             }
         }
     }
