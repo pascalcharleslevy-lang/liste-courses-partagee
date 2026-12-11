@@ -64,7 +64,8 @@ internal fun rememberColors(): State<Map<String, Colors.Pick>> = Colors.all.coll
 
 /** Couleur d'une liste ou d'une note sur l'écran Listes : la sienne, sinon celle de son groupe, sinon celle de sa section (2.7.2). */
 internal fun listTint(l: ListState, group: String?, m: Map<String, Colors.Pick>): Color? =
-    (Colors.of(Colors.listKey(l.id), m) ?: group?.let { Colors.of(Colors.groupKey(it), m) } ?: Colors.of(Colors.sectionKey(l.kindKey), m))?.let { Color(it) }
+    // 2.7.4 : la couleur de l'étiquette Notes ne colore que l'étiquette, pas les notes
+    (Colors.of(Colors.listKey(l.id), m) ?: group?.let { Colors.of(Colors.groupKey(it), m) } ?: if (l.isNote) null else Colors.of(Colors.sectionKey(l.kindKey), m))?.let { Color(it) }
 
 /** Couleur d'un produit ou d'une tâche : la sienne, sinon celle de sa catégorie (Shopping list). */
 internal fun itemTint(l: ListState, x: Item, m: Map<String, Colors.Pick>): Color? =

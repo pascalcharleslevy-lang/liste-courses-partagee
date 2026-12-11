@@ -46,6 +46,14 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.4" to listOf(
+            "Notes : verrouillage par un code à 4 chiffres (menu ⋮ de la note › Verrouiller). Cadenas sur la note, texte caché, code demandé pour l’ouvrir ; alerte si on essaie de la partager.",
+            "Shopping list : « Reconnaître les produits » dans Joindre des documents. La photo du ticket est lue sur le téléphone : les produits pris sont complétés (catégorie, « Prix au jj/mm/aaaa : 3,50 € » ajouté à leur Description), ceux qui manquent sont ajoutés. Lecture incertaine : confirmation ligne par ligne, ou « Tout accepter ».",
+            "Catégories : menu ⋯ à droite du titre pour choisir la couleur (remplace l’appui long).",
+            "Une catégorie vidée par un déplacement ou par la validation d’un produit disparaît ; un produit décoché de Pris ou remis depuis Reportés revient avec sa catégorie.",
+            "Le haut des pages reste fixe (jusqu’au bouton « + Ajouter ») : seul le contenu défile.",
+            "Écran Listes : bouton « + Groupe » retiré (un groupe se crée par le menu ⋮ d’une liste › Nouveau groupe…), boutons de type sur toute la largeur. Étiquette Notes présentée comme les listes, sa couleur ne colore plus les notes.",
+        ),
         "2.7.3" to listOf(
             "« + Nouvelle catégorie » retiré : une catégorie se crée dans la fiche du produit (Catégorie › Nouvelle catégorie).",
             "Écran Listes : « Partager » dans le menu ⋮ de chaque liste.",
