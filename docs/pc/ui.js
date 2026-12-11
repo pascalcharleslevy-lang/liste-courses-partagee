@@ -294,14 +294,14 @@
       if (kind === "note") {
         if (!of.length && fk !== "note") continue;
         const u = of.filter(l => LU.noteUnread(l)).length;
-        html += `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>
+        html += `<div class="sec" data-sec="note" title="Clic droit : couleur">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>
           <div class="nentry ${ui.notes ? "on" : ""}" data-act="notes" role="button" tabindex="0" title="Voir toutes les notes"><span class="nic">${ic("note", "#fff", 22)}</span><span class="nt">Notes : <em>${of.length}</em></span>${u ? `<span class="nrd">${u} à lire</span>` : ""}${ic("right", BLUE, 22)}</div>`;
         continue;
       }
       if (!of.length) continue;
       const isN = kind === "note", lrowK = isN ? nrow : lrow;
-      html += isN ? `<div class="sec seclink ${ui.notes ? "on" : ""}" data-act="notes" title="Voir toutes les notes">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}<span class="grow"></span>${of.filter(l => LU.noteUnread(l)).length ? `<small>${of.filter(l => LU.noteUnread(l)).length} à lire</small>` : ""}</div>`
-        : `<div class="sec">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
+      html += isN ? `<div class="sec seclink ${ui.notes ? "on" : ""}" data-act="notes" data-sec="note" title="Voir toutes les notes">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}<span class="grow"></span>${of.filter(l => LU.noteUnread(l)).length ? `<small>${of.filter(l => LU.noteUnread(l)).length} à lire</small>` : ""}</div>`
+        : `<div class="sec" data-sec="${kind}" title="Clic droit : couleur">${ic(K[1], BLUE, 18)}${K[2].toUpperCase()}</div>`;
       html += of.filter(l => !groupOf(l.id)).map(lrowK).join("");
       for (const g of L.groups.filter(g => of.some(l => groupOf(l.id) === g))) {
         const inside = of.filter(l => groupOf(l.id) === g), shut = L.closed.includes(g);
@@ -316,15 +316,22 @@
   // ---------- couleurs (2.6.8) : bord foncé + intérieur pâle, propres au téléphone et à ses PC, jamais transmises
   const hexC = c => "#" + ((Number(c) % 0x1000000) + 0x1000000).toString(16).slice(-6);
   const paleC = c => { const n = Number(c) % 0x1000000, m = v => Math.round(255 - (255 - v) * 0.16); return `rgb(${m(n >> 16 & 255)},${m(n >> 8 & 255)},${m(n & 255)})`; };
-  const tintSt = c => c ? ` style="background:${paleC(c)};box-shadow:inset 6px 0 0 ${hexC(c)}"` : "";
+  const isWhite = c => Number(c) % 0x1000000 === 0xFFFFFF;
+  // blanc (2.7.2) : fond blanc, bande gris clair
+  const tintSt = c => c ? ` style="background:${paleC(c)};box-shadow:inset 6px 0 0 ${isWhite(c) ? "#D5DAE5" : hexC(c)}"` : "";
+  /** Couleur claire (blanc, pastels) : texte foncé par-dessus. */
+  const lightC = c => { const n = Number(c) % 0x1000000; return 0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 200; };
   const itemTint = (st, x) => LU.colOf(LU.colKey.item(st.id, x.id)) || (!st.isTodo && LU.colOf(LU.colKey.cat(categoryOf(x)))) || null;
-  const listTint = l => LU.colOf(LU.colKey.list(l.id)) || (groupOf(l.id) && LU.colOf(LU.colKey.group(groupOf(l.id)))) || null;
+  const listTint = l => LU.colOf(LU.colKey.list(l.id)) || (groupOf(l.id) && LU.colOf(LU.colKey.group(groupOf(l.id)))) || LU.colOf(LU.colKey.section(l.kindKey)) || null;
   const RAINBOW = "conic-gradient(#e03131,#fab005,#2f9e44,#1c7ed6,#9c36b5,#e03131)";
-  const colorBtn = c => `<button class="colbtn" data-x="color" aria-label="Couleur" title="Couleur"><i style="background:${c ? hexC(c) : RAINBOW}"></i></button>`;
-  /** Palette : « aucune » puis les 24 couleurs ; cb(couleur ou null). */
-  function colorDialog(title, cur, cb) {
+  const swatch = c => c ? (isWhite(c) ? "#fff;box-shadow:inset 0 0 0 1.5px #D5DAE5" : hexC(c)) : RAINBOW;
+  const colorBtn = c => `<button class="colbtn" data-x="color" aria-label="Couleur" title="Couleur"><i style="background:${swatch(c)}"></i></button>`;
+  /** Palette (2.7.2) : « Aucune » et « Blanc » en haut, puis 24 couleurs (48 pour les cartes, pal48) ; cb(couleur ou null). */
+  function colorDialog(title, cur, cb, pal48) {
+    const P = pal48 ? LU.PALETTE48 : LU.PALETTE;
     const d = overlay(`<div class="dh"><h2>${esc(title)}</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
-      <div class="pal"><button data-c="0" class="none ${cur ? "" : "on"}" aria-label="Aucune couleur">∅</button>${LU.PALETTE.map(c => `<button data-c="${c}" class="${c === cur ? "on" : ""}" style="background:${hexC(c)}" aria-label="Couleur"></button>`).join("")}</div>`, "paldlg");
+      <div class="palspec"><button data-c="0" class="${cur ? "" : "on"}"><i>∅</i>Aucune</button><button data-c="${LU.WHITE}" class="${cur === LU.WHITE ? "on" : ""}"><i style="background:#fff"></i>Blanc</button></div>
+      <div class="pal ${pal48 ? "p48" : ""}">${P.map(c => `<button data-c="${c}" class="${c === cur ? "on" : ""}" style="background:${hexC(c)}" aria-label="Couleur"></button>`).join("")}</div>`, "paldlg");
     d.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; d.close(); if (b.dataset.c != null) cb(Number(b.dataset.c) || null); });
   }
   // listes sorties d'un groupe : surlignées 5 minutes
@@ -346,7 +353,7 @@
     const counts = { shop: st.items.filter(x => x.status === "todo" || (todo && x.status === "later")).length, later: st.items.filter(x => x.status === "later").length, cart: st.items.filter(x => x.status === "cart").length };
     const cs = !todo && ["shop", "later", "cart"].includes(ui.tab) ? cardsFor(st.store) : [];
     let html = `<header class="top"><div class="t"><b>${esc(displayName(st))}</b><small>${!todo && st.store ? storePill(st.store) + " " : ""}${tabLabel(ui.tab, todo)}</small></div>
-      ${cs.length ? `<button class="icon-btn cardbtn" style="background:${cardColor(cs[0])}" data-act="showcard" aria-label="Carte ${esc(st.store)}">${ic("card", "#fff")}</button>` : ""}
+      ${cs.length ? `<button class="icon-btn cardbtn ${lightC(cs[0].color) ? "lightc" : ""}" style="background:${cardColor(cs[0])}" data-act="showcard" aria-label="Carte ${esc(st.store)}">${ic("card", lightC(cs[0].color) ? "#1b1f2a" : "#fff")}</button>` : ""}
       <nav class="tabs">${TABS.filter(([k]) => !(todo && k === "later")).map(([k]) => `<button class="${ui.tab === k ? "on" : ""}" data-act="tab" data-v="${k}" title="${tabLabel(k, todo)}" aria-label="${tabLabel(k, todo)}">${ic(k, ui.tab === k ? BLUE : "#5b6276")}${counts[k] ? `<span class="n">${counts[k]}</span>` : ""}</button>`).join("")}</nav>
       ${todo && (ui.tab === "shop" || ui.tab === "cart") ? topCounter(counts[ui.tab], ui.tab === "shop" ? "à faire" : counts.cart > 1 ? "faits" : "fait") : ""}
       ${isShared(st) ? `<button class="icon-btn" data-act="chat" aria-label="Messages de la liste">${ic("msg", BLUE)}${LU.unread(st).length ? `<span class="badge">${LU.unread(st).length}</span>` : ""}</button>` : ""}</header>`;
@@ -627,8 +634,7 @@
     // recherche en cours sur la page Notes : barre ▲ ▼ pour aller d'une occurrence à l'autre dans le texte (2.6.7)
     const nq = (ui.nq || "").trim(), nhits = st && nq ? hitsIn(st.text, nq) : [];
     let hi = 0;
-    let col = st ? LU.colOf(LU.colKey.list(st.id)) : null;
-    const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button>${colorBtn(col)}<h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="btn-grad nok" data-x="ok">${ic("check", "#fff", 20)}Valider</button></div>
+    const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="btn-grad nok" data-x="ok">${ic("check", "#fff", 20)}Valider</button></div>
       ${nhits.length ? `<div class="occbar"><span id="nocc"></span><button data-x="oprev" aria-label="Occurrence précédente">${ic("up", BLUE, 22)}</button><button data-x="onext" aria-label="Occurrence suivante">${ic("down", BLUE, 22)}</button><button data-x="oclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 20)}</button></div>` : ""}
       <textarea id="nm" class="ntitle" rows="1" placeholder="Titre" maxlength="120" autocomplete="off">${esc(st ? displayName(st) : "")}</textarea>
       <div class="born">${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
@@ -655,13 +661,12 @@
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "chat") { close(); chatDialog(st.id, null); }
-      if (b.dataset.x === "color") colorDialog("Couleur", col, c => { col = c; b.querySelector("i").style.background = c ? hexC(c) : RAINBOW; });
       if (b.dataset.x === "onext" || b.dataset.x === "oprev") { hi = (hi + (b.dataset.x === "onext" ? 1 : -1) + nhits.length) % nhits.length; showHit(); }
       if (b.dataset.x === "oclear") { ui.nq = ""; b.closest(".occbar").remove(); render(); }
       if (b.dataset.x === "ok") {
         const t = d.querySelector("#nm").value.trim(), x = d.querySelector("#txt").value;
-        if (!st) { if (t || x.trim()) LU.setCol(LU.colKey.list(LU.createNote(t || x.trim().split("\n")[0].slice(0, 40), x)), col); }
-        else { if (t && t !== st.name) LU.rename(st.id, t); LU.setNoteText(st.id, x); LU.setCol(LU.colKey.list(st.id), col); }
+        if (!st) { if (t || x.trim()) LU.createNote(t || x.trim().split("\n")[0].slice(0, 40), x); }
+        else { if (t && t !== st.name) LU.rename(st.id, t); LU.setNoteText(st.id, x); }
         close(); render();
       }
     });
@@ -844,7 +849,7 @@
       if (b.dataset.x === "addph") d.querySelector("#phf").click();
       if (b.dataset.doc) { const t = st.tickets.find(t => t.id === b.dataset.doc); if (t) openDoc(st, t); }
       if (b.dataset.x === "scan") scanProduct(p => { code = p.code; source = p.source; fill(p); if (p.ray) ray = p.ray; });
-      if (b.dataset.x === "color") colorDialog("Couleur", col, c => { col = c; b.querySelector("i").style.background = c ? hexC(c) : RAINBOW; });
+      if (b.dataset.x === "color") colorDialog("Couleur", col, c => { col = c; b.querySelector("i").setAttribute("style", "background:" + swatch(c)); });
       if (b.dataset.x === "cancel") close();
       if (b.dataset.x === "del") askConfirm(`Supprimer « ${x.name} » ?`, "", "Supprimer", () => { LU.deleteItem(st.id, x.id); close(); });
       if (b.dataset.x === "ok") {
@@ -1093,7 +1098,8 @@
   function cardsShareText(cs, withPay) {
     const text = cs.map(c => `💳 Carte de fidélité ${c.store}` + (c.code ? `\nNuméro : ${c.code}\nCode-barres : ${c.format.replace(/_/g, "-")}` : "") + (withPay && c.pay ? `\nCode de paiement : ${c.pay}` : "")).join("\n\n");
     const wc = cs.filter(c => c.code); if (!wc.length) return text;
-    const a = wc.map(c => Object.assign({ s: c.store, n: c.code, f: c.format, c: Number(c.color) }, withPay && c.pay ? { p: c.pay } : {}));
+    // aspect transmis avec la carte (2.7.2) : couleur, style de l'enseigne, site trouvé
+    const a = wc.map(c => Object.assign({ s: c.store, n: c.code, f: c.format, c: Number(c.color) }, withPay && c.pay ? { p: c.pay } : {}, c.brand ? { b: 1 } : {}, c.dom ? { d: c.dom } : {}));
     return text + "\n\n" + (wc.length > 1 ? "Ajouter ces cartes à ListUp : " : "Ajouter la carte à ListUp : ") + "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/carte#" + b64u(JSON.stringify(a));
   }
   async function shareTextOut(t) {
@@ -1103,16 +1109,48 @@
   // cartes reçues (page « carte » ou texte collé) : à confirmer, sans doublon
   function parseCardLink(text) {
     const m = /carte#([A-Za-z0-9_-]+)/.exec(text || ""); if (!m) return null;
-    try { const a = JSON.parse(unb64u(m[1])); const out = a.filter(o => o && o.n).map((o, i) => ({ id: newCardId(), store: String(o.s || "").slice(0, 60), code: String(o.n).slice(0, 80), format: String(o.f || "CODE_128").slice(0, 20), color: Number(o.c) || CARD_COLORS[i % 7], photo: false, pay: String(o.p || "").replace(/\D/g, "").slice(0, 12) })); return out.length ? out : null; } catch { return null; }
+    try { const a = JSON.parse(unb64u(m[1])); const out = a.filter(o => o && o.n).map((o, i) => ({ id: newCardId(), store: String(o.s || "").slice(0, 60), code: String(o.n).slice(0, 80), format: String(o.f || "CODE_128").slice(0, 20), color: Number(o.c) || CARD_COLORS[i % 7], photo: false, pay: String(o.p || "").replace(/\D/g, "").slice(0, 12), brand: o.b === 1, dom: String(o.d || "").replace(/[^A-Za-z0-9.-]/g, "").slice(0, 60) })); return out.length ? out : null; } catch { return null; }
   }
+  // 2.7.2 : même magasin + même numéro → seul l'aspect est à reprendre ; numéro absent → carte à ajouter ; chaque section se coche d'un coup ou carte par carte
+  const sameAspect = (a, b) => Number(a.color) === Number(b.color) && !!a.brand === !!b.brand && (a.dom || "") === (b.dom || "");
+  const mineOf = c => S().cards.list.find(x => x.code === c.code && sameStore(x.store, c.store));
+  const cardsAllKnown = cs => cs.every(c => { const m = mineOf(c); return m && sameAspect(m, c); });
+  const miniCard = c => { const dom = cardDomain(c), lc = lightC(c.color) ? "lightc" : "";
+    return c.brand && dom ? `<span class="cmini brand ${lc}" style="background:${cardColor(c)}"><small>${esc(c.store)}</small>${domainLogo(dom, 26, initials(c.store || "?"), cardColor(c))}</span>` : `<span class="cmini ${lc}" style="background:${cardColor(c)}"><b>${esc(c.store || "Carte")}</b></span>`; };
   function receiveCards(cs) {
-    const d = overlay(`<h2>${cs.length > 1 ? `Ajouter ces ${cs.length} cartes à Mes cartes ?` : "Ajouter cette carte à Mes cartes ?"}</h2>
-      <div>${cs.map(c => `<div>${esc(c.store || "Carte")} · …${esc(c.code.slice(-4))}${c.pay ? " · avec code de paiement" : ""}</div>`).join("")}</div>
-      <div class="acts"><button class="btn-line" data-x="no">Non</button><button class="btn-grad" data-x="ok">Ajouter</button></div>`);
+    const aspect = [], add = [];
+    cs.forEach(c => { const m = mineOf(c); if (!m) add.push(c); else if (!sameAspect(m, c)) aspect.push([m, c]); });
+    if (!aspect.length && !add.length) { toast("Déjà dans Mes cartes."); return; }
+    const head = (k, t, n) => `<label class="rhead"><input type="checkbox" data-sec="${k}" checked><b>${t}</b><span data-cnt="${k}">${n}/${n}</span></label>`;
+    const d = overlay(`<h2>${cs.length > 1 ? `${cs.length} cartes reçues` : "Carte reçue"}</h2>
+      ${aspect.length ? head("a", "Même numéro : aspect à reprendre", aspect.length) + aspect.map(([m, c], i) => `<label class="rrow"><input type="checkbox" data-k="a" data-i="${i}" checked>${miniCard(m)}${ic("right", "#5d6680", 16)}${miniCard(c)}</label>`).join("") : ""}
+      ${add.length ? head("b", "Cartes à ajouter", add.length) + add.map((c, i) => { const sub = [S().cards.list.some(x => sameStore(x.store, c.store)) ? "autre numéro que la vôtre" : "", c.pay ? "avec code de paiement" : ""].filter(Boolean).join(" · ");
+        return `<label class="rrow"><input type="checkbox" data-k="b" data-i="${i}" checked>${miniCard(c)}<span class="rtx"><b>${esc(c.store || "Carte")} · …${esc(c.code.slice(-4))}</b>${sub ? `<small>${sub}</small>` : ""}</span></label>`; }).join("") : ""}
+      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="btn-grad" data-x="ok">Intégrer ${aspect.length + add.length}</button></div>`);
+    d.classList.add("recvdlg");
+    const sync = () => {
+      let n = 0;
+      for (const k of ["a", "b"]) {
+        const boxes = [...d.querySelectorAll(`input[data-k="${k}"]`)], on = boxes.filter(x => x.checked).length, h = d.querySelector(`input[data-sec="${k}"]`);
+        if (h) { h.checked = on === boxes.length; h.indeterminate = on > 0 && on < boxes.length; d.querySelector(`[data-cnt="${k}"]`).textContent = `${on}/${boxes.length}`; }
+        n += on;
+      }
+      const ok = d.querySelector('[data-x="ok"]'); ok.textContent = `Intégrer ${n}`; ok.disabled = n === 0;
+    };
+    d.addEventListener("change", e => {
+      const t = e.target; if (t.dataset.sec) d.querySelectorAll(`input[data-k="${t.dataset.sec}"]`).forEach(x => x.checked = t.checked);
+      sync();
+    });
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.x === "ok") { let n = 0; for (const c of cs) if (!S().cards.list.some(x => x.code === c.code && sameStore(x.store, c.store))) { LU.cardPut(c); n++; } toast(n === 0 ? "Déjà dans Mes cartes." : n === 1 ? "Carte ajoutée à Mes cartes." : `${n} cartes ajoutées à Mes cartes.`); }
-      d.close(); render();
+      if (b.dataset.x === "ok") {
+        const on = k => [...d.querySelectorAll(`input[data-k="${k}"]`)].filter(x => x.checked).map(x => +x.dataset.i);
+        const ia = on("a"), ib = on("b");
+        ia.forEach(i => { const [m, c] = aspect[i], cur = S().cards.list.find(x => x.id === m.id); if (cur) LU.cardPut(Object.assign({}, cur, { color: c.color, brand: !!c.brand, dom: c.dom || "" })); });
+        ib.forEach(i => LU.cardPut(add[i]));
+        toast([ib.length ? (ib.length === 1 ? "1 carte ajoutée" : `${ib.length} cartes ajoutées`) : "", ia.length ? (ia.length === 1 ? "1 carte mise à jour" : `${ia.length} cartes mises à jour`) : ""].filter(Boolean).join(", ") + ".");
+      }
+      if (b.dataset.x === "ok" || b.dataset.x === "no") { d.close(); render(); }
     });
   }
 
@@ -1124,9 +1162,11 @@
     if (!el) { el = document.createElement("div"); el.id = "wallet"; el.className = "veil top2"; document.body.appendChild(el); el.addEventListener("mousedown", e => { if (e.target === el) { wallet = null; drawWallet(); } }); el.addEventListener("click", walletClick); el.addEventListener("change", walletChange); }
     const cs = S().cards.list, sel = wallet.pick;
     const tile = c => { const on = !sel || sel.has(c.id), dom = cardDomain(c), sub = c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : "";
-      const btn = sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", "#fff", 16)}</button>`;
-      if (c.brand && dom) return `<div class="ctile brand ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">${domainLogo(dom, 52, initials(c.store || "?"), cardColor(c))}<span class="cbtn">${btn}</span><small>${sub}</small></div>`;
-      return `<div class="ctile ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">
+      const btn = sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", lightC(c.color) ? "#1b1f2a" : "#fff", 16)}</button>`;
+      const lc = lightC(c.color) ? "lightc" : "";
+      // style vraie carte : nom du magasin toujours en petit en haut à gauche (2.7.2)
+      if (c.brand && dom) return `<div class="ctile brand ${lc} ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0"><span class="cname">${esc(c.store)}</span>${domainLogo(dom, 48, initials(c.store || "?"), cardColor(c))}<span class="cbtn">${btn}</span><small>${sub}</small></div>`;
+      return `<div class="ctile ${lc} ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">
       <div class="ct">${findStore(c.store) && findStore(c.store).domain ? storeLogo(c.store, 26) : ""}<b>${esc(c.store || "Carte")}</b>${btn}</div>
       <small>${sub}</small></div>`; };
     // tri par usage : « Utilisées régulièrement » (2 passages en caisse en 60 jours) puis « Autres » (A→Z) ; « Autres » se replie
@@ -1181,6 +1221,7 @@
   }
   // Le navigateur ne peut lire ni la page d'un autre site ni les couleurs d'une image d'un autre site :
   // le PC prend le logo du site et la couleur de la liste d'enseignes ; le téléphone, lui, lit la couleur du site.
+  const defCardColor = store => { const s = findStore(store); return s ? 0xFF000000 + parseInt(s.color.slice(1), 16) : CARD_COLORS[0]; };
   function brandFor(c) { const s = findStore(c.store); return s && s.domain ? { domain: s.domain, color: 0xFF000000 + parseInt(s.color.slice(1), 16) } : null; }
   function brandDialog(found) {
     const one = found.length === 1, mini = (c, b) => b ? `<span class="cmini" style="background:${cardColor({ color: b.color })}">${domainLogo(b.domain, 34, initials(c.store || "?"), cardColor({ color: b.color }))}</span>` : `<span class="cmini" style="background:${cardColor(c)}"><b>${esc(c.store || "Carte")}</b></span>`;
@@ -1198,19 +1239,20 @@
   }
   // fiche d'une carte : magasin, numéro, code de paiement, couleur ; supprimer
   function cardEdit(c, isNew, photo, note) {
-    let color = Number(c.color) || CARD_COLORS[0];
+    let color = Number(c.color) || CARD_COLORS[0], picked = false;
     const d = overlay(`<div class="dh"><h2>Carte de fidélité</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer la carte">${ic("del", "#b42318", 24)}</button>`}</div>
       ${note ? `<div class="hint">${esc(note)}</div>` : ""}
       ${storeField(c.store)}
       <label>Numéro<input type="text" id="cn" value="${esc(c.code)}" maxlength="80"></label>
       <label>Code de paiement (facultatif)<input type="text" id="cp" value="${esc(c.pay || "")}" inputmode="numeric" maxlength="12" placeholder="Chiffres seulement"></label>
-      <div><div style="font-size:13px;color:#5d6680;margin-bottom:4px">Couleur</div><div class="colors">${[...new Set([...LU.PALETTE, color])].map(k => `<button data-col="${k}" class="${k === color ? "on" : ""}" style="background:${cardColor({ color: k })}" aria-label="Couleur"></button>`).join("")}</div></div>
+      <button class="ccolor" data-x="color"><span>Couleur</span><i style="background:${swatch(color)}"></i>${ic("right", BLUE, 20)}</button>
       <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
     storeHint(d);
     d.querySelector("#cp").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, "").slice(0, 12));
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
-      if (b.dataset.col) { color = +b.dataset.col; d.querySelectorAll(".colors button").forEach(y => y.classList.toggle("on", y === b)); }
+      // palette de 48 + Blanc + Aucune (= couleur de l'enseigne, sinon bleu des cartes) (2.7.2)
+      if (b.dataset.x === "color") { const def = defCardColor(d.querySelector("#store").value); colorDialog("Couleur de la carte", color === def ? null : color, k => { color = k || def; picked = true; b.querySelector("i").setAttribute("style", "background:" + swatch(color)); }, true); }
       if (b.dataset.x === "cancel") { if (isNew && c.photo) LU.cardDelete(c.id); d.close(); }
       if (b.dataset.x === "del") askConfirm(`Supprimer la carte ${c.store} ?`, "", "Supprimer", () => { LU.cardDelete(c.id); d.close(); drawWallet(); });
       if (b.dataset.x === "ok") {
@@ -1218,9 +1260,15 @@
         if (!store && !code && !c.photo) return;
         const format = code === c.code && c.code ? c.format : guessFormat(code);
         const changed = isNew || !sameStore(store, c.store);
-        const saved = LU.cardPut(Object.assign({}, c, { store, code, format, color, pay: d.querySelector("#cp").value }, changed ? { brand: false, dom: "" } : {}));
-        d.close(); drawWallet(); render();
-        const b = changed && brandFor(saved); if (b) brandDialog([[saved, b]]);
+        // magasin changé, couleur pas choisie ici : la couleur suit la nouvelle enseigne (2.7.2)
+        if (changed && !picked && findStore(store)) color = defCardColor(store);
+        let saved = LU.cardPut(Object.assign({}, c, { store, code, format, color, pay: d.querySelector("#cp").value }, changed ? { brand: false, dom: "" } : {}));
+        d.close();
+        const b = changed && brandFor(saved);
+        // la carte avait déjà le style de son enseigne : le logo de la nouvelle enseigne est mis directement (2.7.2)
+        if (b && c.brand && !isNew) { saved = LU.cardPut(Object.assign({}, saved, { brand: true, color: b.color, dom: "" })); }
+        drawWallet(); render();
+        if (b && !(c.brand && !isNew)) brandDialog([[saved, b]]);
       }
     });
   }
@@ -1266,7 +1314,8 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
-    ["2.7.1", ["Appli du téléphone allégée : environ 35 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.", "Sur téléphone, ListUp s’installe désormais seulement sur les modèles 64 bits (presque tous ceux vendus depuis 2019)."]],
+    ["2.7.2", ["Notes : la couleur se choisit dans le menu ⋮ de la note (plus dans la note ouverte).", "Écran Listes : appui long sur Shopping, To do, Action ou Notes (PC : clic droit) = couleur de toutes les listes de la section.", "Palettes : « Aucune » (retour à l’affichage normal) et « Blanc » partout ; 24 couleurs, 48 pour les cartes de fidélité.", "Mes cartes : nom du magasin toujours écrit en petit en haut à gauche ; carte claire = texte foncé.", "Magasin d’une carte changé : la couleur suit la nouvelle enseigne, et une carte au style de son enseigne prend directement le nouveau logo (l’ancien logo trouvé sur Internet ne reste plus).", "Cartes partagées : leur aspect (couleur, style de l’enseigne) part avec elles. À la réception, deux sections à cocher (en entier ou carte par carte) : « Même numéro : aspect à reprendre » et « Cartes à ajouter »."]],
+    ["2.7.1", ["Appli du téléphone allégée : 39 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.", "Sur téléphone, ListUp s’installe désormais seulement sur les modèles 64 bits (presque tous ceux vendus depuis 2019)."]],
     ["2.7.0", ["Couleur sur chaque élément : bouton en haut à gauche de la fiche (produit, tâche, action, note) ; « Couleur » dans le menu ⋮ des listes et des groupes ; clic droit sur le titre d’une catégorie.", "Bord foncé + intérieur pâle ; un groupe ou une catégorie colorés colorent tous leurs éléments (la couleur propre d’un élément l’emporte). Couleurs gardées sur ce PC et le téléphone, jamais envoyées aux autres.", "Palette de 24 couleurs, aussi pour les cartes de fidélité."]],
     ["2.6.10", ["Mes cartes : deux sections, « Utilisées régulièrement » (montrées en caisse 2 fois en 60 jours, la plus utilisée d’abord) puis « Autres » (A→Z), qui se replie. Comptage sur le téléphone et le PC relié seulement.", "Style « comme la vraie carte » : grand logo de l’enseigne au centre, sur sa couleur. Proposé avec un avant / après à l’enregistrement d’une carte ; seule l’adresse du site de l’enseigne part en ligne.", "Lien « Mettre à jour logos et couleurs » en bas de Mes cartes pour les cartes déjà enregistrées."]],
     ["2.6.9", ["Courses : nouveau rayon Frais (lait et œufs), juste avant Crèmerie."]],
@@ -1309,7 +1358,7 @@
   document.addEventListener("paste", e => {
     if (e.target.closest && e.target.closest("input,textarea")) return;
     const t = e.clipboardData && e.clipboardData.getData("text"); const cs = parseCardLink(t);
-    if (cs && !cs.every(c => S().cards.list.some(x => x.code === c.code && sameStore(x.store, c.store)))) receiveCards(cs);
+    if (cs && !cardsAllKnown(cs)) receiveCards(cs);
   });
 
   async function openDoc(st, t) {
@@ -1341,6 +1390,15 @@
   // catégorie : clic droit, ou appui long (écran tactile), = sa couleur, prise par tous ses produits (2.6.8)
   const catColor = c => colorDialog(`Couleur · ${c}`, LU.colOf(LU.colKey.cat(c)), k => { LU.setCol(LU.colKey.cat(c), k); render(); });
   app.addEventListener("contextmenu", e => { const h = e.target.closest(".ch[data-catdrag]"); if (!h) return; e.preventDefault(); catColor(h.dataset.catdrag); });
+  // clic droit sur l'étiquette d'une section de Listes (Shopping, To do, Action, Notes) : couleur de toutes ses listes (2.7.2)
+  app.addEventListener("contextmenu", e => {
+    const h = e.target.closest(".sec[data-sec]"); if (!h) return; e.preventDefault();
+    const k = h.dataset.sec, K = KINDS.find(x => x[0] === k);
+    colorDialog(`Couleur · ${K ? K[2] : k}`, LU.colOf(LU.colKey.section(k)), c => {
+      Object.values(S().lists).forEach(L => { const ls = LU.state(L); if (ls.kindKey === k) LU.setCol(LU.colKey.list(ls.id), null); });
+      LU.setCol(LU.colKey.section(k), c); render();
+    });
+  });
   let pressT = 0, pressed = false;
   app.addEventListener("pointerdown", e => {
     const h = e.target.closest(".ch[data-catdrag]"); if (!h || e.pointerType === "mouse") return;
@@ -1370,6 +1428,8 @@
           ...lay().groups.filter(x => x !== g).map(x => ({ label: `Ranger dans « ${x} »`, run: () => { setGroup(id, x); render(); } })),
           { label: "Nouveau groupe…", run: () => askText("Nouveau groupe", "", "Créer", n => { setGroup(id, n); render(); }) },
           ...(g ? [{ label: `Sortir de « ${g} »`, run: () => { setGroup(id, null); flashIds([id]); render(); } }] : []),
+          // couleur de la note : dans ce menu, pas dans la note ouverte (2.7.2)
+          { label: "Couleur", run: () => colorDialog(`Couleur de « ${displayName(ls)} »`, LU.colOf(LU.colKey.list(id)), c => { LU.setCol(LU.colKey.list(id), c); render(); }) },
           { label: "Partager", run: () => { ui.cur = id; ui.tab = "share"; ui.notes = false; saveUi(); render(); } },
           { label: "Supprimer", red: true, run: () => {
             const shared = ls.members.filter(m => m.active).length > 1;

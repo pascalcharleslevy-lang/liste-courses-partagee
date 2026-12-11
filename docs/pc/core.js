@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.7.1";
+  const VERSION = "2.7.2";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -551,7 +551,13 @@
   // ------------------------------------------------------------ couleurs (2.6.8), jamais envoyées aux autres participants
   const PALETTE = [0xE03131, 0xA51D1D, 0xC2255C, 0xF06595, 0x862E9C, 0x9C36B5, 0x7048E8, 0x3B4BC0, 0x2A4BC8, 0x1C7ED6, 0x1864AB, 0x4DABF7,
     0x1098AD, 0x0CA678, 0x087F5B, 0x2F9E44, 0x74B816, 0xC9C400, 0xFAB005, 0xE67700, 0xF76707, 0x8D5524, 0x868E96, 0x212529].map(c => 0xFF000000 + c);
-  const colKey = { item: (l, i) => "i:" + l + ":" + i, list: l => "l:" + l, group: g => "g:" + g, cat: c => "c:" + c };
+  // 2.7.2 : cartes de fidélité = 48 couleurs rangées par teinte ; blanc proposé partout en plus
+  const PALETTE48 = [0xFF8787, 0xFF6B6B, 0xE03131, 0xA51D1D, 0x7A1F2B, 0xC4552B, 0xFFA94D, 0xF76707, 0xE67700, 0x8D5524, 0x5C3A1E, 0xC29A5B,
+    0xFAB005, 0xD4A017, 0xC9C400, 0x7D7A3A, 0x94D82D, 0x74B816, 0x5C7A1F, 0x2F9E44, 0x38D9A9, 0x12B886, 0x0CA678, 0x087F5B,
+    0x22B8CF, 0x1098AD, 0x0B7285, 0x4DABF7, 0x1C7ED6, 0x4A6FA5, 0x1864AB, 0x748FFC, 0x3B4BC0, 0x2A4BC8, 0x1B2A6B, 0xB197FC,
+    0x7048E8, 0xCC5DE8, 0x9C36B5, 0x862E9C, 0x5A1F5C, 0xFAA2C1, 0xF06595, 0xD6336C, 0xC2255C, 0x868E96, 0x6C7A91, 0x212529].map(c => 0xFF000000 + c);
+  const WHITE = 0xFFFFFFFF;
+  const colKey = { item: (l, i) => "i:" + l + ":" + i, list: l => "l:" + l, group: g => "g:" + g, cat: c => "c:" + c, section: k => "k:" + k };
   function colOf(key) { const p = S.col[key]; return p && p.c ? p.c : null; }
   function setCol(key, c) {
     const cur = S.col[key];
@@ -699,7 +705,7 @@
   G.LU = {
     VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, createNote, setNoteText, deleteList, deleteLocal, removeMember, addItem, editItem,
     setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
-    setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers, PALETTE, colKey, colOf, setCol, renameCol,
+    setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers, PALETTE, PALETTE48, WHITE, colKey, colOf, setCol, renameCol,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },
     _t: { sha256, hex, sign, pubKey, topic, encryptStr, decryptStr, encryptFile, decryptFile, onEvent },
