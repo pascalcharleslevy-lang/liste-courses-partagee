@@ -1113,8 +1113,9 @@ private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step:
                 d.y += amount.y
                 val down = st?.invoke(1) ?: ((d.heights[id] ?: 150) + gap)
                 val up = st?.invoke(-1) ?: ((d.heights[id] ?: 150) + gap)
-                if (d.y > down / 2 && mv(1)) d.y -= down
-                else if (d.y < -up / 2 && mv(-1)) d.y += up
+                // 2.7.9 (Pascal) : au bord (début ou fin de la section), la ligne s'arrête au lieu de suivre le doigt
+                if (d.y > down / 2) { if (mv(1)) d.y -= down else if (d.id == id) d.y = down / 2 }
+                else if (d.y < -up / 2) { if (mv(-1)) d.y += up else if (d.id == id) d.y = -up / 2 }
             }
         },
         contentAlignment = Alignment.Center,

@@ -2073,6 +2073,14 @@
   }
   app.addEventListener("keydown", e => { if (e.target.id === "nq" && e.key === "Enter") { e.preventDefault(); moveOcc(e.shiftKey ? -1 : 1); } });
 
+  /** Section (type) d'une liste, et de la cible d'un dépôt sur l'écran Listes. */
+  const kindOfList = id => { const L = S().lists[id]; return L ? LU.state(L).kindKey : null; };
+  function dropKind(t) {
+    if (t.dataset.list) return kindOfList(t.dataset.list);
+    if (t.dataset.sec) return t.dataset.sec;
+    const grp = t.closest(".grp"), one = grp && grp.querySelector("[data-list]");
+    return one ? kindOfList(one.dataset.list) : null;
+  }
   // glisser-déposer : produits (ordre personnel, changement de catégorie), catégories, fichiers
   app.addEventListener("dragstart", e => {
     const r = e.target.closest && e.target.closest("[data-item],[data-catdrag],[data-list],[data-grpdrag]"); if (!r) return;
@@ -2086,6 +2094,8 @@
     if (!dragging) return;
     if (dragging.list || dragging.grp) {
       const t = e.target.closest(dragging.list ? "[data-list],.gh,.sec" : ".grp"); if (!t) return;
+      // 2.7.9 (Pascal) : une liste reste dans sa section (pas de dépôt dans une autre section)
+      if (dragging.list && dropKind(t) !== kindOfList(dragging.list)) { document.querySelectorAll(".drag-over").forEach(x => x.classList.remove("drag-over")); return; }
       e.preventDefault();
       document.querySelectorAll(".drag-over").forEach(x => x.classList.remove("drag-over"));
       (t.matches(".grp") ? t.querySelector(".gh") : t).classList.add("drag-over");
@@ -2104,6 +2114,8 @@
     e.preventDefault();
     const st = curList(); const d = dragging; dragging = null;
     if (d.list) {
+      const t0 = e.target.closest("[data-list],.gh,.sec");
+      if (!t0 || dropKind(t0) !== kindOfList(d.list)) { render(); return; }
       // écran Listes : déplacer une liste (avant celle visée), la ranger dans un groupe ou l'en sortir
       const l = JSON.parse(JSON.stringify(lay()));
       const target = e.target.closest("[data-list]"), gh = e.target.closest(".gh"), sec = e.target.closest(".sec");
