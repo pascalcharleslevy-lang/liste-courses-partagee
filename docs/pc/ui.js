@@ -1153,6 +1153,208 @@
       if (b.dataset.x === "ok" || b.dataset.x === "no") { d.close(); render(); }
     });
   }
+
+  let wallet = null; // null = fermé ; {pick:Set|null, pay:bool, detail:id|null}
+  function walletView() { wallet = { pick: null, pay: false }; drawWallet(); }
+  function drawWallet() {
+    let el = document.getElementById("wallet");
+    if (!wallet) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement("div"); el.id = "wallet"; el.className = "veil top2"; document.body.appendChild(el); el.addEventListener("mousedown", e => { if (e.target === el) { wallet = null; drawWallet(); } }); el.addEventListener("click", walletClick); el.addEventListener("change", walletChange); }
+    const cs = S().cards.list, sel = wallet.pick;
+    const tile = c => { const on = !sel || sel.has(c.id), dom = cardDomain(c), sub = c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : "";
+      const btn = sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", lightC(c.color) ? "#1b1f2a" : "#fff", 16)}</button>`;
+      const lc = lightC(c.color) ? "lightc" : "";
+      // style vraie carte : nom du magasin toujours en petit en haut à gauche (2.7.2)
+      if (c.brand && dom) return `<div class="ctile brand ${lc} ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0"><span class="cname">${esc(c.store)}</span>${domainLogo(dom, 48, initials(c.store || "?"), cardColor(c))}<span class="cbtn">${btn}</span><small>${sub}</small></div>`;
+      return `<div class="ctile ${lc} ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">
+      <div class="ct">${findStore(c.store) && findStore(c.store).domain ? storeLogo(c.store, 26) : ""}<b>${esc(c.store || "Carte")}</b>${btn}</div>
+      <small>${sub}</small></div>`; };
+    // tri par usage : « Utilisées régulièrement » (2 passages en caisse en 60 jours) puis « Autres » (A→Z) ; « Autres » se replie
+    const [reg, oth] = cardSections(cs), grid = a => `<div class="ctiles">${a.map(tile).join("")}</div>`;
+    const tiles = reg.length ? `<div class="csec">Utilisées régulièrement <span>${reg.length}</span></div>${grid(reg)}${oth.length ? `<button class="csec fold" data-w="fold">Autres <span>${oth.length}</span>${sel ? "" : ic(wallet.closed ? "chevr" : "down", BLUE, 20)}</button>${wallet.closed && !sel ? "" : grid(oth)}` : ""}` : grid(oth);
+    const n = sel ? sel.size : 0;
+    el.innerHTML = `<div class="dlg wallet" role="dialog" aria-modal="true">
+      <div class="dh">${sel ? `<button class="icon-del" data-w="cancel" aria-label="Annuler">${ic("x", "#5d6680", 24)}</button><h2 style="flex:1">Cartes à partager</h2>` : `<h2 style="flex:1">Mes cartes</h2>${cs.length ? `<button class="icon-btn" data-w="share" aria-label="Partager des cartes" title="Partager">${ic("sharei", BLUE)}</button>` : ""}<button class="icon-del" data-w="close" aria-label="Fermer">${ic("x", "#5d6680", 24)}</button>`}</div>
+      ${cs.length ? tiles : `<div class="muted">Aucune carte.</div>`}
+      ${sel ? `<div class="sel"><span>${n ? `${n} carte${n > 1 ? "s cochées" : " cochée"}` : "Aucune carte cochée"}</span><button class="lnk" data-w="all">${n === cs.length ? "Tout décocher" : "Tout cocher"}</button></div>
+        ${cs.some(c => sel.has(c.id) && c.pay) ? `<label class="cb"><input type="checkbox" id="wpay" ${wallet.pay ? "checked" : ""}> Avec les codes de paiement</label>` : ""}
+        <button class="btn-grad big" data-w="go" ${n ? "" : "disabled"}>${n ? `Partager ${n} carte${n > 1 ? "s" : ""}` : "Partager"}</button>` : `
+        <div class="sec" style="padding-left:0">AJOUTER UNE CARTE</div>
+        <button class="btn-grad big" data-w="scan">${ic("scan", "#fff", 20)} Scanner la carte</button>
+        <button class="btn-line wide" data-w="import">${ic("img", BLUE, 20)} Importer une carte</button>
+        <div style="display:flex;gap:8px"><button class="btn-line wide" data-w="type">${ic("kbd", BLUE, 20)} Saisir le numéro</button><button class="btn-line wide" data-w="photo">${ic("cam", BLUE, 20)} Photo de la carte</button></div>
+        <div class="muted small">${ic("lock", "#5d6680", 16)} Sur votre téléphone et ce PC (chiffré). Envoyées ailleurs seulement si vous les partagez.</div>
+        ${cs.length ? `<button class="lnk brandlnk" data-w="brand">${ic("refresh", BLUE, 16)} Mettre à jour logos et couleurs</button>` : ""}`}
+      <input type="file" id="wimp" accept="image/*" hidden><input type="file" id="wph" accept="image/*" hidden></div>`;
+  }
+  function walletClick(e) {
+    const t = e.target.closest("[data-w],[data-ed],[data-c]"); if (!t) return;
+    const w = t.dataset.w;
+    if (t.dataset.ed) { e.stopPropagation(); cardDetail(t.dataset.ed); return; }
+    if (t.dataset.c && !w) { if (wallet.pick) { wallet.pick.has(t.dataset.c) ? wallet.pick.delete(t.dataset.c) : wallet.pick.add(t.dataset.c); drawWallet(); } else cardShow(t.dataset.c); return; }
+    if (w === "close") { wallet = null; drawWallet(); }
+    if (w === "fold") { if (!wallet.pick) { wallet.closed = !wallet.closed; drawWallet(); } return; }
+    if (w === "brand") { const f = S().cards.list.map(c => [c, brandFor(c)]).filter(([c, b]) => b && !c.brand); if (f.length) brandDialog(f); else toast("Rien de nouveau trouvé."); return; }
+    if (w === "share") { wallet.pick = new Set(); wallet.pay = false; drawWallet(); }
+    if (w === "cancel") { wallet.pick = null; drawWallet(); }
+    if (w === "all") { const cs = S().cards.list; wallet.pick = wallet.pick.size === cs.length ? new Set() : new Set(cs.map(c => c.id)); drawWallet(); }
+    if (w === "go") { const cs = S().cards.list.filter(c => wallet.pick.has(c.id)); if (cs.length) shareTextOut(cardsShareText(cs, wallet.pay)); wallet.pick = null; drawWallet(); }
+    if (w === "scan") scanCode("Scanner la carte", (code, f) => cardEdit({ id: newCardId(), store: "", code, format: f, color: CARD_COLORS[S().cards.list.length % 7], photo: false, pay: "" }, true));
+    if (w === "type") cardEdit({ id: newCardId(), store: "", code: "", format: "CODE_128", color: CARD_COLORS[S().cards.list.length % 7], photo: false, pay: "" }, true);
+    if (w === "import") document.getElementById("wimp").click();
+    if (w === "photo") document.getElementById("wph").click();
+  }
+  async function walletChange(e) {
+    const f = e.target.files && e.target.files[0]; if (!f) return; e.target.value = "";
+    const id = newCardId(), base = { id, store: "", code: "", format: "CODE_128", color: CARD_COLORS[S().cards.list.length % 7], photo: false, pay: "" };
+    if (e.target.id === "wph") { await LU.setCardPhoto(id, f); cardEdit(Object.assign(base, { photo: true }), true, f); return; }
+    toast("Lecture de l’image…");
+    const r = await readImageCode(f); toastEl.hidden = true;
+    if (r) cardEdit(Object.assign(base, { code: r.code, format: r.format }), true, null, "Lu sur l’image : code-barres. Vérifiez le numéro et le magasin.");
+    else { await LU.setCardPhoto(id, f); cardEdit(Object.assign(base, { photo: true }), true, f, "Rien de lu sur l’image : saisissez le numéro, ou gardez l’image pour la caisse."); }
+  }
+  // ---- tri par usage et style « comme la vraie carte » (comme ui/Cards.kt)
+  const cardDomain = c => c.dom || (findStore(c.store) || {}).domain || "";
+  function cardSections(cs) {
+    const t = Date.now(), n = c => (c.uses || []).filter(x => t - x < 60 * 86400000).length, byName = (a, b) => snorm(a.store).localeCompare(snorm(b.store), "fr");
+    return [cs.filter(c => n(c) >= 2).sort((a, b) => n(b) - n(a) || byName(a, b)), cs.filter(c => n(c) < 2).sort(byName)];
+  }
+  // Le navigateur ne peut lire ni la page d'un autre site ni les couleurs d'une image d'un autre site :
+  // le PC prend le logo du site et la couleur de la liste d'enseignes ; le téléphone, lui, lit la couleur du site.
+  const defCardColor = store => { const s = findStore(store); return s ? 0xFF000000 + parseInt(s.color.slice(1), 16) : CARD_COLORS[0]; };
+  function brandFor(c) { const s = findStore(c.store); return s && s.domain ? { domain: s.domain, color: 0xFF000000 + parseInt(s.color.slice(1), 16) } : null; }
+  function brandDialog(found) {
+    const one = found.length === 1, mini = (c, b) => b ? `<span class="cmini" style="background:${cardColor({ color: b.color })}">${domainLogo(b.domain, 34, initials(c.store || "?"), cardColor({ color: b.color }))}</span>` : `<span class="cmini" style="background:${cardColor(c)}"><b>${esc(c.store || "Carte")}</b></span>`;
+    const d = overlay(`<h2>${one ? `Style ${esc(found[0][0].store)} trouvé` : `${found.length} cartes au style de leur enseigne ?`}</h2>
+      <div class="muted small">${one ? `Logo et couleur de ${esc(found[0][1].domain)}` : "Logos et couleurs des enseignes"}</div>
+      ${found.map(([c, b], i) => `<label class="brow">${one ? "" : `<input type="checkbox" data-i="${i}" checked>`}${mini(c)}${ic("arrow", "#5d6680", 18)}${mini(c, b)}</label>`).join("")}
+      <div class="acts"><button class="btn-line" data-x="no">${one ? "Garder" : "Annuler"}</button><button class="btn-grad" data-x="ok">${one ? "Mettre à jour" : `Mettre à jour ${found.length}`}</button></div>`);
+    const count = () => d.querySelectorAll("input[data-i]:checked").length;
+    d.addEventListener("change", () => { const ok = d.querySelector('[data-x="ok"]'), n = count(); ok.textContent = `Mettre à jour ${n}`; ok.disabled = !n; });
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.x === "ok") found.forEach(([c, br], i) => { const box = d.querySelector(`input[data-i="${i}"]`); if (one || (box && box.checked)) { const cur = S().cards.list.find(x => x.id === c.id); if (cur) LU.cardPut(Object.assign({}, cur, { brand: true, color: br.color, dom: "" })); } });
+      d.close(); drawWallet(); render();
+    });
+  }
+  // fiche d'une carte : magasin, numéro, code de paiement, couleur ; supprimer
+  function cardEdit(c, isNew, photo, note) {
+    let color = Number(c.color) || CARD_COLORS[0], picked = false;
+    const d = overlay(`<div class="dh"><h2>Carte de fidélité</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer la carte">${ic("del", "#b42318", 24)}</button>`}</div>
+      ${note ? `<div class="hint">${esc(note)}</div>` : ""}
+      ${storeField(c.store)}
+      <label>Numéro<input type="text" id="cn" value="${esc(c.code)}" maxlength="80"></label>
+      <label>Code de paiement (facultatif)<input type="text" id="cp" value="${esc(c.pay || "")}" inputmode="numeric" maxlength="12" placeholder="Chiffres seulement"></label>
+      <button class="ccolor" data-x="color"><span>Couleur</span><i style="background:${swatch(color)}"></i>${ic("right", BLUE, 20)}</button>
+      <div class="acts"><span class="grow"></span><button class="btn-line" data-x="cancel">Annuler</button><button class="btn-grad" data-x="ok">Enregistrer</button></div>`);
+    storeHint(d);
+    d.querySelector("#cp").addEventListener("input", e => e.target.value = e.target.value.replace(/\D/g, "").slice(0, 12));
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      // palette de 48 + Blanc + Aucune (= couleur de l'enseigne, sinon bleu des cartes) (2.7.2)
+      if (b.dataset.x === "color") { const def = defCardColor(d.querySelector("#store").value); colorDialog("Couleur de la carte", color === def ? null : color, k => { color = k || def; picked = true; b.querySelector("i").setAttribute("style", "background:" + swatch(color)); }, true); }
+      if (b.dataset.x === "cancel") { if (isNew && c.photo) LU.cardDelete(c.id); d.close(); }
+      if (b.dataset.x === "del") askConfirm(`Supprimer la carte ${c.store} ?`, "", "Supprimer", () => { LU.cardDelete(c.id); d.close(); drawWallet(); });
+      if (b.dataset.x === "ok") {
+        const store = d.querySelector("#store").value.trim(), code = d.querySelector("#cn").value.trim();
+        if (!store && !code && !c.photo) return;
+        const format = code === c.code && c.code ? c.format : guessFormat(code);
+        const changed = isNew || !sameStore(store, c.store);
+        // magasin changé, couleur pas choisie ici : la couleur suit la nouvelle enseigne (2.7.2)
+        if (changed && !picked && findStore(store)) color = defCardColor(store);
+        let saved = LU.cardPut(Object.assign({}, c, { store, code, format, color, pay: d.querySelector("#cp").value }, changed ? { brand: false, dom: "" } : {}));
+        d.close();
+        const b = changed && brandFor(saved);
+        // la carte avait déjà le style de son enseigne : le logo de la nouvelle enseigne est mis directement (2.7.2)
+        if (b && c.brand && !isNew) { saved = LU.cardPut(Object.assign({}, saved, { brand: true, color: b.color, dom: "" })); }
+        drawWallet(); render();
+        if (b && !(c.brand && !isNew)) brandDialog([[saved, b]]);
+      }
+    });
+  }
+  const closeTop = () => { const all = document.querySelectorAll(".veil.top2:not(#wallet)"); const v = all[all.length - 1]; if (v) v.remove(); };
+  // détail : code-barres, code de paiement caché, Montrer en caisse, Partager, Modifier
+  async function cardDetail(id) {
+    const c = S().cards.list.find(x => x.id === id); if (!c) return;
+    const ph = c.photo ? await LU.cardPhoto(c.id) : null;
+    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+      ${barcodeHtml(c, false)}${c.code ? `<div class="cnum">${esc(pretty(c.code, c.format))}</div>` : ""}
+      ${ph ? `<img class="cph" src="${URL.createObjectURL(ph)}" alt="Photo de la carte">` : ""}
+      ${c.pay ? `<div class="pay"><span>Code de paiement</span><b id="pv">••••</b><button class="icon-del" data-x="eye" aria-label="Voir le code">${ic("eye", BLUE, 22)}</button></div>` : ""}
+      <div class="muted small">${ic("lock", "#5d6680", 16)} Sur votre téléphone et ce PC. Envoyée ailleurs seulement si vous la partagez.</div>
+      <button class="btn-grad big" data-x="show">Montrer en caisse</button>
+      <div style="display:flex;gap:8px"><button class="btn-line wide" data-x="edit">${ic("edit", BLUE, 20)} Modifier</button><button class="btn-line wide" data-x="share">${ic("sharei", BLUE, 20)} Partager la carte</button></div>`);
+    let shown = false;
+    d.addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.x === "x") d.close();
+      if (b.dataset.x === "eye") { shown = !shown; d.querySelector("#pv").textContent = shown ? c.pay : "••••"; b.innerHTML = ic(shown ? "eyeoff" : "eye", BLUE, 22); }
+      if (b.dataset.x === "show") cardShow(c.id);
+      if (b.dataset.x === "edit") { d.close(); cardEdit(c, false); }
+      if (b.dataset.x === "share") {
+        const s = overlay(`<h2>Partager la carte ${esc(c.store)}</h2>${c.code ? `<div>Numéro : ${esc(pretty(c.code, c.format))}</div>` : ""}
+          ${c.pay ? `<div><b>Code de paiement : ${esc(c.pay)}</b></div><label class="cb"><input type="checkbox" id="sp"> Partager aussi le code de paiement</label>` : ""}
+          <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="btn-grad" data-x="go">Partager</button></div>`);
+        s.addEventListener("click", ev => { const bb = ev.target.closest("button"); if (!bb) return; if (bb.dataset.x === "go") shareTextOut(cardsShareText([c], !!(s.querySelector("#sp") && s.querySelector("#sp").checked))); s.close(); });
+      }
+    });
+  }
+  // en caisse : plein écran blanc, gros code-barres, code de paiement caché
+  async function cardShow(id) {
+    const c = S().cards.list.find(x => x.id === id); if (!c) return;
+    LU.cardUse(c.id); // tri par usage : compté ici et sur le téléphone relié, jamais en ligne
+    const ph = c.photo ? await LU.cardPhoto(c.id) : null;
+    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+      ${barcodeHtml(c, true)}${c.code ? `<div class="cnum big">${esc(pretty(c.code, c.format))}</div>` : ""}
+      ${ph ? `<img class="cph" src="${URL.createObjectURL(ph)}" alt="Photo de la carte">` : ""}
+      ${c.pay ? `<div class="pay"><span>Code de paiement</span><b id="pv">••••</b><button class="icon-del" data-x="eye" aria-label="Voir le code">${ic("eye", BLUE, 22)}</button></div>` : ""}`, "show");
+    let shown = false;
+    d.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; if (b.dataset.x === "x") d.close(); if (b.dataset.x === "eye") { shown = !shown; d.querySelector("#pv").textContent = shown ? c.pay : "••••"; } });
+  }
+
+  // ------------------------------------------------------------ À propos (comme ui/About.kt)
+  const CHANGES = [
+    ["2.7.2", ["Notes : la couleur se choisit dans le menu ⋮ de la note (plus dans la note ouverte).", "Écran Listes : appui long sur Shopping, To do, Action ou Notes (PC : clic droit) = couleur de toutes les listes de la section.", "Palettes : « Aucune » (retour à l’affichage normal) et « Blanc » partout ; 24 couleurs, 48 pour les cartes de fidélité.", "Mes cartes : nom du magasin toujours écrit en petit en haut à gauche ; carte claire = texte foncé.", "Magasin d’une carte changé : la couleur suit la nouvelle enseigne, et une carte au style de son enseigne prend directement le nouveau logo (l’ancien logo trouvé sur Internet ne reste plus).", "Cartes partagées : leur aspect (couleur, style de l’enseigne) part avec elles. À la réception, deux sections à cocher (en entier ou carte par carte) : « Même numéro : aspect à reprendre » et « Cartes à ajouter »."]],
+    ["2.7.1", ["Appli du téléphone allégée : 39 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.", "Sur téléphone, ListUp s’installe désormais seulement sur les modèles 64 bits (presque tous ceux vendus depuis 2019)."]],
+    ["2.7.0", ["Couleur sur chaque élément : bouton en haut à gauche de la fiche (produit, tâche, action, note) ; « Couleur » dans le menu ⋮ des listes et des groupes ; clic droit sur le titre d’une catégorie.", "Bord foncé + intérieur pâle ; un groupe ou une catégorie colorés colorent tous leurs éléments (la couleur propre d’un élément l’emporte). Couleurs gardées sur ce PC et le téléphone, jamais envoyées aux autres.", "Palette de 24 couleurs, aussi pour les cartes de fidélité."]],
+    ["2.6.10", ["Mes cartes : deux sections, « Utilisées régulièrement » (montrées en caisse 2 fois en 60 jours, la plus utilisée d’abord) puis « Autres » (A→Z), qui se replie. Comptage sur le téléphone et le PC relié seulement.", "Style « comme la vraie carte » : grand logo de l’enseigne au centre, sur sa couleur. Proposé avec un avant / après à l’enregistrement d’une carte ; seule l’adresse du site de l’enseigne part en ligne.", "Lien « Mettre à jour logos et couleurs » en bas de Mes cartes pour les cartes déjà enregistrées."]],
+    ["2.6.9", ["Courses : nouveau rayon Frais (lait et œufs), juste avant Crèmerie."]],
+    ["2.6.8", ["Notes : un titre trop long revient à la ligne dans la page d’écriture et reste visible en entier.", "Page Notes : une note non lue est en gras, une note lue en écriture normale (plus de point rouge)."]],
+    ["2.6.7", ["Écran Listes : le bouton Shopping, To do, Action ou Notes remonte jusqu’à l’étiquette de la section.", "Notes : « Marquer comme non lue » (ou « comme lue ») dans le menu ⋮ d’une note.", "Page Notes : tri Mon ordre / Non lues / Lues à côté de la recherche.", "Recherche : barre « 2 / 7 » avec ▲ ▼ pour passer d’une occurrence à l’autre, surlignée en orange ; la même barre dans la note ouverte."]],
+    ["2.6.6", ["Écran Listes : les notes tiennent sur une seule ligne « Notes : N » (avec le nombre à lire) ; un appui ouvre la page Notes (recherche, titres ou cartes, groupes).", "Notes reste un type de liste : son bouton l’affiche en premier, et « + Nouvelle note » ouvre directement la page d’écriture.", "Page d’écriture d’une note : titre et texte modifiables directement, bouton Valider en haut à droite ; la croix annule. Partager une note : menu ⋮ de la note."]],
+    ["2.6.5", ["Fiche Note : le champ Note prend toute la hauteur de l’écran et le bouton Valider reste au-dessus des boutons du téléphone."]],
+    ["2.6.4", ["Nouveau type de liste : les Notes. Chaque note a un titre et un texte, et s’ouvre en fiche ; le texte s’agrandit sur tout l’écran comme la Description.", "Les notes sont rangées directement dans l’écran Listes (icône Notes à côté de Shopping, To do et Action), avec les groupes ; « + Nouvelle note » en crée une.", "Une note pas encore lue est en gras ; ouverte, elle passe en texte normal. Le nombre « à lire » est en haut de la section.", "Vue « titres seuls » (par défaut) ou en grandes cartes, et recherche d’un mot dans toutes les notes.", "Chaque note affiche sa date de création, celle de la personne qui l’a créée. Une liste refaite à partir d’une autre garde aussi la vraie date de création de ses éléments.", "Description : la double flèche pour l’agrandir est en bas à droite du champ (sur PC aussi)."]],
+    ["2.6.3", ["Description : un appui l’ouvre en grand, sur tout l’écran, pour écrire et relire un long texte ; la croix en haut à droite revient à la fiche (sur PC aussi)."]],
+    ["2.6.2", ["Listes To do et Action : le nombre « à faire » ou « faits » est tout en haut à droite (le chiffre au-dessus du mot), la messagerie juste à côté, à droite.", "Boutons de choix (tris, unités Pièces/Kg/L, personne, Aujourd’hui/Demain…) : ceux qui ne sont pas choisis ont un léger fond bleu, comme la liste sélectionnée.", "Plus de 120 nouvelles enseignes proposées pour le magasin d’une liste ou d’une carte : grands magasins (Galeries Lafayette, Printemps, BHV…), vêtements et chaussures, beauté (Bodyminute…), jouets (Lego…), fleuristes, cinémas (UGC, Pathé…), bricolage, stations-service, restauration rapide et restaurants."]],
+    ["2.6.1", ["Même présentation sur tous les écrans : fond gris-bleu partout, boutons à contour bleu, bouton qui valide une fenêtre en dégradé bleu, gros boutons de même hauteur.",
+      "Supprimer demande toujours une confirmation (produit, tâche, carte, catégorie, liste, groupe) ; dans une fiche, c’est la corbeille rouge en haut à droite, carte comprise.",
+      "Fenêtres sans rien à enregistrer (Groupes, Catégorie, Messages sur PC) : elles se ferment par la croix en haut à droite.",
+      "Cette page : le nom ListUp est collé au logo, la version juste sous « Télécharger ListUp », la Sauvegarde tout en bas.",
+      "PC : fenêtres ListUp à la place des fenêtres grises du navigateur, tous les boutons carrés à la même taille, textes aux mêmes tailles que sur le téléphone."]],
+    ["2.6.0", ["Mes cartes : bouton Partager en haut à droite. Cochez les cartes, puis envoyez-les par WhatsApp, mail… avec ou sans les codes de paiement.",
+      "Une carte reçue s’ajoute à Mes cartes en touchant le lien du message (après confirmation).",
+      "PC : mêmes fonctions et mêmes écrans que le téléphone (À propos, groupes de listes, magasin et logo, ⚠ des conflits, Diffuser mon organisation, journal des connexions, photos dans la fiche, suggestions, Repartir d’une liste, scan par la webcam).",
+      "PC : Mes cartes, chiffrées entre le téléphone et ses PC reliés. Les groupes et l’ordre des listes sont les mêmes sur le téléphone et le PC."]],
+  ];
+  function aboutView() {
+    const [v, lines] = CHANGES.find(c => c[0] === LU.VERSION) || CHANGES[0];
+    const d = overlay(`<button class="aclose" data-x="x" aria-label="Fermer">${ic("x", "#9aa3b5", 24)}</button>
+      <div class="awall"><img src="wallpaper.jpg" alt="ListUp"></div>
+      <div class="abody"><img class="aqr" src="qr.png" alt="QR code de téléchargement" title="Copier le lien de téléchargement" data-x="qr" role="button" tabindex="0">
+        <div class="adl">Télécharger ListUp</div><div class="aver">${esc(LU.VERSION)}</div>
+        <div class="anews"><b>Nouveautés de la version ${esc(v)}</b>${lines.map(l => `<div>•&nbsp;&nbsp;${esc(l)}</div>`).join("")}</div></div>`, "about");
+    d.addEventListener("click", e => {
+      const b = e.target.closest("[data-x]"); if (!b) return;
+      if (b.dataset.x === "x") d.close();
+      if (b.dataset.x === "qr") shareTextOut("📲 ListUp, l’appli de listes partagées (Android) :\nhttps://pascalcharleslevy-lang.github.io/liste-courses-partagee/");
+    });
+  }
+
+  // cartes reçues par la page « carte » (même site) ou collées
+  function checkImport() {
+    let f = null; try { f = localStorage.getItem("listup-pc-import"); localStorage.removeItem("listup-pc-import"); } catch {}
+    const cs = f && parseCardLink("carte#" + f); if (cs) receiveCards(cs);
+  }
   document.addEventListener("paste", e => {
     if (e.target.closest && e.target.closest("input,textarea")) return;
     const t = e.clipboardData && e.clipboardData.getData("text"); const cs = parseCardLink(t);
