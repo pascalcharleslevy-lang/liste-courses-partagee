@@ -399,6 +399,13 @@ fun App() {
         }
         return
     }
+    // « Ticket lu » (2.7.6) : vraie page, pour que « Tout accepter » reste au-dessus de la barre du téléphone
+    val receiptReq by ReceiptReview
+    receiptReq?.let { rq ->
+        SystemBack { ReceiptReview.value = null }
+        ReceiptPage(rq) { ReceiptReview.value = null }
+        return
+    }
     // page Notes (2.6.6) : ouverte par la ligne « Notes : N » de l'écran Listes
     var notesOpen by NotesOpen
     if (notesOpen) {

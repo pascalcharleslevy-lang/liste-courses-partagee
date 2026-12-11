@@ -1400,6 +1400,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.7.6", ["Tickets de caisse : noms des articles nettoyés (poids, contenances, codes retirés) ; un article qui n’est pas dans les produits pris est ajouté, coché d’office. « À vérifier » seulement quand la lecture est douteuse ou que l’article ressemble à moitié à un produit pris.", "« Ticket lu » : nombre et total des articles présentés, comparés au nombre d’articles et au TOTAL du ticket. En cas d’écart, section « Non pris en compte » : lignes avec prix écartées (bouton Ajouter) et montant non retrouvé.", "Un article acheté en plusieurs exemplaires (« 4 × ») est ajouté avec sa quantité."]],
     ["2.7.5", ["Tickets de caisse : lecture plus tolérante (prix collé au code TVA, « % » parasite, arrêt à la ligne TOTAL) ; les photos de ticket prises au téléphone sont gardées en grand et dans le bon sens pour pouvoir être lues.", "« Reconnaître les produits » propose toujours de choisir la photo ou le document PDF à lire.", "Photos et documents : petite croix sur chacun pour le supprimer (après confirmation), chez tous les participants.", "Fenêtres : croix pour annuler en haut à gauche, coche verte pour valider en haut à droite ; plus de boutons Annuler / Enregistrer en bas.", "Palettes : « Pas de couleur » (rond barré) et Blanc sont deux ronds de la grille, comme les autres couleurs."]],
     ["2.7.4", ["Notes : verrouillage par un code à 4 chiffres (menu ⋮ de la note › Verrouiller). Cadenas sur la note, texte caché, code demandé pour l’ouvrir ; alerte si on essaie de la partager.", "Shopping list : « Reconnaître les produits » dans Joindre des documents. La photo du ticket est lue sur ce PC (rien n’est envoyé) : les produits pris sont complétés (catégorie, « Prix au jj/mm/aaaa : 3,50 € » ajouté à leur Description), ceux qui manquent sont ajoutés. Lecture incertaine : confirmation ligne par ligne, ou « Tout accepter ».", "Catégories : menu ⋯ à droite du titre pour choisir la couleur (remplace le clic droit).", "Une catégorie vidée par un déplacement ou par la validation d’un produit disparaît ; un produit décoché de Pris ou remis depuis Reportés revient avec sa catégorie.", "Le haut des pages reste fixe (jusqu’au bouton « + Ajouter ») : seul le contenu défile.", "Listes : bouton « + Groupe » retiré (un groupe se crée par le menu ⋮ d’une liste › Nouveau groupe…), boutons de type sur toute la largeur. Étiquette Notes présentée comme les listes, sa couleur ne colore plus les notes."]],
     ["2.7.3", ["« + Nouvelle catégorie » retiré : une catégorie se crée dans la fiche du produit (Catégorie › Nouvelle catégorie).", "Écran Listes : « Partager » dans le menu ⋮ de chaque liste.", "Partager une liste envoie aussi ses couleurs du moment (liste, produits, catégories) ; le nouveau participant les reçoit. Les changements de couleur suivants restent sur ce PC et votre téléphone.", "« Diffuser mon organisation de liste » envoie aussi les couleurs. À l’arrivée, cases à cocher : « Organisation » et/ou « Couleurs »."]],
@@ -1722,12 +1723,18 @@
     const cur = curList() && curList().id === st.id ? curList() : st;
     const cart = cur.items.filter(x => x.status === "cart");
     const date = r.date || new Date(t.at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
-    let ps = LUReceipt.propose(r, cart);
-    // un article sans produit alors qu'il reste des produits pris non rapprochés : peut-être l'un d'eux, à confirmer
-    const left = cart.filter(x => !ps.some(p => p.itemId === x.id)).length;
-    ps = ps.map(p => !p.itemId && left > 0 ? Object.assign({}, p, { sure: false }) : p);
-    if (ps.every(p => p.sure)) toast(receiptSummary(applyReceipt(cur, ps, date)));
-    else receiptDialog(cur, date, ps, cart);
+    // 2.7.6 (choix de Pascal) : un article sans produit pris est ajouté, coché d'office ;
+    // « à vérifier » seulement si la lecture est douteuse ou s'il ressemble à moitié à un produit pris
+    const ps = LUReceipt.propose(r, cart);
+    if (ps.every(p => p.sure) && !rcGap(r, r.lines)) toast(receiptSummary(applyReceipt(cur, ps, date)) + (r.total != null ? ` Total du ticket retrouvé : ${eur(r.total)}.` : ""));
+    else receiptDialog(cur, date, ps, cart, r);
+  }
+  /** Euros à la française : 12,30 € (−0,50 € pour une remise). */
+  function eur(d) { const c = Math.round(Math.abs(d) * 100); return (d < 0 && c ? "−" : "") + Math.floor(c / 100) + "," + String(c % 100).padStart(2, "0") + " €"; }
+  /** Écart entre les articles présentés et le total (ou le nombre d'articles) du ticket. */
+  function rcGap(r, lines) {
+    const sum = lines.reduce((a, l) => a + l.price, 0), n = lines.reduce((a, l) => a + (l.qty || 1), 0);
+    return (r.total != null && Math.abs(r.total - sum) >= 0.01) || (r.count != null && r.count !== n);
   }
   function applyReceipt(st, ps, date) {
     let done = 0, added = 0;
@@ -1741,7 +1748,7 @@
     }
     for (const p of ps.filter(p => !p.itemId)) {
       const name = String(p.name || "").trim(); if (!name) continue;
-      const nid = LU.addItem(st.id, { name, qty: 1, unit: "piece", brand: LUReceipt.priceNote(p.line.price, date) });
+      const nid = LU.addItem(st.id, { name, qty: p.line.qty || 1, unit: "piece", brand: LUReceipt.priceNote(p.line.price, date) });
       LU.setStatus(st.id, nid, "cart"); added++;
     }
     return [done, added];
@@ -1750,29 +1757,57 @@
     const a = done ? `${done} produit${done > 1 ? "s" : ""} complété${done > 1 ? "s" : ""}` : "", b = added ? `${added} ajouté${added > 1 ? "s" : ""} aux produits pris` : "";
     return "Ticket lu : " + ([a, b].filter(Boolean).join(", ") || "rien à changer") + ".";
   }
-  /** Confirmation ligne par ligne (lignes sûres cochées, les autres « à vérifier »), « Valider » ou « Tout accepter ». */
-  function receiptDialog(st, date, ps, cart) {
+  /**
+   * « Ticket lu » : une ligne par article (lignes sûres cochées, les autres « à vérifier »), coche verte en haut
+   * = valider les lignes cochées, « Tout accepter » en bas ; en tête articles présentés / ticket (2.7.6) ;
+   * en cas d'écart, « Non pris en compte » : lignes avec prix écartées (ajoutables) et montant non retrouvé.
+   */
+  function receiptDialog(st, date, ps, cart, r0) {
     const rows = ps.map(p => ({ p: Object.assign({}, p), on: p.sure }));
+    const skipped = (r0.skipped || []).slice();
     const opt = (r) => `<option value="">Nouveau produit</option>` + cart.map(x => `<option value="${x.id}" ${r.p.itemId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("");
-    const draw = () => rows.map((r, i) => `<div class="rcrow" data-i="${i}"><input type="checkbox" data-r="on" ${r.on ? "checked" : ""} aria-label="Accepter">
-      <div class="rct"><small>${esc(r.p.line.name)} · ${esc(LUReceipt.priceNote(r.p.line.price, date).split(": ")[1])}</small>
+    const head = () => {
+      const lines = rows.map(r => r.p.line), sum = lines.reduce((a, l) => a + l.price, 0), n = lines.reduce((a, l) => a + (l.qty || 1), 0), gap = rcGap(r0, lines);
+      const tk = [r0.count != null ? String(r0.count) : "", r0.total != null ? eur(r0.total) : ""].filter(Boolean).join(" · ");
+      return `<div class="muted">Prix au ${esc(date)} · ${rows.filter(r => !r.p.sure).length} à vérifier · ${rows.filter(r => r.on).length} cochées</div>
+        <div class="rctot"><span>Articles présentés</span><b>${n} · ${eur(sum)}</b></div>
+        ${tk ? `<div class="rctot"><span>Ticket</span><b class="${gap ? "bad" : "good"}">${tk}</b></div>` : `<div class="rctot muted">Total du ticket non lu</div>`}`;
+    };
+    const draw = () => {
+      const lines = rows.map(r => r.p.line), sum = lines.reduce((a, l) => a + l.price, 0), n = lines.reduce((a, l) => a + (l.qty || 1), 0);
+      let h = rows.map((r, i) => `<div class="rcrow" data-i="${i}"><input type="checkbox" data-r="on" ${r.on ? "checked" : ""} aria-label="Accepter">
+      <div class="rct"><small>${esc(r.p.line.name)} · ${(r.p.line.qty || 1) > 1 ? r.p.line.qty + " × " : ""}${eur(r.p.line.price)}</small>
       <div class="rcsel"><select data-r="to">${opt(r)}</select>${r.p.itemId ? "" : `<input type="text" data-r="name" value="${esc(r.p.name)}" placeholder="Nom du nouveau produit">`}</div>
       ${r.p.sure ? "" : `<span class="rcwarn">${ic("warn", "#c2410c", 16)} À vérifier</span>`}</div></div>`).join("");
+      if (rcGap(r0, lines)) {
+        h += `<div class="rcsec">Non pris en compte</div>` + skipped.map((l, j) => `<div class="rcrow"><div class="rct"><small>${esc(l.raw || l.name)}</small><b>${eur(l.price)}${l.price < 0 ? " · remise" : ""}</b></div>${l.price > 0 ? `<button class="btn-line" data-add="${j}">Ajouter</button>` : ""}</div>`).join("");
+        const lost = r0.total != null ? r0.total - sum - skipped.reduce((a, l) => a + l.price, 0) : 0;
+        if (Math.abs(lost) >= 0.01) h += `<div class="rcrow"><div class="rct">Montant non retrouvé sur le ticket</div><b class="bad">${eur(lost)}</b></div>`;
+        if (r0.count != null && r0.count !== n) h += `<div class="muted">Le ticket compte ${r0.count} articles, ${n} sont présentés.</div>`;
+      }
+      return h;
+    };
     const d = overlay(`<div class="dh"><h2>Ticket lu</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
-      <div class="muted">Prix au ${esc(date)} · ${rows.filter(r => !r.p.sure).length} à vérifier</div><div class="rclist">${draw()}</div>
-      <div class="acts"><button class="btn-line" data-x="sel">Valider (<span id="rcn">${rows.filter(r => r.on).length}</span>)</button><button class="btn-grad" data-x="all">Tout accepter</button></div>`, "rcdlg");
-    const list = d.querySelector(".rclist"), cnt = () => d.querySelector("#rcn").textContent = rows.filter(r => r.on).length;
+      <div class="rchead">${head()}</div><div class="rclist">${draw()}</div>
+      <div class="acts"><button class="btn-grad" data-x="ok">Valider les lignes cochées</button><button class="btn-grad" data-x="all">Tout accepter</button></div>`, "rcdlg");
+    const list = d.querySelector(".rclist"), hd = d.querySelector(".rchead");
+    const redraw = () => { list.innerHTML = draw(); hd.innerHTML = head(); };
     list.addEventListener("change", e => {
-      const row = e.target.closest(".rcrow"); if (!row) return; const r = rows[+row.dataset.i], k = e.target.dataset.r;
+      const row = e.target.closest(".rcrow"); if (!row || row.dataset.i == null) return; const r = rows[+row.dataset.i], k = e.target.dataset.r;
       if (k === "on") r.on = e.target.checked;
       if (k === "to") { const x = cart.find(c => c.id === e.target.value); r.p.itemId = x ? x.id : null; r.p.name = x ? x.name : LUReceipt.niceName(r.p.line.name); r.p.sure = true; r.on = true; list.innerHTML = draw(); }
-      cnt();
+      hd.innerHTML = head();
     });
     list.addEventListener("input", e => { if (e.target.dataset.r !== "name") return; const r = rows[+e.target.closest(".rcrow").dataset.i]; r.p.name = cap(e.target.value); r.on = true; });
+    list.addEventListener("click", e => {
+      const b = e.target.closest("[data-add]"); if (!b) return;
+      const l = skipped.splice(+b.dataset.add, 1)[0];
+      rows.push({ p: { line: l, itemId: null, name: LUReceipt.niceName(l.name) || "Article", sure: false }, on: true }); redraw();
+    });
     d.addEventListener("click", e => {
       const b = e.target.closest("[data-x]"); if (!b) return;
       const x = b.dataset.x; d.close();
-      if (x === "sel") toast(receiptSummary(applyReceipt(st, rows.filter(r => r.on).map(r => r.p), date)));
+      if (x === "ok") toast(receiptSummary(applyReceipt(st, rows.filter(r => r.on).map(r => r.p), date)));
       if (x === "all") toast(receiptSummary(applyReceipt(st, rows.map(r => r.p), date)));
     });
   }

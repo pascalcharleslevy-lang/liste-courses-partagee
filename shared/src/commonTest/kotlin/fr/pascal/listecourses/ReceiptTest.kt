@@ -58,6 +58,26 @@ class ReceiptTest {
         )
     }
 
+    /** 2.7.6 : noms nettoyés, total et nombre d'articles, lignes écartées, nouveaux produits sûrs. */
+    @Test
+    fun nomsTotauxEcarts() {
+        assertEquals("Alus ultra ailet long", Receipt.niceName("ALUS ULTRA AILET, LONG+ X26,1P"))
+        assertEquals("Sac congelation curseur moy", Receipt.niceName("SAC CONGELATION,CURSEUR MOY,15P"))
+        assertEquals("20 oeufs fr.sol djp odnv", Receipt.niceName("20 OEUFS FR.SOL,DJP ODNV,1.26KG"))
+        assertEquals("Nutella", Receipt.niceName("NUTELLA T.1000.,1KG"))
+        assertEquals("Jld pae doree mors droit", Receipt.niceName("JLD - PAE DOREE MORS DROIT"))
+        val r = Receipt.parse(listOf("LAIT DEMI ECR 1L  1,05", "REMISE FIDELITE  -0,50", "CARTE CADEAU  10,00", "POMMES", "3 x 1,00  3,00", "Total 5 articles  13,55", "CB  13,55"))
+        assertEquals(13.55, r.total); assertEquals(5, r.count)
+        assertEquals(listOf(Triple("LAIT DEMI ECR 1L", 1.05, 1), Triple("POMMES", 3.0, 3)), r.lines.map { Triple(it.name, it.price, it.qty) })
+        assertEquals(listOf(-0.5, 10.0), r.skipped.map { it.price })
+        val p = Receipt.propose(
+            Receipt.Read(listOf(Receipt.Line("SAC CONGELATION,CURSEUR MOY,15P", 1.49, ""), Receipt.Line("OVAL DEMAQ SENSIT", 4.22, "")), null),
+            listOf(item("a", "Lait"), item("b", "Oval coton")),
+        )
+        assertNull(p[0].itemId); assertTrue(p[0].sure)
+        assertEquals("b", p[1].itemId); assertFalse(p[1].sure)
+    }
+
     @Test
     fun rapprochement() {
         val r = Receipt.Read(listOf(Receipt.Line("LAIT DEMI ECR 1L", 1.05, ""), Receipt.Line("BAGUETTE TRADITION", 1.1, ""), Receipt.Line("CAFE MOULU ARABICA", 3.5, "")), "11/12/2026")

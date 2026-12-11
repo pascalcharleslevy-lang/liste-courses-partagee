@@ -105,7 +105,7 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         )
                     }
                     Column(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp, start = 16.dp, end = 16.dp),
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp, start = 16.dp, end = 16.dp), // 2.7.6 : au-dessus de la barre du téléphone
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         when {

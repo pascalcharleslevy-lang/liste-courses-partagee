@@ -46,6 +46,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.6" to listOf(
+            "Tickets de caisse : noms des articles nettoyés (poids, contenances, codes retirés) ; un article qui n’est pas dans les produits pris est ajouté, coché d’office. « À vérifier » seulement quand la lecture est douteuse ou que l’article ressemble à moitié à un produit pris.",
+            "« Ticket lu » : nombre et total des articles présentés, comparés au nombre d’articles et au TOTAL du ticket. En cas d’écart, section « Non pris en compte » : lignes avec prix écartées (bouton Ajouter) et montant non retrouvé.",
+            "« Ticket lu » s’ouvre en vraie page : le bouton « Tout accepter » n’est plus caché par la barre du téléphone. Scanner une fiche : boutons du bas remontés aussi.",
+            "Un article acheté en plusieurs exemplaires (« 4 × ») est ajouté avec sa quantité.",
+        ),
         "2.7.5" to listOf(
             "Tickets de caisse : la photo d’un ticket est gardée en grand et dans le bon sens, pour pouvoir la lire (avant, elle était trop réduite et rien n’était reconnu). Lecture plus tolérante (prix collé au code TVA, « % » parasite, arrêt à la ligne TOTAL).",
             "« Reconnaître les produits » propose toujours de choisir la photo ou le document PDF à lire.",

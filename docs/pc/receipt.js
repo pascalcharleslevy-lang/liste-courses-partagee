@@ -34,10 +34,10 @@
   const notItem = n => { const f = " " + words(n).join(" ") + " "; return NOT_ITEM.some(w => f.includes(" " + w + " ")); };
   const trimCh = (s, chs) => { let a = 0, b = s.length; while (a < b && chs.includes(s[a])) a++; while (b > a && chs.includes(s[b - 1])) b--; return s.slice(a, b); };
 
-  /** Lignes → { lines: [{ name, price, raw }], date: "jj/mm/aaaa" | null }. */
+  /** Lignes → { lines: [{ name, price, raw, qty }], date: "jj/mm/aaaa" | null, total, count, skipped } (2.7.6 : total, nombre d'articles, lignes écartées). */
   function parse(rowsIn) {
-    let date = null, pending = null;
-    const out = [];
+    let date = null, pending = null, total = null, count = null;
+    const out = [], skipped = [];
     for (const raw0 of rowsIn) {
       const raw = String(raw0).replace(/ /g, " ").trim();
       if (date == null) { const m = dateRe.exec(raw); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; if (+m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12 && +y >= 2000 && +y <= 2100) date = `${m[1]}/${m[2]}/${y}`; } }
@@ -54,23 +54,35 @@
       name = trimCh(name, " -*:.€").replace(/\s{2,}/g, " ");
       // 2.7.5 : après la ligne TOTAL, plus aucun article (paiement, TVA, bons de réduction…)
       const all = " " + words(raw.slice(0, m.index)).join(" ") + " ";
-      if (all.includes(" total ") && !all.includes(" sous total ") && !all.includes(" s total ")) break;
       const ws = all.trim().split(" ");
-      if (ws.some(w => w.startsWith("tot")) && ws.some(w => w.includes("rtic"))) break; // « Tots! 53 érticlgs » mal lu
-      if (price <= 0) continue;
+      if ((all.includes(" total ") && !all.includes(" sous total ") && !all.includes(" s total ")) ||
+        (ws.some(w => w.startsWith("tot")) && ws.some(w => w.includes("rtic")))) { // « Tots! 53 érticlgs » mal lu
+        total = price; const c = /(\d+)\s*\S*rtic/.exec(all); count = c ? parseInt(c[1], 10) : null;
+        break;
+      }
+      if (price <= 0) { skipped.push({ name: name || raw, price: -Math.abs(price), raw, qty: 1 }); continue; }
+      const n = q ? Math.min(99, Math.max(1, parseInt(q[1], 10) || 1)) : 1;
       if (letters(name) < 3) {
-        if (pending) out.push({ name: pending, price, raw: pending + " / " + raw });
-        else if (q && out.length) { const l = out[out.length - 1]; out[out.length - 1] = { name: l.name, price, raw: l.raw + " / " + raw }; }
+        if (pending) out.push({ name: pending, price, raw: pending + " / " + raw, qty: n });
+        else if (q && out.length) { const l = out[out.length - 1]; out[out.length - 1] = { name: l.name, price, raw: l.raw + " / " + raw, qty: n }; }
+        else skipped.push({ name: raw, price, raw, qty: 1 });
         pending = null; continue;
       }
       pending = null;
-      if (notItem(name)) continue;
-      out.push({ name, price, raw });
+      if (notItem(name)) { skipped.push({ name, price, raw, qty: 1 }); continue; }
+      out.push({ name, price, raw, qty: n });
     }
-    return { lines: out, date };
+    return { lines: out, date, total, count, skipped };
   }
 
-  const niceName = s => { const t = String(s).toLowerCase().replace(/\s{2,}/g, " ").trim(); return t.charAt(0).toUpperCase() + t.slice(1); };
+  // 2.7.6 : sans poids, contenances ni codes de lot, sans virgules (comme Receipt.niceName)
+  const niceName = s => {
+    const toks = String(s).replace(/[,;()|]/g, " ").split(/\s+/).filter(t => t.trim());
+    const kept = toks.filter((t, i) => { const bare = trimCh(t, ".+-*/'"); if (!bare) return false; if (i === 0 && /^\d+$/.test(bare)) return true; return !/\d/.test(bare); })
+      .map(t => trimCh(t, "+-*.'")).filter(Boolean);
+    const t = (kept.length ? kept : toks).join(" ").toLowerCase().trim();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
   const priceNote = (price, date) => { const c = Math.round(price * 100); return `Prix au ${date} : ${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} €`; };
   function score(itemName, ticketName) {
     const a = words(itemName).filter(w => !STOP.has(w) && w.length >= 2), b = words(ticketName).filter(w => !STOP.has(w) && w.length >= 2);
@@ -81,8 +93,8 @@
   }
   function clean(name) {
     const l = letters(name);
-    const odd = [...name].filter(c => !/[\p{L}\p{N}]/u.test(c) && !" '-./%".includes(c)).length;
-    return l >= 4 && l >= name.length * 0.6 && odd <= 1;
+    const odd = [...name].filter(c => !/[\p{L}\p{N}]/u.test(c) && !" '-./%,+()".includes(c)).length;
+    return l >= 3 && l >= name.replace(/ /g, "").length * 0.5 && odd <= 1;
   }
   /** Propositions { line, itemId, name, sure } (cart : produits pris { id, name }). */
   function propose(read, cart) {
@@ -91,7 +103,13 @@
     pairs.sort((a, b) => b[2] - a[2]);
     const byLine = new Map(), used = new Set();
     for (const [i, x, s] of pairs) if (!byLine.has(i) && !used.has(x.id)) { byLine.set(i, [x, s]); used.add(x.id); }
-    return read.lines.map((l, i) => { const m = byLine.get(i); return m ? { line: l, itemId: m[0].id, name: m[0].name, sure: m[1] >= 0.999 } : { line: l, itemId: null, name: niceName(l.name), sure: clean(l.name) }; });
+    return read.lines.map((l, i) => {
+      const m = byLine.get(i);
+      if (m) return { line: l, itemId: m[0].id, name: m[0].name, sure: m[1] >= 0.999 };
+      // 2.7.6 : nouveau produit sûr s'il est bien lu, sauf s'il ressemble à moitié à un produit pris resté sans ticket
+      const half = cart.some(x => !used.has(x.id) && score(x.name, l.name) >= 0.3);
+      return { line: l, itemId: null, name: niceName(l.name), sure: clean(l.name) && !half };
+    });
   }
 
   const api = { rows, parse, propose, priceNote, niceName, score };
