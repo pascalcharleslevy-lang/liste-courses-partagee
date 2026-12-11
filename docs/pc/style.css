@@ -363,3 +363,18 @@ mark.cur { background: #ff8a00; color: #fff; }
 .pal button.none { background: #fff; border: 1.5px solid #c9cfdc; color: #9aa1b3; font-size: 20px; }
 .colors { flex-wrap: wrap; }
 .dh .colbtn + h2 { flex: 1; }
+/* 2.7.2 : palette « Aucune » + « Blanc », 48 couleurs pour les cartes, cartes claires */
+.palspec { display: flex; gap: 8px; margin-top: 8px; }
+.palspec button { flex: 1; height: 40px; border-radius: 12px; border: 1.5px solid #c9cfdc; background: #fff; font: 500 13px Roboto, sans-serif; color: #3d4459; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.palspec button.on { border: 2.5px solid var(--blue); }
+.palspec i { width: 18px; height: 18px; border-radius: 50%; display: inline-block; border: 1.5px solid #c9cfdc; font-style: normal; font-size: 12px; line-height: 15px; color: #9aa1b3; text-align: center; }
+.pal { grid-template-columns: repeat(6, 1fr); }
+.pal.p48 { grid-template-columns: repeat(8, 1fr); gap: 7px; }
+.ctile.lightc, .cardbtn.lightc { color: #1b1f2a; box-shadow: inset 0 0 0 1px #d5dae5; }
+.ctile.lightc .chk { border-color: #d5dae5; }
+.ctile.lightc .ced { background: rgba(27,31,42,.10); }
+.ctile.brand .cname { position: absolute; left: 10px; top: 8px; right: 62px; font-size: 11px; font-weight: 600; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctile.brand > .slogo { top: calc(50% + 4px); }
+.ccolor { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 4px 0; cursor: pointer; font: inherit; }
+.ccolor span { flex: 1; text-align: left; font-size: 13px; color: #5d6680; }
+.ccolor i { width: 64px; height: 36px; border-radius: 8px; display: block; }

@@ -599,6 +599,8 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     var groupMenu by remember { mutableStateOf<String?>(null) }
     var groupDialog by remember { mutableStateOf<Pair<String, String>?>(null) } // (action, groupe) : rename / delete
     var groupText by remember { mutableStateOf("") }
+    // appui long sur l'étiquette d'une section (Shopping, To do, Action, Notes) : couleur de toutes ses listes (2.7.2)
+    var sectionColor by remember { mutableStateOf<String?>(null) }
     // page Notes : notes dans l'ordre affiché (tri, sans groupe d'abord puis groupes), et leurs occurrences du mot cherché
     fun sortNotes(ns: List<ListState>) = when (noteSort) {
         "unread" -> ns.sortedBy { !Repo.noteUnread(it, notesRead) }
@@ -663,7 +665,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             if (isNotes && !notesOnly) {
                 if (allOfKind.isEmpty() && layout.first != "note") continue
                 item(key = "sec:note") {
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp).sectionColor(kind) { sectionColor = it }, verticalAlignment = Alignment.CenterVertically) {
                         Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue)
@@ -676,7 +678,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             val searching = isNotes && (noteQuery.isNotBlank() || noteSort != "mine")
             val ofKind = if (isNotes && notesOnly) shownNotes else allOfKind
             if (!notesOnly) item(key = "sec:$kind") {
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp).sectionColor(kind) { sectionColor = it }, verticalAlignment = Alignment.CenterVertically) {
                     Icon(kindIcon(kind), null, tint = CartBlue, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(kindTitle(kind).uppercase(), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
@@ -761,6 +763,14 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
     }
     if (creating) NewListDialog(lists, layout.first, onDone = { creating = false }, onOpen = onOpen)
     if (grouping) GroupDialog(arranged, onDelete = { g -> groupDialog = "delete" to g }) { grouping = false }
+    sectionColor?.let { k ->
+        ColorDialog("Couleur · ${kindTitle(k)}", Colors.of(Colors.sectionKey(k)), onPick = { c ->
+            // toutes les listes de la section la prennent : leurs couleurs propres sont retirées
+            lists.filter { it.kindKey == k }.forEach { Colors.set(Colors.listKey(it.id), null) }
+            Colors.set(Colors.sectionKey(k), c)
+            sectionColor = null
+        }) { sectionColor = null }
+    }
     groupDialog?.let { (action, g) ->
         val inside = arranged.filter { layout.groupOf[it.id] == g }
         // couleur d'un groupe : toutes ses listes la prennent, pas le titre (2.6.8)
@@ -1880,6 +1890,10 @@ private fun isShared(list: ListState) = list.members.any { it.active && it.dev !
 /** Les 3 types de listes, dans l'ordre par défaut de l'écran Listes. */
 private val KINDS = listOf("shop", "todo", "action", "note")
 private fun kindIcon(k: String) = when (k) { "todo" -> Icons.Filled.Checklist; "action" -> CircleA; "note" -> Icons.Filled.Description; else -> Icons.Filled.ShoppingCart }
+/** Appui long sur l'étiquette d'une section de l'écran Listes : choisir sa couleur. */
+private fun Modifier.sectionColor(kind: String, onLong: (String) -> kotlin.Unit): Modifier =
+    combinedClickable(onClickLabel = null, onLongClickLabel = "Couleur", onLongClick = { onLong(kind) }) {}
+
 private fun kindTitle(k: String) = when (k) { "todo" -> "To do"; "action" -> "Action"; "note" -> "Notes"; else -> "Shopping" }
 
 private fun memberName(list: ListState, dev: String) = list.members.firstOrNull { it.dev == dev }?.name ?: "?"
@@ -2700,6 +2714,11 @@ private fun NoteRow(
                         text = { Text("Sortir de « $group »") }, leadingIcon = { Icon(Icons.Filled.NorthEast, null) },
                         onClick = { menu = false; Repo.setListGroup(l.id, null) },
                     )
+                    // couleur de la note : choisie ici, pas dans la note ouverte (2.7.2)
+                    DropdownMenuItem(
+                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        onClick = { menu = false; dialog = "color" },
+                    )
                     DropdownMenuItem(
                         text = { Text("Partager") }, leadingIcon = { Icon(Icons.Filled.PersonAdd, null) },
                         onClick = { menu = false; NoteShare.value = l.id },
@@ -2713,6 +2732,7 @@ private fun NoteRow(
         }
     }
     when (dialog) {
+        "color" -> ColorDialog("Couleur de « $nm »", Colors.of(Colors.listKey(l.id), colors), onPick = { Colors.set(Colors.listKey(l.id), it); dialog = null }) { dialog = null }
         "group" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Nouveau groupe") },
@@ -2769,10 +2789,6 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
     var text by remember(list?.id) { mutableStateOf(list?.text ?: "") }
     val seenNow by Repo.seen.collectAsState()
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    // couleur de la note (2.6.8), propre à ce téléphone : enregistrée avec Valider
-    var color by remember(list?.id) { mutableStateOf(list?.let { Colors.of(Colors.listKey(it.id)) }) }
-    var colorPick by remember { mutableStateOf(false) }
-    if (colorPick) ColorDialog("Couleur", color, onPick = { color = it; colorPick = false }) { colorPick = false }
     // ouverte = lue (et encore lue si quelqu'un la change pendant qu'elle est ouverte)
     LaunchedEffect(list?.id, list?.noteEdits) { list?.let { Repo.markNoteRead(it) } }
     // nouvelle note : clavier ouvert tout de suite dans le texte
@@ -2781,14 +2797,12 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
         val t = title.trim()
         if (list == null) {
             if (t.isNotEmpty() || text.isNotBlank()) {
-                val id = Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
-                Colors.set(Colors.listKey(id), color)
+                Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
                 platform.listsChanged()
             }
         } else {
             if (t.isNotEmpty() && t != list.name) Repo.rename(list.id, t)
             Repo.setNoteText(list.id, text)
-            Colors.set(Colors.listKey(list.id), color)
         }
         onClose()
     }
@@ -2797,7 +2811,6 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
     Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             CloseX(onClose, label = "Annuler")
-            ColorButton(color) { colorPick = true }
             Spacer(Modifier.width(10.dp))
             Text(if (list == null) "Nouvelle note" else "Note", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
             if (list != null && isShared(list)) IconButton(onClick = onChat) {

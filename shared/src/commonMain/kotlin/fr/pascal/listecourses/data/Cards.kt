@@ -40,9 +40,8 @@ data class LoyaltyCard(
  * ni dans la sauvegarde Google (exclus dans res/xml/backup_rules.xml et data_extraction_rules.xml).
  */
 object Cards {
-    /** Couleurs proposées pour une carte. */
-    /** Couleurs proposées pour une carte : la palette commune de 24 (2.6.8). */
-    val COLORS get() = Colors.PALETTE
+    /** Couleurs proposées pour une carte : la palette de 48 (2.7.2). */
+    val COLORS get() = Colors.PALETTE48
 
     private lateinit var file: PFile
     private lateinit var photoDir: PFile

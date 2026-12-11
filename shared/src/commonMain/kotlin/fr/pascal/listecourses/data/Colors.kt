@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Couleurs choisies par l'utilisateur (2.6.8) : propres à ce téléphone et à ses PC reliés, jamais envoyées aux autres participants.
- * Clés : « i:liste:élément », « l:liste » (liste ou note), « g:groupe », « c:catégorie ». Valeur 0 = aucune couleur.
+ * Clés : « i:liste:élément », « l:liste » (liste ou note), « g:groupe », « c:catégorie », « k:section ». Valeur 0 = aucune couleur.
  * Chaque choix garde sa date : entre le téléphone et un PC, le plus récent gagne.
  */
 object Colors {
@@ -20,6 +20,25 @@ object Colors {
         0xFF1098AD, 0xFF0CA678, 0xFF087F5B, 0xFF2F9E44, 0xFF74B816, 0xFFC9C400,
         0xFFFAB005, 0xFFE67700, 0xFFF76707, 0xFF8D5524, 0xFF868E96, 0xFF212529,
     )
+
+    /** Blanc (2.7.2) : proposé en plus de la palette, partout ; bord gris clair. */
+    const val WHITE: Long = 0xFFFFFFFF
+
+    /** Palette des cartes de fidélité (2.7.2, choix de Pascal) : 48 couleurs rangées par teinte, gris à la fin. */
+    val PALETTE48: List<Long> = listOf(
+        0xFFFF8787, 0xFFFF6B6B, 0xFFE03131, 0xFFA51D1D, 0xFF7A1F2B, 0xFFC4552B, 0xFFFFA94D, 0xFFF76707,
+        0xFFE67700, 0xFF8D5524, 0xFF5C3A1E, 0xFFC29A5B, 0xFFFAB005, 0xFFD4A017, 0xFFC9C400, 0xFF7D7A3A,
+        0xFF94D82D, 0xFF74B816, 0xFF5C7A1F, 0xFF2F9E44, 0xFF38D9A9, 0xFF12B886, 0xFF0CA678, 0xFF087F5B,
+        0xFF22B8CF, 0xFF1098AD, 0xFF0B7285, 0xFF4DABF7, 0xFF1C7ED6, 0xFF4A6FA5, 0xFF1864AB, 0xFF748FFC,
+        0xFF3B4BC0, 0xFF2A4BC8, 0xFF1B2A6B, 0xFFB197FC, 0xFF7048E8, 0xFFCC5DE8, 0xFF9C36B5, 0xFF862E9C,
+        0xFF5A1F5C, 0xFFFAA2C1, 0xFFF06595, 0xFFD6336C, 0xFFC2255C, 0xFF868E96, 0xFF6C7A91, 0xFF212529,
+    )
+
+    /** Couleur claire (blanc, pastels) : texte foncé par-dessus. */
+    fun light(c: Long): Boolean {
+        val r = (c shr 16) and 0xFF; val g = (c shr 8) and 0xFF; val b = c and 0xFF
+        return 0.299 * r + 0.587 * g + 0.114 * b > 200
+    }
 
     data class Pick(val c: Long, val at: Long)
 
@@ -41,6 +60,8 @@ object Colors {
     fun listKey(listId: String) = "l:$listId"
     fun groupKey(g: String) = "g:$g"
     fun catKey(c: String) = "c:$c"
+    /** Section de l'écran Listes (2.7.2) : « shop », « todo », « action » ou « note ». */
+    fun sectionKey(k: String) = "k:$k"
 
     /** Couleur choisie pour [key] (null : aucune). */
     fun of(key: String, m: Map<String, Pick> = _all.value): Long? = m[key]?.c?.takeIf { it != 0L }

@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.pascal.listecourses.data.Brand
 import fr.pascal.listecourses.data.Cards
+import fr.pascal.listecourses.data.Colors
 import fr.pascal.listecourses.data.ListState
 import fr.pascal.listecourses.data.LoyaltyCard
 import fr.pascal.listecourses.data.Repo
@@ -115,6 +116,14 @@ private val Muted = Color(0xFF5D6680)
 private val Pale = Color(0xFFEEF2FD)
 
 private fun cardColor(c: LoyaltyCard) = Color(c.color)
+
+/** Texte sur la carte : foncé sur une carte claire (blanc, pastels ; 2.7.2), sinon blanc. */
+private fun cardInk(c: LoyaltyCard) = if (Colors.light(c.color)) Color(0xFF1B1F2A) else Color.White
+private fun Modifier.cardEdge(c: LoyaltyCard, shape: androidx.compose.ui.graphics.Shape) =
+    if (Colors.light(c.color)) border(1.dp, WhiteEdge, shape) else this
+
+/** Couleur par défaut d'une carte (« Aucune ») : celle de l'enseigne, sinon le bleu des cartes. */
+private fun defaultCardColor(store: String): Long = Stores.find(store)?.color ?: 0xFF1F6FD1
 
 /** Logos d'enseignes : version qui change à chaque logo récupéré, et récupérations en cours. */
 private object Logos {
@@ -155,14 +164,17 @@ fun StoreLogo(store: String, size: Dp, fallback: @Composable () -> Unit) {
 @Composable
 fun StorePill(store: String) {
     val cards by Cards.cards.collectAsState()
-    val col = Cards.colorOf(store, cards)?.let { Color(it) } ?: CartBlue
+    val raw = Cards.colorOf(store, cards)
+    val col = raw?.let { Color(it) } ?: CartBlue
+    val ink = if (raw != null && Colors.light(raw)) Color(0xFF1B1F2A) else Color.White
     Row(
-        Modifier.background(col, RoundedCornerShape(999.dp)).padding(start = 6.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
+        Modifier.background(col, RoundedCornerShape(999.dp)).then(if (raw != null && Colors.light(raw)) Modifier.border(1.dp, WhiteEdge, RoundedCornerShape(999.dp)) else Modifier)
+            .padding(start = 6.dp, end = 8.dp, top = 1.dp, bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.Storefront, null, tint = Color.White, modifier = Modifier.size(12.dp))
+        Icon(Icons.Filled.Storefront, null, tint = ink, modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(4.dp))
-        Text(store, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = MaterialTheme.typography.bodySmall.copy(platformStyle = NoFontPadding))
+        Text(store, color = ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, style = MaterialTheme.typography.bodySmall.copy(platformStyle = NoFontPadding))
     }
 }
 
@@ -243,10 +255,10 @@ fun StoreCardButton(list: ListState, onShow: (String) -> Unit) {
     var pick by remember { mutableStateOf(false) }
     Box {
         Box(
-            Modifier.padding(horizontal = 4.dp).size(RowBtn).clip(RowBtnShape).background(cardColor(mine.first()))
+            Modifier.padding(horizontal = 4.dp).size(RowBtn).clip(RowBtnShape).background(cardColor(mine.first())).cardEdge(mine.first(), RowBtnShape)
                 .clickable(onClickLabel = "Carte ${list.store}") { if (mine.size == 1) onShow(mine.first().id) else pick = true },
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.CreditCard, "Carte ${list.store}", tint = Color.White, modifier = Modifier.size(RowIcon)) }
+        ) { Icon(Icons.Filled.CreditCard, "Carte ${list.store}", tint = cardInk(mine.first()), modifier = Modifier.size(RowIcon)) }
         DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
             mine.forEach { c ->
                 DropdownMenuItem(
@@ -330,12 +342,12 @@ fun CardShowScreen(cardId: String, onClose: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().background(cardColor(c), RoundedCornerShape(18.dp)).padding(16.dp),
+                Modifier.fillMaxWidth().background(cardColor(c), RoundedCornerShape(18.dp)).cardEdge(c, RoundedCornerShape(18.dp)).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.CreditCard, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Icon(Icons.Filled.CreditCard, null, tint = cardInk(c), modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.store.ifEmpty { "Carte" }, color = cardInk(c), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (c.code.isNotEmpty()) {
                 val twoD = platform.barcode(c.code, c.format)?.let { it.height > 1 } == true
@@ -373,16 +385,18 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var searchMsg by remember { mutableStateOf<String?>(null) }
     var othersClosed by remember { mutableStateOf(false) }
-    fun propose(cs: List<LoyaltyCard>, all: Boolean) {
+    // auto : la carte avait déjà le style de son enseigne et son magasin a changé → le nouveau logo est mis directement (2.7.2)
+    fun propose(cs: List<LoyaltyCard>, all: Boolean, auto: Boolean = false) {
         if (searching) return
         searching = true; searchMsg = null
         scope.launch {
             val r = cs.filter { it.store.isNotBlank() }.mapNotNull { c -> findBrand(platform, c)?.takeIf { it.differs(c) }?.let { c to it } }
             searching = false
-            if (r.isNotEmpty()) found = r else if (all) searchMsg = "Rien de nouveau trouvé."
+            if (auto) r.forEach { (c, b) -> applyBrand(c, b) }
+            else if (r.isNotEmpty()) found = r else if (all) searchMsg = "Rien de nouveau trouvé."
         }
     }
-    val onSaved: (LoyaltyCard, Boolean) -> Unit = { c, storeChanged -> if (storeChanged) propose(listOf(c), false) }
+    val onSaved: (LoyaltyCard, Boolean, Boolean) -> Unit = { c, storeChanged, auto -> if (storeChanged) propose(listOf(c), false, auto) }
     fun blank(code: String = "", format: String = "CODE_128", photo: Boolean = false, id: String = Cards.newId()) =
         LoyaltyCard(id, "", code, format, Cards.COLORS[cards.size % Cards.COLORS.size], photo)
     val attach = platform.rememberAttach(multiple = false) { picked, _ ->
@@ -524,10 +538,10 @@ private fun CardDetailScreen(c: LoyaltyCard, onBack: () -> Unit, onEdit: () -> U
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             ScreenTop("Carte " + c.store, onBack)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth().background(cardColor(c), RoundedCornerShape(18.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CreditCard, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                Row(Modifier.fillMaxWidth().background(cardColor(c), RoundedCornerShape(18.dp)).cardEdge(c, RoundedCornerShape(18.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.CreditCard, null, tint = cardInk(c), modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(10.dp))
-                    Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text(c.store.ifEmpty { "Carte" }, color = cardInk(c), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 }
                 if (c.code.isNotEmpty()) Column(
                     Modifier.fillMaxWidth().background(Color.White, RoundedCornerShape(12.dp)).padding(12.dp),
@@ -592,7 +606,7 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
 /** Fiche de la carte : magasin, numéro, code de paiement facultatif, couleur. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardRead? = null, onSaved: (LoyaltyCard, Boolean) -> Unit = { _, _ -> }, onDone: () -> Unit) {
+private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardRead? = null, onSaved: (LoyaltyCard, Boolean, Boolean) -> Unit = { _, _, _ -> }, onDone: () -> Unit) {
     val platform = LocalPlatform.current
     val importedImage = remember(initial.id) { if (imported != null && initial.photo) platform.loadImage(Cards.photoFile(initial.id).path) else null }
     var store by remember { mutableStateOf(initial.store) }
@@ -600,8 +614,14 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
     var pay by remember { mutableStateOf(initial.payCode) }
     var payShown by remember { mutableStateOf(false) }
     var color by remember { mutableStateOf(initial.color) }
-    var colorPicked by remember { mutableStateOf(!isNew) }
-    LaunchedEffect(store) { if (!colorPicked) Stores.find(store)?.let { color = it.color } }
+    var colorPicked by remember { mutableStateOf(false) }
+    var colorDlg by remember { mutableStateOf(false) }
+    // magasin changé (ou carte nouvelle) et couleur pas encore choisie ici : la couleur suit la nouvelle enseigne (2.7.2)
+    LaunchedEffect(store) { if (!colorPicked && (isNew || !Cards.sameStore(store, initial.store))) Stores.find(store)?.let { color = it.color } }
+    if (colorDlg) ColorDialog(
+        "Couleur de la carte", color.takeIf { it != defaultCardColor(store) }, palette = Colors.PALETTE48, cols = 8,
+        onPick = { color = it ?: defaultCardColor(store); colorPicked = true; colorDlg = false },
+    ) { colorDlg = false }
     var confirmDel by remember { mutableStateOf(false) }
     val cancel = { if (isNew && initial.photo) Cards.photoFile(initial.id).delete(); onDone() }
     AlertDialog(
@@ -652,15 +672,14 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text("Couleur", fontSize = 13.sp, color = Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (listOfNotNull(Stores.find(store)?.color) + Cards.COLORS + initial.color).distinct().forEach { col ->
-                        Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(Color(col))
-                                .then(if (col == color) Modifier.border(3.dp, Color.White, CircleShape).border(5.dp, CartBlue, CircleShape) else Modifier)
-                                .clickable { color = col; colorPicked = true },
-                        )
-                    }
+                // couleur : palette de 48 + Blanc + Aucune (2.7.2)
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Couleur") { colorDlg = true }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Couleur", fontSize = 13.sp, color = Muted, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(width = 64.dp, height = 36.dp).clip(RoundedCornerShape(8.dp)).background(Color(color)).then(if (Colors.light(color)) Modifier.border(1.dp, WhiteEdge, RoundedCornerShape(8.dp)) else Modifier))
+                    Icon(Icons.Filled.KeyboardArrowRight, null, tint = CartBlue)
                 }
             }
         },
@@ -678,7 +697,7 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
                 )
                 Cards.put(saved)
                 onDone()
-                onSaved(saved, storeChanged)
+                onSaved(saved, storeChanged, initial.brand && storeChanged && !isNew)
             }) { Text("Enregistrer") }
         },
         dismissButton = { TextButton(onClick = cancel) { Text("Annuler") } },
@@ -763,31 +782,33 @@ private fun brandLogo(c: LoyaltyCard): androidx.compose.ui.graphics.ImageBitmap?
 private fun CardTile(c: LoyaltyCard, sel: Set<String>?, modifier: Modifier, onClick: () -> Unit, onDetail: () -> Unit) {
     val on = sel?.contains(c.id) ?: true
     val logo = brandLogo(c)
+    val ink = cardInk(c)
     Box(
-        modifier.height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c).copy(alpha = if (on) 1f else 0.5f))
+        modifier.height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c).copy(alpha = if (on) 1f else 0.5f)).cardEdge(c, RoundedCornerShape(14.dp))
             .clickable(onClickLabel = if (sel != null) "Cocher la carte ${c.store}" else "Montrer la carte ${c.store}", onClick = onClick).padding(10.dp),
     ) {
         val sub = when { c.code.isNotEmpty() -> "…" + c.code.takeLast(4); c.photo -> "Photo"; else -> "" }
         if (logo != null) {
-            // comme la vraie carte : grand logo au centre, numéro en petit en bas
-            Image(logo, c.store, contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.Center).size(52.dp).clip(RoundedCornerShape(10.dp)))
-            Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart))
+            // comme la vraie carte : grand logo au centre, nom du magasin en petit en haut à gauche (2.7.2), numéro en petit en bas
+            Text(c.store, color = ink.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart).padding(end = 34.dp))
+            Image(logo, c.store, contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.Center).padding(top = 8.dp).size(48.dp).clip(RoundedCornerShape(10.dp)))
+            Text(sub, color = ink.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart))
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.Top) {
                 if (Stores.find(c.store) != null) { StoreLogo(c.store, 26.dp) {}; Spacer(Modifier.width(6.dp)) }
-                Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(c.store.ifEmpty { "Carte" }, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(30.dp))
             }
-            Text(sub, color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+            Text(sub, color = ink.copy(alpha = 0.85f), fontSize = 11.sp)
         }
         if (sel != null) Box(
-            Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape).background(if (on) Color.White else Color.White.copy(alpha = 0.22f)).border(2.dp, Color.White, CircleShape),
+            Modifier.align(Alignment.TopEnd).size(26.dp).clip(CircleShape).background(if (on) Color.White else ink.copy(alpha = 0.22f)).border(2.dp, if (ink == Color.White) Color.White else WhiteEdge, CircleShape),
             contentAlignment = Alignment.Center,
         ) { if (on) Icon(Icons.Filled.Check, null, tint = CartBlue, modifier = Modifier.size(16.dp)) }
         else Box(
-            Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).clickable(onClick = onDetail),
+            Modifier.align(Alignment.TopEnd).size(30.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f)).clickable(onClick = onDetail),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.Edit, "Détail de la carte ${c.store}", tint = Color.White, modifier = Modifier.size(16.dp)) }
+        ) { Icon(Icons.Filled.Edit, "Détail de la carte ${c.store}", tint = ink, modifier = Modifier.size(16.dp)) }
     }
 }
 
@@ -826,9 +847,12 @@ private fun applyBrand(c: LoyaltyCard, b: BrandFound) {
 @Composable
 private fun MiniCard(c: LoyaltyCard, modifier: Modifier) {
     val logo = brandLogo(c)
-    Box(modifier.height(46.dp).clip(RoundedCornerShape(9.dp)).background(cardColor(c)).padding(5.dp), contentAlignment = Alignment.Center) {
-        if (logo != null) Image(logo, null, contentScale = ContentScale.Fit, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)))
-        else Text(c.store.ifEmpty { "Carte" }, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart))
+    Box(modifier.height(46.dp).clip(RoundedCornerShape(9.dp)).background(cardColor(c)).cardEdge(c, RoundedCornerShape(9.dp)).padding(5.dp), contentAlignment = Alignment.Center) {
+        if (logo != null) {
+            Text(c.store, color = cardInk(c), fontSize = 8.sp, maxLines = 1, modifier = Modifier.align(Alignment.TopStart))
+            Image(logo, null, contentScale = ContentScale.Fit, modifier = Modifier.padding(top = 6.dp).size(28.dp).clip(RoundedCornerShape(6.dp)))
+        }
+        else Text(c.store.ifEmpty { "Carte" }, color = cardInk(c), fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart))
     }
 }
 

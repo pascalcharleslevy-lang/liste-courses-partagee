@@ -46,8 +46,15 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.2" to listOf(
+            "Notes : la couleur se choisit dans le menu ⋮ de la note (plus dans la note ouverte).",
+            "Écran Listes : appui long sur Shopping, To do, Action ou Notes (PC : clic droit) = couleur de toutes les listes de la section.",
+            "Palettes : « Aucune » (retour à l’affichage normal) et « Blanc » partout ; 24 couleurs, 48 pour les cartes de fidélité.",
+            "Mes cartes : nom du magasin toujours écrit en petit en haut à gauche ; carte claire = texte foncé.",
+            "Magasin d’une carte changé : la couleur suit la nouvelle enseigne, et une carte au style de son enseigne prend directement le nouveau logo (l’ancien logo trouvé sur Internet ne reste plus).",
+        ),
         "2.7.1" to listOf(
-            "Appli allégée : environ 35 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.",
+            "Appli allégée : 39 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.",
             "ListUp s’installe désormais seulement sur les téléphones 64 bits (presque tous ceux vendus depuis 2019).",
         ),
         "2.7.0" to listOf(
