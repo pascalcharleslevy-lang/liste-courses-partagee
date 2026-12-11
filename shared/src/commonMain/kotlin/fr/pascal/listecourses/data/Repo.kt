@@ -984,6 +984,13 @@ object Repo {
         op(listId, "blob", ticketId) { put("x", hash); put("srv", JSONArray(servers)) }
     }
 
+    /** 2.7.5 : supprime une photo ou un document de la liste, chez tous les participants. */
+    fun deleteTicket(listId: String, ticketId: String) {
+        op(listId, "unticket", ticketId)
+        runCatching { ticketDir.child(ticketId).delete() }
+        ticketFiles.value = ticketFiles.value + 1
+    }
+
     fun ticketFile(id: String): PFile? = ticketDir.child(id).takeIf { it.exists() }
 
     fun ticketBytes(id: String): ByteArray? = ticketFile(id)?.readBytes()
@@ -1176,6 +1183,7 @@ object Repo {
             "add" -> "$who a ajouté « ${o.optString("name")} »"
             "ask" -> "Question de $who"
             "ticket" -> "$who a ajouté une photo"
+            "unticket" -> "$who a supprimé une photo"
             "answer" -> "Réponse de $who"
             "member" -> if (o.optString("state") == "active") "${o.optString("name")} a rejoint la liste" else null
             else -> null

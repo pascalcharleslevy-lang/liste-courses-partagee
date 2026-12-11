@@ -137,6 +137,34 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
         }
     }
 
+    /**
+     * Image réduite pour que son plus grand côté fasse au plus [max] px (taille exacte, pas seulement par moitiés),
+     * et tournée selon l'orientation EXIF de la photo (sinon un ticket pris en portrait arrive couché).
+     */
+    private fun loadUpright(u: android.net.Uri, max: Int): Bitmap? {
+        val cr = app.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= max) sample *= 2
+        val src = cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return null
+        val deg = runCatching {
+            cr.openInputStream(u)!!.use {
+                when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            }
+        }.getOrDefault(0f)
+        val k = minOf(1f, max.toFloat() / maxOf(src.width, src.height))
+        if (deg == 0f && k == 1f) return src
+        val m = android.graphics.Matrix().apply { postScale(k, k); postRotate(deg) }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true).also { if (it !== src) src.recycle() }
+    }
+
     /** Copie l'image (réduite) ou le document dans l'appli et l'ajoute à la liste (liée à [item] s'il est donné). */
     override fun importPicked(listId: String, p: Picked, source: String, item: String): String? = runCatching {
         val u = (p as UriPicked).uri
@@ -152,14 +180,11 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
             if (bytes.size > 10_000_000) return "Document trop gros (10 Mo maximum)."
             Repo.addTicket(listId, source, mime, fileName, bytes, item)
         } else {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, bounds) }
-            var sample = 1
-            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-            val bmp = cr.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-                ?: return "Image illisible."
+            // 2.7.5 : photo de la liste (ticket de caisse…) gardée en grand (3200 px) pour pouvoir la lire ;
+            // photo d'un produit : 1600 px. Toujours remise dans le bon sens (orientation EXIF de l'appareil photo).
+            val bmp = loadUpright(u, if (item.isEmpty()) 3200 else 1600) ?: return "Image illisible."
             val out = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, 75, out)
+            bmp.compress(Bitmap.CompressFormat.JPEG, if (item.isEmpty()) 85 else 75, out)
             Repo.addTicket(listId, source, "image/jpeg", if (source == "file") fileName.substringBeforeLast('.') else fileName, out.toByteArray(), item)
         }
         null
@@ -233,8 +258,8 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
         true
     }.getOrDefault(false)
 
-    override fun readText(path: String): List<fr.pascal.listecourses.data.OcrBox>? =
-        runCatching { ImageCode.readText(path) }.getOrNull()
+    override fun readText(path: String, pdf: Boolean): List<fr.pascal.listecourses.data.OcrBox>? =
+        runCatching { ImageCode.readText(path, pdf) }.getOrNull()
 
     override fun readCard(p: Picked): CardRead? =
         runCatching { ImageCode.readCard(app.contentResolver, (p as UriPicked).uri) }.getOrNull()

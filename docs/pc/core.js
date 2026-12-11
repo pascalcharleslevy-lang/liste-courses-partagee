@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.7.4";
+  const VERSION = "2.7.5";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -156,6 +156,7 @@
     return dbp;
   }
   async function fileGet(id) { const d = await db(); return new Promise(ok => { const r = d.transaction("files").objectStore("files").get(id); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); }
+  async function fileDel(id) { const d = await db(); return new Promise(ok => { const t = d.transaction("files", "readwrite"); t.objectStore("files").delete(id); t.oncomplete = () => ok(true); t.onerror = () => ok(false); }); }
   async function filePut(id, blob) { const d = await db(); return new Promise(ok => { const t = d.transaction("files", "readwrite"); t.objectStore("files").put(blob, id); t.oncomplete = () => ok(true); t.onerror = () => ok(false); }); }
   async function fileClear() { const d = await db(); return new Promise(ok => { const t = d.transaction("files", "readwrite"); t.objectStore("files").clear(); t.oncomplete = () => ok(true); t.onerror = () => ok(false); }); }
 
@@ -175,7 +176,7 @@
     let name = "Liste", kind = "shop", creator = "", store = "", text = "", createdAt = 0, createdBy = "";
     const edits = {}; // note : dernier changement du titre ou du texte, par appareil (gras « pas encore lue »)
     const products = {};
-    const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map(), vers = {};
+    const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map(), goneT = new Set(), vers = {};
     for (const op of opsSorted(L.ops)) {
       if (op.ver) vers[op.dev] = op.ver;
       const i = op.i, who = op.who || "", at = op.at || 0;
@@ -196,7 +197,8 @@
         case "member": members.set(op.target, { dev: op.target, name: op.name || "", active: op.state !== "removed" }); break;
         case "ask": if (!questions.has(i)) questions.set(i, { id: i, who, at, text: op.text || "", item: op.item || null, answers: [] }); break;
         case "answer": { const q = questions.get(i); if (q) q.answers.push({ who, at, text: op.text || "" }); break; }
-        case "ticket": if (!tickets.has(i)) tickets.set(i, { id: i, who, at, src: op.src || "", mime: op.mime || "", file: op.file || "", item: op.item || "", dev: op.dev || "", blob: "", srv: [] }); break;
+        case "unticket": tickets.delete(i); goneT.add(i); break;
+        case "ticket": if (!tickets.has(i) && !goneT.has(i)) tickets.set(i, { id: i, who, at, src: op.src || "", mime: op.mime || "", file: op.file || "", item: op.item || "", dev: op.dev || "", blob: "", srv: [] }); break;
         case "blob": { const t = tickets.get(i); if (t) { t.blob = op.x || ""; t.srv = op.srv || []; } break; }
       }
     }
@@ -323,6 +325,12 @@
     op(listId, "ticket", id, Object.assign({ src: "file", mime: file.type || "application/octet-stream", file: file.name || "document" }, item ? { item } : {}));
     blossomRound();
     return id;
+  }
+  /** 2.7.5 : supprime une photo ou un document de la liste, chez tous les participants (comme Repo.deleteTicket). */
+  async function deleteTicket(listId, id) {
+    op(listId, "unticket", id);
+    S.myFiles = (S.myFiles || []).filter(x => x !== id); save();
+    await fileDel(id);
   }
   /** Comme Repo.shareColors (2.7.3) : les couleurs du moment de la liste partent avec l'invitation (op « colors »). */
   function shareColors(listId, L, st, catOf) {
@@ -559,13 +567,13 @@
     await filePut("card:" + m.id, new Blob([u], { type: "image/jpeg" })); emit();
   }
   // ------------------------------------------------------------ couleurs (2.6.8), jamais envoyées aux autres participants
-  const PALETTE = [0xE03131, 0xA51D1D, 0xC2255C, 0xF06595, 0x862E9C, 0x9C36B5, 0x7048E8, 0x3B4BC0, 0x2A4BC8, 0x1C7ED6, 0x1864AB, 0x4DABF7,
+  const PALETTE = [0xE03131, 0xA51D1D, 0xC2255C, 0xF06595, 0x9C36B5, 0x7048E8, 0x2A4BC8, 0x1C7ED6, 0x1864AB, 0x4DABF7,
     0x1098AD, 0x0CA678, 0x087F5B, 0x2F9E44, 0x74B816, 0xC9C400, 0xFAB005, 0xE67700, 0xF76707, 0x8D5524, 0x868E96, 0x212529].map(c => 0xFF000000 + c);
   // 2.7.2 : cartes de fidélité = 48 couleurs rangées par teinte ; blanc proposé partout en plus
   const PALETTE48 = [0xFF8787, 0xFF6B6B, 0xE03131, 0xA51D1D, 0x7A1F2B, 0xC4552B, 0xFFA94D, 0xF76707, 0xE67700, 0x8D5524, 0x5C3A1E, 0xC29A5B,
     0xFAB005, 0xD4A017, 0xC9C400, 0x7D7A3A, 0x94D82D, 0x74B816, 0x5C7A1F, 0x2F9E44, 0x38D9A9, 0x12B886, 0x0CA678, 0x087F5B,
-    0x22B8CF, 0x1098AD, 0x0B7285, 0x4DABF7, 0x1C7ED6, 0x4A6FA5, 0x1864AB, 0x748FFC, 0x3B4BC0, 0x2A4BC8, 0x1B2A6B, 0xB197FC,
-    0x7048E8, 0xCC5DE8, 0x9C36B5, 0x862E9C, 0x5A1F5C, 0xFAA2C1, 0xF06595, 0xD6336C, 0xC2255C, 0x868E96, 0x6C7A91, 0x212529].map(c => 0xFF000000 + c);
+    0x22B8CF, 0x1098AD, 0x0B7285, 0x4DABF7, 0x1C7ED6, 0x4A6FA5, 0x1864AB, 0x748FFC, 0x2A4BC8, 0x1B2A6B, 0xB197FC,
+    0x7048E8, 0xCC5DE8, 0x9C36B5, 0x5A1F5C, 0xFAA2C1, 0xF06595, 0xD6336C, 0xC2255C, 0x868E96, 0x6C7A91, 0x212529].map(c => 0xFF000000 + c);
   const WHITE = 0xFFFFFFFF;
   const colKey = { item: (l, i) => "i:" + l + ":" + i, list: l => "l:" + l, group: g => "g:" + g, cat: c => "c:" + c, section: k => "k:" + k };
   function colOf(key) { const p = S.col[key]; return p && p.c ? p.c : null; }
@@ -714,7 +722,7 @@
 
   G.LU = {
     VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, createNote, setNoteText, deleteList, deleteLocal, removeMember, addItem, editItem,
-    setStatus, deleteItem, rename, ask, answer, addTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
+    setStatus, deleteItem, rename, ask, answer, addTicket, deleteTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
     setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers, PALETTE, PALETTE48, WHITE, colKey, colOf, setCol, renameCol,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },

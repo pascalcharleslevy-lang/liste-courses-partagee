@@ -45,6 +45,19 @@ class ReceiptTest {
         assertEquals(2.50, r.lines[0].price)
     }
 
+    /** 2.7.5 : lignes du vrai ticket Leclerc de Pascal (« % » parasite, code TVA collé, « K » pour « x », arrêt au total). */
+    @Test
+    fun ticketLeclerc() {
+        val r = Receipt.parse(listOf(
+            ">> EPICERIE", "NUTELLA T.1000.,1KG  7.56% 2", "CHAMALLOWS ORIG.,HARIBO,300G  1.475", "EAU MINERALE.VITTEL,6X1.5L", "3 X 2.83€  8.49  2",
+            "HEPAR PET,,6X75CL", "4 K 3,97€  15,88  2", "Total 53 articles  216.88", "Bon immediat  1.42", "EAU MINERALE.VITTEL. (Lot de 2)  1.42",
+        ))
+        assertEquals(
+            listOf("NUTELLA T.1000.,1KG" to 7.56, "CHAMALLOWS ORIG.,HARIBO,300G" to 1.47, "EAU MINERALE.VITTEL,6X1.5L" to 8.49, "HEPAR PET,,6X75CL" to 15.88),
+            r.lines.map { it.name to it.price },
+        )
+    }
+
     @Test
     fun rapprochement() {
         val r = Receipt.Read(listOf(Receipt.Line("LAIT DEMI ECR 1L", 1.05, ""), Receipt.Line("BAGUETTE TRADITION", 1.1, ""), Receipt.Line("CAFE MOULU ARABICA", 3.5, "")), "11/12/2026")

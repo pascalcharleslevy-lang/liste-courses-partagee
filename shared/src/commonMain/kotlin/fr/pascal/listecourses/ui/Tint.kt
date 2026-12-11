@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -85,8 +86,8 @@ internal fun ColorButton(current: Long?, onClick: () -> Unit) {
 }
 
 /**
- * Palette (2.7.2, choix de Pascal) : « Aucune » (retour à l'affichage par défaut) et « Blanc » en haut,
- * puis [palette] (24 couleurs partout, 48 pour les cartes de fidélité) sur [cols] colonnes.
+ * Palette (2.7.5) : « pas de couleur » (rond barré, retour à l’affichage par défaut) et blanc en tête de la grille,
+ * puis [palette] (22 couleurs partout, 46 pour les cartes : 24 et 48 ronds en tout) sur [cols] colonnes.
  */
 @Composable
 internal fun ColorDialog(
@@ -95,46 +96,31 @@ internal fun ColorDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                CloseX(onDismiss)
-            }
-        },
+        title = { DialogHead(title, onDismiss, null) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (cols > 6) 7.dp else 10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                    listOf<Long?>(null, Colors.WHITE).forEach { c ->
-                        val on = c == current
-                        Row(
-                            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp))
-                                .border(if (on) 2.5.dp else 1.5.dp, if (on) CartBlue else Color(0xFFC9CFDC), RoundedCornerShape(12.dp))
-                                .background(Color.White).clickable { onPick(c) },
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White).border(1.5.dp, Color(0xFFC9CFDC), CircleShape), contentAlignment = Alignment.Center) {
-                                if (c == null) Text("∅", fontSize = 11.sp, color = Color(0xFF9AA1B3))
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (c == null) "Aucune" else "Blanc", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color(0xFF3D4459))
-                        }
-                    }
-                }
-                palette.chunked(cols).forEach { row ->
+                // 2.7.5 (Pascal) : « pas de couleur » (rond barré) et blanc sont deux ronds de la grille, en tête
+                (listOf<Long?>(null, Colors.WHITE) + palette).chunked(cols).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(if (cols > 6) 7.dp else 10.dp), modifier = Modifier.fillMaxWidth()) {
                         row.forEach { c ->
                             val on = c == current
+                            val pale = c == null || c == Colors.WHITE
                             Box(
                                 Modifier.weight(1f).aspectRatio(1f)
                                     .then(if (on) Modifier.border(2.5.dp, CartBlue, CircleShape) else Modifier)
                                     .clip(CircleShape).clickable { onPick(c) }
-                                    .semantics { contentDescription = "Couleur" },
+                                    .semantics { contentDescription = when (c) { null -> "Pas de couleur"; Colors.WHITE -> "Blanc"; else -> "Couleur" } },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Box(
-                                    Modifier.fillMaxWidth(if (on) 0.78f else 1f).aspectRatio(1f).clip(CircleShape).background(Color(c)),
+                                    Modifier.fillMaxWidth(if (on) 0.78f else 1f).aspectRatio(1f).clip(CircleShape).background(Color(c ?: Colors.WHITE))
+                                        .then(if (pale) Modifier.border(1.5.dp, Color(0xFFC9CFDC), CircleShape) else Modifier)
+                                        .then(if (c == null) Modifier.drawBehind {
+                                            // rond barré : trait en diagonale
+                                            drawLine(Color(0xFFD93025), Offset(size.width * 0.2f, size.height * 0.8f), Offset(size.width * 0.8f, size.height * 0.2f), strokeWidth = 2.dp.toPx())
+                                        } else Modifier),
                                     contentAlignment = Alignment.Center,
-                                ) { if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(if (cols > 6) 14.dp else 20.dp)) }
+                                ) { if (on) Icon(Icons.Filled.Check, null, tint = if (pale) CartBlue else Color.White, modifier = Modifier.size(if (cols > 6) 14.dp else 20.dp)) }
                             }
                         }
                         repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }

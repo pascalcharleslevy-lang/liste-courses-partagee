@@ -253,6 +253,11 @@ fun App() {
     LaunchedEffect(list == null, currentId) {
         if (currentId != null && list == null) { currentId = null; tabKey = Tab.LISTS.key }
     }
+    // 2.7.5 (Pascal) : revenir sur l'écran Listes, c'est sortir de la liste, comme au démarrage
+    // (barre du bas : onglets de liste grisés, plus de compteurs)
+    LaunchedEffect(tabKey, chatOpen) {
+        if (tabKey == Tab.LISTS.key && !chatOpen) currentId = null
+    }
     val platform = LocalPlatform.current
     val update by platform.newVersion.collectAsState()
     // Nouvelle version : vérifiée au lancement et toutes les 30 minutes (et au retour dans l'appli, voir le système).
@@ -268,7 +273,10 @@ fun App() {
         var takeCol by remember(o) { mutableStateOf(hasCol) }
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("${o.optString("who")} diffuse son organisation de « $lname »") },
+            title = {
+                DialogHead("${o.optString("who")} diffuse son organisation de « $lname »", { Repo.answerLayout(false) },
+                    { Repo.answerLayout(true, takeOrg, takeCol) }, takeOrg || takeCol, okLabel = "Accepter")
+            },
             text = {
                 Column {
                     Row(Modifier.fillMaxWidth().clickable { takeOrg = !takeOrg }, verticalAlignment = Alignment.CenterVertically) {
@@ -281,8 +289,7 @@ fun App() {
                     }
                 }
             },
-            dismissButton = { TextButton(onClick = { Repo.answerLayout(false) }) { Text("Refuser") } },
-            confirmButton = { OkButton(onClick = { Repo.answerLayout(true, takeOrg, takeCol) }, enabled = takeOrg || takeCol) { Text("Accepter") } },
+            confirmButton = {},
         )
     }
     LaunchedEffect(notice) {
@@ -383,9 +390,10 @@ fun App() {
     lists.firstOrNull { it.id == noteShare }?.let { l ->
         SystemBack { noteShare = null }
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars)) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Partager « ${Repo.displayName(l)} »", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 CloseX({ noteShare = null })
+                Spacer(Modifier.width(6.dp))
+                Text("Partager « ${Repo.displayName(l)} »", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
             ShareScreen(l)
         }
@@ -800,12 +808,9 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
             dismissButton = { TextButton(onClick = { groupDialog = null }) { Text("Annuler") } },
         ) else AlertDialog(
             onDismissRequest = { groupDialog = null },
-            title = { Text("Renommer le groupe") },
+            title = { DialogHead("Renommer le groupe", { groupDialog = null }, { Repo.renameGroup(g, groupText); groupDialog = null }, groupText.isNotBlank()) },
             text = { OutlinedTextField(groupText, { groupText = cap(it) }, singleLine = true, keyboardOptions = CapKb) },
-            confirmButton = {
-                OkButton(enabled = groupText.isNotBlank(), onClick = { Repo.renameGroup(g, groupText); groupDialog = null }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { groupDialog = null }) { Text("Annuler") } },
+            confirmButton = {},
         )
     }
 }
@@ -897,17 +902,16 @@ private fun ListRow(
         "color" -> ColorDialog("Couleur de « $nm »", Colors.of(Colors.listKey(l.id), colors), onPick = { Colors.set(Colors.listKey(l.id), it); dialog = null }) { dialog = null }
         "rename", "group" -> AlertDialog(
             onDismissRequest = { dialog = null },
-            title = { Text(if (dialog == "rename") "Renommer la liste" else "Nouveau groupe") },
+            title = {
+                DialogHead(if (dialog == "rename") "Renommer la liste" else "Nouveau groupe", { dialog = null }, {
+                    if (dialog == "rename") Repo.rename(l.id, text.trim()) else Repo.setListGroup(l.id, text.trim())
+                    dialog = null
+                }, text.isNotBlank())
+            },
             text = {
                 OutlinedTextField(text, { text = cap(it) }, singleLine = true, keyboardOptions = CapKb, placeholder = { if (dialog == "group") Text("Vacances") })
             },
-            confirmButton = {
-                OkButton(enabled = text.isNotBlank(), onClick = {
-                    if (dialog == "rename") Repo.rename(l.id, text.trim()) else Repo.setListGroup(l.id, text.trim())
-                    dialog = null
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Annuler") } },
+            confirmButton = {},
         )
         "delete" -> {
             val shared = l.members.count { it.active } > 1
@@ -938,11 +942,17 @@ private fun NewListDialog(lists: List<ListState>, kind: String, onDone: () -> ko
     AlertDialog(
         onDismissRequest = onDone,
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(kindIcon(kind), null, tint = CartBlue)
-                Spacer(Modifier.width(8.dp))
-                Text(when (kind) { "todo" -> "Nouvelle To do list"; "action" -> "Nouvelle Action liste"; else -> "Nouvelle Shopping list" })
-            }
+            DialogHead(
+                when (kind) { "todo" -> "Nouvelle To do list"; "action" -> "Nouvelle Action liste"; else -> "Nouvelle Shopping list" },
+                onDone, {
+                    val k = kind
+                    val id = Repo.createList(name.ifBlank { when (k) { "todo" -> "À faire"; "action" -> "Actions"; else -> store.ifBlank { "Courses" } } }.trim(), from, onlyLater, k, if (k == "shop") store else "")
+                    platform.listsChanged()
+                    onDone()
+                    onOpen(id)
+                }, okLabel = "Créer",
+                lead = { Spacer(Modifier.width(4.dp)); Icon(kindIcon(kind), null, tint = CartBlue) },
+            )
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -965,16 +975,7 @@ private fun NewListDialog(lists: List<ListState>, kind: String, onDone: () -> ko
                 }
             }
         },
-        confirmButton = {
-            OkButton(onClick = {
-                val k = kind
-                val id = Repo.createList(name.ifBlank { when (k) { "todo" -> "À faire"; "action" -> "Actions"; else -> store.ifBlank { "Courses" } } }.trim(), from, onlyLater, k, if (k == "shop") store else "")
-                platform.listsChanged()
-                onDone()
-                onOpen(id)
-            }) { Text("Créer") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -1014,7 +1015,7 @@ private fun CategoryDialog(
     var free by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Row(verticalAlignment = Alignment.CenterVertically) { Text(title, modifier = Modifier.weight(1f)); CloseX(onDismiss) } },
+        title = { DialogHead(title, onDismiss, null) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!onlyNew) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1235,16 +1236,44 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
     if (picking) CategoryDialog("Catégorie", cat, cats, onPick = { c -> cat = c; picking = false }) { picking = false }
     if (datePick) MonthCalendarDialog(due, onPick = { due = it; datePick = false }) { datePick = false }
     if (askPick) MonthCalendarDialog(asked, onPick = { asked = it; askPick = false }) { askPick = false }
+    val save: () -> kotlin.Unit = {
+        val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
+        val n = name.trim(); val d = brand.trim()
+        if (n.isNotEmpty()) {
+            val info = if (todoMode) Repo.TodoInfo(
+                if (list.isAction) resp.trim() else who, prio, due, req.trim(),
+                if (list.isAction && (item == null || asked != askedDay(item) || item.asked != 0L)) (if (asked > 0) asked else -1L) else null,
+            ) else null
+            val id = if (item == null) {
+                if (todoMode) Repo.addItem(listId, n, 1.0, QtyUnit.PIECE, d, todo = info)
+                else Repo.addItem(listId, n, q, unit, d, code, ray).also {
+                    if (code.isNotEmpty()) Repo.rememberProduct(listId, Product(code, n, d, q, unit, source.ifEmpty { "saisie" }))
+                }
+            } else {
+                if (todoMode) Repo.editItem(listId, item.id, n, item.qty, item.unit, d, info)
+                else Repo.editItem(listId, item.id, n, q, unit, d)
+                item.id
+            }
+            Colors.set(Colors.itemKey(listId, id), color)
+            val c = cat
+            // 2.7.4 : le seul produit de sa catégorie en change : la catégorie vide disparaît (Repo.pruneCategories)
+            if (!todoMode && c != null && (item == null || c != Repo.categoryOf(item) || n != item.name)) Repo.setCategory(n, c)
+            if (pending.isNotEmpty()) {
+                val us = pending.toList()
+                CoroutineScope(IoDispatcher).launch { us.forEach { platform.importPicked(listId, it, "photo", id) } }
+            }
+        }
+        onDone()
+    }
     AlertDialog(
         onDismissRequest = onDone,
         title = {
-            // Modifier : supprimer = corbeille rouge seule, tout en haut à droite
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ColorButton(color) { colorPick = true }
-                Spacer(Modifier.width(10.dp))
-                Text(if (item == null) "Ajouter" else "Modifier", modifier = Modifier.weight(1f))
-                if (item != null) TrashButton("Supprimer") { askDel = true }
-            }
+            // 2.7.5 (choix B) : croix à gauche, couleur, titre, corbeille, puis coche verte à droite
+            DialogHead(
+                if (item == null) "Ajouter" else "Modifier", onDone, save,
+                lead = { ColorButton(color) { colorPick = true } },
+                extra = { if (item != null) TrashButton("Supprimer") { askDel = true } },
+            )
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1368,38 +1397,7 @@ private fun EditDialog(list: ListState, item: Item?, onDone: () -> kotlin.Unit) 
                 }
             }
         },
-        confirmButton = {
-            OkButton(onClick = {
-                val q = qty.replace(',', '.').toDoubleOrNull() ?: 1.0
-                val n = name.trim(); val d = brand.trim()
-                if (n.isNotEmpty()) {
-                    val info = if (todoMode) Repo.TodoInfo(
-                        if (list.isAction) resp.trim() else who, prio, due, req.trim(),
-                        if (list.isAction && (item == null || asked != askedDay(item) || item.asked != 0L)) (if (asked > 0) asked else -1L) else null,
-                    ) else null
-                    val id = if (item == null) {
-                        if (todoMode) Repo.addItem(listId, n, 1.0, QtyUnit.PIECE, d, todo = info)
-                        else Repo.addItem(listId, n, q, unit, d, code, ray).also {
-                            if (code.isNotEmpty()) Repo.rememberProduct(listId, Product(code, n, d, q, unit, source.ifEmpty { "saisie" }))
-                        }
-                    } else {
-                        if (todoMode) Repo.editItem(listId, item.id, n, item.qty, item.unit, d, info)
-                        else Repo.editItem(listId, item.id, n, q, unit, d)
-                        item.id
-                    }
-                    Colors.set(Colors.itemKey(listId, id), color)
-                    val c = cat
-                    // 2.7.4 : le seul produit de sa catégorie en change : la catégorie vide disparaît (Repo.pruneCategories)
-                    if (!todoMode && c != null && (item == null || c != Repo.categoryOf(item) || n != item.name)) Repo.setCategory(n, c)
-                    if (pending.isNotEmpty()) {
-                        val us = pending.toList()
-                        CoroutineScope(IoDispatcher).launch { us.forEach { platform.importPicked(listId, it, "photo", id) } }
-                    }
-                }
-                onDone()
-            }) { Text("Enregistrer") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -2111,7 +2109,16 @@ private fun PostponeDialog(list: ListState, x: Item, onDone: () -> kotlin.Unit) 
     if (datePick) MonthCalendarDialog(due, onPick = { due = it; datePick = false }) { datePick = false }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Reporter", fontWeight = FontWeight.SemiBold) },
+        title = {
+            DialogHead("Reporter", onDone, {
+                if (prio != x.prio || due != x.due) Repo.editItem(
+                    list.id, x.id, x.name, x.qty, x.unit, x.brand,
+                    Repo.TodoInfo(x.assignee, prio, due),
+                )
+                if (x.status == Status.LATER) Repo.setStatus(list.id, x.id, Status.TODO)
+                onDone()
+            })
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(x.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -2134,17 +2141,7 @@ private fun PostponeDialog(list: ListState, x: Item, onDone: () -> kotlin.Unit) 
                 }
             }
         },
-        confirmButton = {
-            OkButton(onClick = {
-                if (prio != x.prio || due != x.due) Repo.editItem(
-                    list.id, x.id, x.name, x.qty, x.unit, x.brand,
-                    Repo.TodoInfo(x.assignee, prio, due),
-                )
-                if (x.status == Status.LATER) Repo.setStatus(list.id, x.id, Status.TODO)
-                onDone()
-            }) { Text("Enregistrer") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -2183,13 +2180,33 @@ private fun PhotosScreen(list: ListState) {
         error?.let { e -> Text(e, color = LaterOrange, fontSize = 13.sp) }
     }
     HorizontalDivider(color = Color(0xFFE1E5EE))
+    var delTicket by remember { mutableStateOf<Ticket?>(null) }
+    delTicket?.let { t ->
+        ConfirmDelete(
+            if (t.mime.startsWith("image")) "Supprimer cette photo ?" else "Supprimer ce document ?",
+            if (isShared(list)) "Elle disparaît aussi chez les autres participants." else null,
+            onYes = { Repo.deleteTicket(list.id, t.id); delTicket = null },
+        ) { delTicket = null }
+    }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (list.tickets.isEmpty()) item { Text("Aucune photo.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(list.tickets.reversed().chunked(3), key = { it.first().id }) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { t ->
                     Column(Modifier.weight(1f)) {
-                        PhotoThumb(t, Modifier.fillMaxWidth().aspectRatio(1f))
+                        // 2.7.5 (Pascal) : petite croix en haut à droite de chaque photo pour la supprimer (avec confirmation)
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                            PhotoThumb(t, Modifier.fillMaxSize())
+                            Box(
+                                Modifier.align(Alignment.TopEnd).size(RowBtn).clickable(onClickLabel = "Supprimer") { delTicket = t },
+                                contentAlignment = Alignment.TopEnd,
+                            ) {
+                                Box(
+                                    Modifier.padding(4.dp).size(26.dp).clip(CircleShape).background(Color(0xCC1B1F2A)),
+                                    contentAlignment = Alignment.Center,
+                                ) { Icon(Icons.Filled.Close, "Supprimer", tint = Color.White, modifier = Modifier.size(16.dp)) }
+                            }
+                        }
                         val about = list.item(t.item.ifEmpty { null })?.name
                         Text(
                             (about ?: t.fileName.ifBlank { "Photo" }) + " · " + localDay(t.at),
@@ -2423,6 +2440,7 @@ private fun MonthCalendarDialog(initial: Long, onPick: (Long) -> kotlin.Unit, on
     val offset = d0.dayOfWeek.isoDayNumber - 1
     AlertDialog(
         onDismissRequest = onDismiss,
+        title = { DialogHead("Date", onDismiss, { onPick(sel) }) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2484,8 +2502,7 @@ private fun MonthCalendarDialog(initial: Long, onPick: (Long) -> kotlin.Unit, on
                 }
             }
         },
-        confirmButton = { OkButton(onClick = { onPick(sel) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -2746,10 +2763,9 @@ private fun NoteRow(
         "lock" -> LockDialog(nm, onOk = { c -> dialog = null; NoteLock.lock(l.id, c) }) { dialog = null }
         "group" -> AlertDialog(
             onDismissRequest = { dialog = null },
-            title = { Text("Nouveau groupe") },
+            title = { DialogHead("Nouveau groupe", { dialog = null }, { Repo.setListGroup(l.id, text.trim()); dialog = null }, text.isNotBlank()) },
             text = { OutlinedTextField(text, { text = cap(it) }, singleLine = true, keyboardOptions = CapKb, placeholder = { Text("Famille") }) },
-            confirmButton = { OkButton(enabled = text.isNotBlank(), onClick = { Repo.setListGroup(l.id, text.trim()); dialog = null }) { Text("OK") } },
-            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Annuler") } },
+            confirmButton = {},
         )
         "delete" -> ConfirmDelete(
             "Supprimer la note « $nm » ?",
@@ -2784,8 +2800,10 @@ private fun CodeDialog(
     var wrong by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onNo,
-        icon = { Icon(Icons.Filled.Lock, null, tint = CartBlue) },
-        title = { Text(title) },
+        title = {
+            DialogHead(title, onNo, { if (check(code)) onOk(code) else wrong = true }, code.length == 4, red, yes,
+                lead = { Spacer(Modifier.width(4.dp)); Icon(Icons.Filled.Lock, null, tint = CartBlue) })
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2795,8 +2813,7 @@ private fun CodeDialog(
                 }
             }
         },
-        confirmButton = { OkButton(onClick = { if (check(code)) onOk(code) else wrong = true }, enabled = code.length == 4, red = red) { Text(yes) } },
-        dismissButton = { TextButton(onClick = onNo) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -2808,8 +2825,10 @@ private fun LockDialog(name: String, onOk: (String) -> kotlin.Unit, onNo: () -> 
     val differ = b.length == 4 && a != b
     AlertDialog(
         onDismissRequest = onNo,
-        icon = { Icon(Icons.Filled.Lock, null, tint = CartBlue) },
-        title = { Text("Verrouiller « $name »") },
+        title = {
+            DialogHead("Verrouiller « $name »", onNo, { onOk(a) }, a.length == 4 && a == b, okLabel = "Verrouiller",
+                lead = { Spacer(Modifier.width(4.dp)); Icon(Icons.Filled.Lock, null, tint = CartBlue) })
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ce code sera demandé pour ouvrir la note sur ce téléphone et vos PC reliés. Gardez-le bien : sans lui, la note ne peut plus être ouverte ici.",
@@ -2825,8 +2844,7 @@ private fun LockDialog(name: String, onOk: (String) -> kotlin.Unit, onNo: () -> 
                 )
             }
         },
-        confirmButton = { OkButton(onClick = { onOk(a) }, enabled = a.length == 4 && a == b) { Text("Verrouiller") } },
-        dismissButton = { TextButton(onClick = onNo) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -2916,9 +2934,8 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                     Icon(Icons.Filled.QuestionAnswer, "Messages", tint = CartBlue)
                 }
             }
-            OkButton(onClick = { save() }, modifier = Modifier.height(44.dp)) {
-                Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Valider")
-            }
+            Spacer(Modifier.width(14.dp))
+            CheckButton({ save() })
         }
         HorizontalDivider(color = Color(0xFFE1E5EE))
         // recherche en cours (page Notes) : barre ▲ ▼ pour aller d'une occurrence à l'autre dans le texte (2.6.7)

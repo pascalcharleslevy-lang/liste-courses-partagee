@@ -35,9 +35,9 @@ object Receipt {
         return rows.map { r -> r.parts.sortedBy { it.left }.joinToString("  ") { it.text.trim() } }
     }
 
-    // prix en fin de ligne, suivi parfois du code TVA (« A », lu aussi « À »)
-    private val priceAtEnd = Regex("(-?\\d{1,4})\\s?[,.]\\s?(\\d{2})\\s*(?:€|EUR|E)?\\s*(?:[\\p{L}0-9*]{1,2})?\\s*$", RegexOption.IGNORE_CASE)
-    private val qtyTimes = Regex("(\\d{1,3})\\s*[xX*]\\s*(\\d{1,4})\\s?[,.]\\s?(\\d{2})")
+    // prix en fin de ligne, suivi parfois du code TVA (« A », lu aussi « À », ou collé : « 1.475 ») ; « % » ou « | » parasites (2.7.5)
+    private val priceAtEnd = Regex("(-?\\d{1,4})\\s?[,.]\\s?(\\d{2})\\s*[%|]?\\s*(?:€|EUR|E)?\\s*(?:[\\p{L}0-9*]{1,2})?\\s*$", RegexOption.IGNORE_CASE)
+    private val qtyTimes = Regex("(\\d{1,3})\\s*[xX*×kK]\\s*(\\d{1,4})\\s?[,.]\\s?(\\d{2})")
     private val dateRe = Regex("\\b(\\d{2})[/.-](\\d{2})[/.-](\\d{2}|\\d{4})\\b")
     /** Lignes qui ne sont pas des articles (totaux, paiement, fidélité, en-tête…). */
     private val notItem = listOf(
@@ -46,6 +46,7 @@ object Receipt {
         "article", "nombre", "solde", "paiement", "bancaire", "debit", "credit", "euros", "ht", "ttc", "taux", "base", "caisse",
         "magasin", "avoir", "economie", "economies", "points", "client", "visa", "mastercard", "sans contact", "transaction",
         "rcs", "naf", "ape", "www", "http", "horaires", "ouvert", "du lundi", "bienvenue", "a bientot", "date", "heure", "operation",
+        "bon", "bons", "immediat", "reste",
     )
     private val stop = setOf("de", "du", "des", "la", "le", "les", "au", "aux", "et", "en", "a", "x", "pcs", "kg", "gr", "g", "cl", "ml", "l")
 
@@ -68,7 +69,7 @@ object Receipt {
             }
             val m = priceAtEnd.find(raw)
             if (m == null) {
-                val n = raw.trim(' ', '-', '*', ':', '.').replace(Regex("\\s{2,}"), " ")
+                val n = raw.trim(' ', '-', '*', ':', '.', '>', '»').replace(Regex("\\s{2,}"), " ")
                 val f = " " + words(n).joinToString(" ") + " "
                 pending = if (letters(n) >= 3 && notItem.none { f.contains(" $it ") } && dateRe.find(n) == null) n else null
                 continue
@@ -80,11 +81,17 @@ object Receipt {
             if (q != null) name = name.removeRange(q.range).trim()
             name = name.trim(' ', '-', '*', ':', '.', '€').replace(Regex("\\s{2,}"), " ")
             val w = words(name)
+            // 2.7.5 : après la ligne TOTAL, plus aucun article (paiement, TVA, bons de réduction…)
+            val all = " " + words(raw.substring(0, m.range.first)).joinToString(" ") + " "
+            if (" total " in all && " sous total " !in all && " s total " !in all) break
+            val ws = all.trim().split(' ')
+            if (ws.any { it.startsWith("tot") } && ws.any { "rtic" in it }) break // « Tots! 53 érticlgs » mal lu
             if (price <= 0.0) continue
             // ligne de quantité seule (« 2 x 1,25  2,50 ») sous l'article : c'est le prix de l'article du dessus
             if (letters(name) < 3) {
                 val p = pending
-                if (q != null && p != null) out.add(Line(p, price, "$p / $raw"))
+                // 2.7.5 : « 4 K 3,97€ 15,88 » mal lu (sans « x ») sous un nom sans prix : c'est quand même son prix
+                if (p != null) out.add(Line(p, price, "$p / $raw"))
                 else if (q != null && out.isNotEmpty()) out[out.size - 1] = out.last().copy(price = price, raw = out.last().raw + " / " + raw)
                 pending = null
                 continue

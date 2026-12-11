@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
@@ -32,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /*
@@ -112,4 +116,41 @@ internal fun ConfirmDelete(title: String, text: String? = null, yes: String = "S
         confirmButton = { OkButton(onClick = onYes, red = true) { Text(yes) } },
         dismissButton = { TextButton(onClick = onNo) { Text("Annuler") } },
     )
+}
+
+
+/** 2.7.5 (choix B de Pascal) : coche verte « Valider », toujours en haut à droite des fenêtres. */
+internal val OkGreen = Color(0xFF2F9E44)
+
+@Composable
+internal fun CheckButton(onClick: () -> Unit, enabled: Boolean = true, red: Boolean = false, label: String = "Valider") {
+    Box(
+        Modifier.size(RowBtn).clip(RoundedCornerShape(12.dp))
+            .background(if (!enabled) Color(0xFFC9D0E3) else if (red) DangerRed else OkGreen)
+            .clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Filled.Check, label, tint = Color.White, modifier = Modifier.size(28.dp)) }
+}
+
+/**
+ * Haut d'une fenêtre de saisie (2.7.5, choix B) : croix « Annuler » tout à gauche, titre,
+ * éléments en plus (couleur, corbeille…), puis la coche verte tout à droite, bien à l'écart.
+ * Plus de ligne Annuler / Enregistrer en bas.
+ */
+@Composable
+internal fun DialogHead(
+    title: String, onCancel: () -> Unit, onOk: (() -> Unit)?, okEnabled: Boolean = true, okRed: Boolean = false,
+    okLabel: String = "Valider", lead: @Composable RowScope.() -> Unit = {}, extra: @Composable RowScope.() -> Unit = {},
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        CloseX(onCancel, label = "Annuler")
+        lead()
+        Spacer(Modifier.width(6.dp))
+        Text(title, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        extra()
+        if (onOk != null) {
+            Spacer(Modifier.width(14.dp))
+            CheckButton(onOk, okEnabled, okRed, okLabel)
+        }
+    }
 }

@@ -240,10 +240,9 @@ fun StoreDialog(list: ListState, onDone: () -> Unit) {
     var s by remember { mutableStateOf(list.store) }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Magasin") },
+        title = { DialogHead("Magasin", onDone, { Repo.setStore(list.id, s); onDone() }) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { StoreField(s) { s = it }; LinkedCardHint(s) } },
-        confirmButton = { OkButton(onClick = { Repo.setStore(list.id, s); onDone() }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -581,7 +580,7 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
     var withPay by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text("Partager la carte " + c.store) },
+        title = { DialogHead("Partager la carte " + c.store, onDone, { platform.shareText(Cards.shareText(listOf(c), withPay)); onDone() }, okLabel = "Partager") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (c.code.isNotEmpty()) Text("Numéro : " + Cards.pretty(c.code, c.format), fontSize = 16.sp)
@@ -594,13 +593,7 @@ private fun ShareCardDialog(c: LoyaltyCard, onDone: () -> Unit) {
                 }
             }
         },
-        confirmButton = {
-            OkButton(onClick = {
-                platform.shareText(Cards.shareText(listOf(c), withPay))
-                onDone()
-            }) { Text("Partager") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -625,14 +618,29 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
     ) { colorDlg = false }
     var confirmDel by remember { mutableStateOf(false) }
     val cancel = { if (isNew && initial.photo) Cards.photoFile(initial.id).delete(); onDone() }
+    val save: () -> Unit = {
+        val fmt = if (code == initial.code && initial.code.isNotEmpty()) initial.format else Cards.guessFormat(code)
+        // Code lu dans l'image importée : la carte s'affiche avec son code-barres, l'image n'est pas gardée.
+        val dropImage = imported?.barcode == true && initial.photo && code.isNotBlank()
+        if (dropImage) Cards.photoFile(initial.id).delete()
+        // magasin changé : l'ancien style d'enseigne ne vaut plus, une nouvelle recherche est proposée
+        val storeChanged = isNew || !Cards.sameStore(store, initial.store)
+        val saved = initial.copy(
+            store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay, photo = initial.photo && !dropImage,
+            brand = initial.brand && !storeChanged, dom = if (storeChanged) "" else initial.dom,
+        )
+        Cards.put(saved)
+        onDone()
+        onSaved(saved, storeChanged, initial.brand && storeChanged && !isNew)
+    }
     AlertDialog(
         onDismissRequest = cancel,
         title = {
-            // supprimer = corbeille rouge en haut à droite, comme les fiches produit et tâche (2.6.1)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Carte de fidélité", modifier = Modifier.weight(1f))
-                if (!isNew) TrashButton("Supprimer la carte") { confirmDel = true }
-            }
+            // 2.7.5 (choix B) : croix à gauche, corbeille, coche verte à droite
+            DialogHead(
+                "Carte de fidélité", cancel, save, store.isNotBlank() && (code.isNotBlank() || initial.photo),
+                extra = { if (!isNew) TrashButton("Supprimer la carte") { confirmDel = true } },
+            )
         },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -684,24 +692,7 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
                 }
             }
         },
-        confirmButton = {
-            OkButton(enabled = store.isNotBlank() && (code.isNotBlank() || initial.photo), onClick = {
-                val fmt = if (code == initial.code && initial.code.isNotEmpty()) initial.format else Cards.guessFormat(code)
-                // Code lu dans l'image importée : la carte s'affiche avec son code-barres, l'image n'est pas gardée.
-                val dropImage = imported?.barcode == true && initial.photo && code.isNotBlank()
-                if (dropImage) Cards.photoFile(initial.id).delete()
-                // magasin changé : l'ancien style d'enseigne ne vaut plus, une nouvelle recherche est proposée
-                val storeChanged = isNew || !Cards.sameStore(store, initial.store)
-                val saved = initial.copy(
-                    store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay, photo = initial.photo && !dropImage,
-                    brand = initial.brand && !storeChanged, dom = if (storeChanged) "" else initial.dom,
-                )
-                Cards.put(saved)
-                onDone()
-                onSaved(saved, storeChanged, initial.brand && storeChanged && !isNew)
-            }) { Text("Enregistrer") }
-        },
-        dismissButton = { TextButton(onClick = cancel) { Text("Annuler") } },
+        confirmButton = {},
     )
     if (confirmDel) AlertDialog(
         onDismissRequest = { confirmDel = false },
@@ -864,7 +855,13 @@ private fun BrandDialog(found: List<Pair<LoyaltyCard, BrandFound>>, onDone: () -
     val one = found.size == 1
     AlertDialog(
         onDismissRequest = onDone,
-        title = { Text(if (one) "Style ${found[0].first.store} trouvé" else "${found.size} cartes au style de leur enseigne ?") },
+        title = {
+            DialogHead(
+                if (one) "Style ${found[0].first.store} trouvé" else "${found.size} cartes au style de leur enseigne ?", onDone,
+                { found.filter { one || it.first.id in keep }.forEach { (c, b) -> applyBrand(c, b) }; onDone() },
+                one || keep.isNotEmpty(), okLabel = "Mettre à jour",
+            )
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (one) "Logo et couleur pris sur ${found[0].second.domain}" else "Logos et couleurs trouvés sur les sites des enseignes", fontSize = 13.sp, color = Muted)
@@ -878,14 +875,7 @@ private fun BrandDialog(found: List<Pair<LoyaltyCard, BrandFound>>, onDone: () -
                 }
             }
         },
-        confirmButton = {
-            val n = if (one) 1 else keep.size
-            OkButton(enabled = n > 0, onClick = {
-                found.filter { one || it.first.id in keep }.forEach { (c, b) -> applyBrand(c, b) }
-                onDone()
-            }) { Text(if (one) "Mettre à jour" else "Mettre à jour $n") }
-        },
-        dismissButton = { TextButton(onClick = onDone) { Text(if (one) "Garder" else "Annuler") } },
+        confirmButton = {},
     )
 }
 
@@ -915,7 +905,17 @@ fun ReceivedCardsDialog(cs: List<LoyaltyCard>, onDone: (String?) -> Unit) {
     }
     AlertDialog(
         onDismissRequest = { onDone(null) },
-        title = { Text(if (cs.size > 1) "${cs.size} cartes reçues" else "Carte reçue") },
+        title = {
+            DialogHead(if (cs.size > 1) "${cs.size} cartes reçues" else "Carte reçue", { onDone(null) }, {
+                aspect.filter { it.second.id in keepA }.forEach { (mine, r) -> Cards.takeAspect(mine, r) }
+                add.filter { it.id in keepB }.forEach { Cards.put(it) }
+                val a = keepA.size; val b = keepB.size
+                onDone(listOfNotNull(
+                    (if (b == 1) "1 carte ajoutée" else "$b cartes ajoutées").takeIf { b > 0 },
+                    (if (a == 1) "1 carte mise à jour" else "$a cartes mises à jour").takeIf { a > 0 },
+                ).joinToString(", ") + ".")
+            }, keepA.size + keepB.size > 0, okLabel = "Intégrer")
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (aspect.isNotEmpty()) {
@@ -947,18 +947,6 @@ fun ReceivedCardsDialog(cs: List<LoyaltyCard>, onDone: (String?) -> Unit) {
                 }
             }
         },
-        confirmButton = {
-            val n = keepA.size + keepB.size
-            OkButton(enabled = n > 0, onClick = {
-                aspect.filter { it.second.id in keepA }.forEach { (mine, r) -> Cards.takeAspect(mine, r) }
-                add.filter { it.id in keepB }.forEach { Cards.put(it) }
-                val a = keepA.size; val b = keepB.size
-                onDone(listOfNotNull(
-                    (if (b == 1) "1 carte ajoutée" else "$b cartes ajoutées").takeIf { b > 0 },
-                    (if (a == 1) "1 carte mise à jour" else "$a cartes mises à jour").takeIf { a > 0 },
-                ).joinToString(", ") + ".")
-            }) { Text("Intégrer $n") }
-        },
-        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Annuler") } },
+        confirmButton = {},
     )
 }

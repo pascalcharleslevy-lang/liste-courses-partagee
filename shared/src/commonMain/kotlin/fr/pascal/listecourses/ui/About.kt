@@ -46,6 +46,14 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.5" to listOf(
+            "Tickets de caisse : la photo d’un ticket est gardée en grand et dans le bon sens, pour pouvoir la lire (avant, elle était trop réduite et rien n’était reconnu). Lecture plus tolérante (prix collé au code TVA, « % » parasite, arrêt à la ligne TOTAL).",
+            "« Reconnaître les produits » propose toujours de choisir la photo ou le document PDF à lire.",
+            "Photos et documents : petite croix sur chacun pour le supprimer (après confirmation), chez tous les participants.",
+            "Fenêtres : croix pour annuler en haut à gauche, coche verte pour valider en haut à droite ; plus de boutons Annuler / Enregistrer en bas.",
+            "Palettes : « Pas de couleur » (rond barré) et Blanc sont deux ronds de la grille, comme les autres couleurs.",
+            "Revenir sur l’écran Listes ferme la liste ouverte : la barre du bas redevient comme au démarrage.",
+        ),
         "2.7.4" to listOf(
             "Notes : verrouillage par un code à 4 chiffres (menu ⋮ de la note › Verrouiller). Cadenas sur la note, texte caché, code demandé pour l’ouvrir ; alerte si on essaie de la partager.",
             "Shopping list : « Reconnaître les produits » dans Joindre des documents. La photo du ticket est lue sur le téléphone : les produits pris sont complétés (catégorie, « Prix au jj/mm/aaaa : 3,50 € » ajouté à leur Description), ceux qui manquent sont ajoutés. Lecture incertaine : confirmation ligne par ligne, ou « Tout accepter ».",
