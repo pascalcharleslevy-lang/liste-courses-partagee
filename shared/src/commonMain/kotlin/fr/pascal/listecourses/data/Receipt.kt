@@ -35,7 +35,8 @@ object Receipt {
         return rows.map { r -> r.parts.sortedBy { it.left }.joinToString("  ") { it.text.trim() } }
     }
 
-    private val priceAtEnd = Regex("(-?\\d{1,4})\\s?[,.]\\s?(\\d{2})\\s*(?:€|EUR|E)?\\s*(?:[A-Z0-9*]{1,2})?\\s*$", RegexOption.IGNORE_CASE)
+    // prix en fin de ligne, suivi parfois du code TVA (« A », lu aussi « À »)
+    private val priceAtEnd = Regex("(-?\\d{1,4})\\s?[,.]\\s?(\\d{2})\\s*(?:€|EUR|E)?\\s*(?:[\\p{L}0-9*]{1,2})?\\s*$", RegexOption.IGNORE_CASE)
     private val qtyTimes = Regex("(\\d{1,3})\\s*[xX*]\\s*(\\d{1,4})\\s?[,.]\\s?(\\d{2})")
     private val dateRe = Regex("\\b(\\d{2})[/.-](\\d{2})[/.-](\\d{2}|\\d{4})\\b")
     /** Lignes qui ne sont pas des articles (totaux, paiement, fidélité, en-tête…). */

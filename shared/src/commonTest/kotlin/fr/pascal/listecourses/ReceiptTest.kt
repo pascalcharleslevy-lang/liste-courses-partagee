@@ -29,7 +29,7 @@ class ReceiptTest {
     fun ticketLu() {
         val r = Receipt.parse(listOf(
             "E.LECLERC  SAINT-ETIENNE", "TEL 04 77 00 00 00", "11/12/26 18:42",
-            "LAIT DEMI ECR 1L  1,05 A", "YAOURT NAT X8  2,10", "POMMES GOLDEN", "2 x 1,25  2,50",
+            "LAIT DEMI ECR 1L  1,05 À", "YAOURT NAT X8  2,10", "POMMES GOLDEN", "2 x 1,25  2,50",
             "BAGUETTE TRADITION  1,10 €", "REMISE FIDELITE  -0,50", "TOTAL  6,25", "CB  6,25", "ART. 4",
         ))
         assertEquals("11/12/2026", r.date)
