@@ -32,6 +32,11 @@ data class LoyaltyCard(
     val brand: Boolean = false,
     /** Site de l'enseigne trouvé pour un magasin hors de la liste [Stores] (ex. « monmagasin.fr »). */
     val dom: String = "",
+    /**
+     * Épingle (2.7.9, Pascal) : > 0 = épinglée à cette date (toujours dans « Utilisées régulièrement ») ;
+     * < 0 = désépinglée à la date -pin (descend ; ne remonte seule qu'après 2 passages en caisse faits depuis) ; 0 = automatique.
+     */
+    val pin: Long = 0L,
 )
 
 /**
@@ -73,13 +78,13 @@ object Cards {
 
     fun toJson(c: LoyaltyCard): JSONObject = JSONObject().put("id", c.id).put("store", c.store).put("code", c.code).put("format", c.format)
         .put("color", c.color).put("photo", c.photo).put("pay", c.payCode).put("up", c.up)
-        .put("uses", JSONArray(c.uses)).put("brand", c.brand).put("dom", c.dom)
+        .put("uses", JSONArray(c.uses)).put("brand", c.brand).put("dom", c.dom).put("pin", c.pin)
 
     private fun fromJson(o: JSONObject) = LoyaltyCard(
         o.optString("id"), o.optString("store"), o.optString("code"), o.optString("format", "CODE_128"),
         o.optLong("color", 0xFF1F6FD1), o.optBoolean("photo"), o.optString("pay"), o.optLong("up"),
         o.optJSONArray("uses")?.let { a -> List(a.length()) { a.optLong(it) }.filter { it > 0 } } ?: emptyList(),
-        o.optBoolean("brand"), o.optString("dom"),
+        o.optBoolean("brand"), o.optString("dom"), o.optLong("pin"),
     )
 
     // ---------- Tri par usage : « Utilisées régulièrement » puis « Autres » ----------
@@ -89,7 +94,17 @@ object Cards {
     const val USE_DAYS = 60
     const val USE_MIN = 2
 
-    private fun recent(c: LoyaltyCard, now: Long) = c.uses.count { now - it < USE_DAYS * DAY }
+    /** Passages en caisse comptés : 60 derniers jours, et seulement ceux faits après un désépinglage. */
+    private fun recent(c: LoyaltyCard, now: Long) = c.uses.count { now - it < USE_DAYS * DAY && (c.pin >= 0 || it > -c.pin) }
+
+    /** La carte est dans « Utilisées régulièrement » : épinglée, ou montrée 2 fois en 60 jours. */
+    fun regular(c: LoyaltyCard, now: Long = nowMs()) = c.pin > 0 || recent(c, now) >= USE_MIN
+
+    /** Épingler (monter) ou désépingler (descendre) : enregistré comme une modification de la carte. */
+    fun setPinned(id: String, on: Boolean) {
+        val c = _cards.value.firstOrNull { it.id == id } ?: return
+        put(c.copy(pin = if (on) nowMs() else -nowMs()))
+    }
 
     /** Fusion de deux relevés d'usage : union, 60 derniers jours, 50 au plus. */
     fun mergeUses(a: List<Long>, b: List<Long>, now: Long = nowMs()): List<Long> =
@@ -110,7 +125,7 @@ object Cards {
     /** (Utilisées régulièrement, Autres) : la plus utilisée d'abord, puis les autres par ordre alphabétique. */
     fun sections(all: List<LoyaltyCard>, now: Long = nowMs()): Pair<List<LoyaltyCard>, List<LoyaltyCard>> {
         val byName = compareBy<LoyaltyCard> { Categories.normalize(it.store) }
-        val (reg, other) = all.partition { recent(it, now) >= USE_MIN }
+        val (reg, other) = all.partition { regular(it, now) }
         return reg.sortedWith(compareByDescending<LoyaltyCard> { recent(it, now) }.then(byName)) to other.sortedWith(byName)
     }
 

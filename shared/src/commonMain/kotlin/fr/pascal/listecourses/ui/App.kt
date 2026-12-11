@@ -126,6 +126,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -757,7 +758,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                                         onClick = { groupMenu = null; groupText = g; groupDialog = "rename" to g },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                                         onClick = { groupMenu = null; groupDialog = "color" to g },
                                     )
                                     DropdownMenuItem(
@@ -871,7 +872,8 @@ private fun ListRow(
             DragHandle(drag, l.id, nm, gap, move = move)
             val logo = !l.isTodo && Stores.find(l.store) != null
             Box(
-                Modifier.size(RowBtn).background(if (logo) Color.White else Color(0xFFDCE3F8), RowBtnShape)
+                // 2.7.9 (Pascal) : icône de type posée sur la couleur de la ligne, sans carré ; les logos gardent le leur
+                Modifier.size(RowBtn).background(if (logo) Color.White else Color.Transparent, RowBtnShape)
                     .then(if (logo) Modifier.border(1.dp, Color(0xFFE3E6DF), RowBtnShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
@@ -897,7 +899,7 @@ private fun ListRow(
                         onClick = { menu = false; text = l.name; dialog = "rename" },
                     )
                     DropdownMenuItem(
-                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                         onClick = { menu = false; dialog = "color" },
                     )
                     if (!l.isTodo) DropdownMenuItem(
@@ -1111,8 +1113,9 @@ private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step:
                 d.y += amount.y
                 val down = st?.invoke(1) ?: ((d.heights[id] ?: 150) + gap)
                 val up = st?.invoke(-1) ?: ((d.heights[id] ?: 150) + gap)
-                if (d.y > down / 2 && mv(1)) d.y -= down
-                else if (d.y < -up / 2 && mv(-1)) d.y += up
+                // 2.7.9 (Pascal) : au bord (début ou fin de la section), la ligne s'arrête au lieu de suivre le doigt
+                if (d.y > down / 2) { if (mv(1)) d.y -= down else if (d.id == id) d.y = down / 2 }
+                else if (d.y < -up / 2) { if (mv(-1)) d.y += up else if (d.id == id) d.y = -up / 2 }
             }
         },
         contentAlignment = Alignment.Center,
@@ -1668,7 +1671,7 @@ private fun CatList(
                             }
                             DropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
                                 DropdownMenuItem(
-                                    text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                                    text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                                     onClick = { catMenu = false; catColor = cat },
                                 )
                                 DropdownMenuItem(
@@ -1936,7 +1939,7 @@ private fun SectionLabel(kind: String, count: Int, onColor: (String) -> kotlin.U
                 Icon(Icons.Filled.MoreHoriz, "Gérer la section ${kindTitle(kind)}", tint = CartBlue, modifier = Modifier.size(RowIcon))
             }
             DropdownMenu(expanded = m, onDismissRequest = { m = false }) {
-                DropdownMenuItem(text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) }, onClick = { m = false; onColor(kind) })
+                DropdownMenuItem(text = { Text("Couleur") }, leadingIcon = { ColorDot() }, onClick = { m = false; onColor(kind) })
                 if (count > 0) DropdownMenuItem(
                     text = { Text("Supprimer " + (if (count > 1) "les $count " else "la ") + (if (kind == "note") "note" else "liste") + (if (count > 1) "s " else " ") + kindTitle(kind), color = DangerRed) },
                     leadingIcon = { Icon(Icons.Filled.Delete, null, tint = DangerRed) },
@@ -2799,12 +2802,12 @@ private fun NoteRow(
                     Text(noteBorn(l), fontSize = 11.sp, color = Color(0xFF8A92A8), maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        marked(ex, query, exCur), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                        Md.render(marked(ex, query, exCur)), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                         color = if (unread) Color(0xFF1B1F2A) else Color(0xFF3D4459), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                 } else if (!locked && query.isNotEmpty() && !foldFr(nm).contains(foldFr(query))) {
                     // trouvé seulement dans le texte : un bout du texte autour du mot
-                    Text(marked(ex.lineSequence().first().take(80), query, exCur), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Md.render(marked(ex.lineSequence().first().take(80), query, exCur)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box {
@@ -2834,7 +2837,7 @@ private fun NoteRow(
                     )
                     // couleur de la note : choisie ici, pas dans la note ouverte (2.7.2)
                     DropdownMenuItem(
-                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                         onClick = { menu = false; dialog = "color" },
                     )
                     // verrouiller par un code à 4 chiffres / déverrouiller (2.7.4)
@@ -2994,7 +2997,7 @@ private fun NotesEntry(n: Int, unread: Int, onColor: () -> kotlin.Unit, onClick:
         Row(Modifier.tintBar(tint), verticalAlignment = Alignment.CenterVertically) {
             // place de la poignée des listes, pour aligner l'icône
             Spacer(Modifier.width(HandleW))
-            Box(Modifier.size(RowBtn).background(Color(0xFFDCE3F8), RowBtnShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(RowBtn), contentAlignment = Alignment.Center) {
                 Icon(kindIcon("note"), null, tint = CartBlue, modifier = Modifier.size(RowIcon))
             }
             Column(Modifier.weight(1f).clickable(onClickLabel = "Ouvrir les notes", onClick = onClick).padding(horizontal = 10.dp, vertical = 12.dp)) {
@@ -3006,7 +3009,7 @@ private fun NotesEntry(n: Int, unread: Int, onColor: () -> kotlin.Unit, onClick:
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Gérer l’étiquette Notes") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Couleur") }, leadingIcon = { Icon(Icons.Filled.Palette, null) },
+                        text = { Text("Couleur") }, leadingIcon = { ColorDot() },
                         onClick = { menu = false; onColor() },
                     )
                 }
@@ -3023,7 +3026,9 @@ private fun NotesEntry(n: Int, unread: Int, onColor: () -> kotlin.Unit, onClick:
 private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () -> kotlin.Unit) {
     val platform = LocalPlatform.current
     var title by remember(list?.id) { mutableStateOf(list?.name ?: "") }
-    var text by remember(list?.id) { mutableStateOf(list?.text ?: "") }
+    // texte en Markdown léger (2.7.9) ; TextFieldValue pour que la barre de mise en forme connaisse la sélection
+    var tv by remember(list?.id) { mutableStateOf(TextFieldValue(list?.text ?: "")) }
+    val text = tv.text
     val seenNow by Repo.seen.collectAsState()
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     // ouverte = lue (et encore lue si quelqu'un la change pendant qu'elle est ouverte)
@@ -3034,7 +3039,7 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
         val t = title.trim()
         if (list == null) {
             if (t.isNotEmpty() || text.isNotBlank()) {
-                Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
+                Repo.createNote(t.ifEmpty { Md.plain(text.trim()).lineSequence().first().removePrefix("• ").removePrefix("☐ ").removePrefix("☑ ").take(40) }, text)
                 platform.listsChanged()
             }
         } else {
@@ -3102,13 +3107,14 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                 val boxH = maxHeight
                 Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     if (text.isEmpty()) Text("Écrire la note…", fontSize = 16.sp, color = hint)
+                    // mots cherchés surlignés + mise en forme (signes cachés, mêmes positions)
                     val marks = remember(f, curHit) {
                         androidx.compose.ui.text.input.VisualTransformation { t ->
-                            androidx.compose.ui.text.input.TransformedText(marked(t.text, f, curHit), androidx.compose.ui.text.input.OffsetMapping.Identity)
+                            androidx.compose.ui.text.input.TransformedText(Md.render(marked(t.text, f, curHit), ink), androidx.compose.ui.text.input.OffsetMapping.Identity)
                         }
                     }
                     androidx.compose.foundation.text.BasicTextField(
-                        text, { text = cap(it) }, keyboardOptions = CapKb,
+                        tv, { tv = noteInput(tv, it, ::cap) }, keyboardOptions = CapKb,
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = ink),
                         cursorBrush = SolidColor(CartBlue), visualTransformation = marks, onTextLayout = { textLayout = it },
                         modifier = Modifier.fillMaxWidth().heightIn(min = boxH).focusRequester(focus),
@@ -3116,5 +3122,7 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                 }
             }
         }
+        // barre de mise en forme (2.7.9, option A) : toujours là, juste au-dessus du clavier
+        NoteFormatBar(tv) { tv = it; runCatching { focus.requestFocus() } }
     }
 }
