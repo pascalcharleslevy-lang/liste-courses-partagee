@@ -1034,7 +1034,7 @@ object Repo {
         for (p in ps.filter { it.itemId == null }) {
             val name = p.name.trim()
             if (name.isEmpty()) continue
-            val id = addItem(listId, name, 1.0, QtyUnit.PIECE, Receipt.priceNote(p.line.price, date))
+            val id = addItem(listId, name, p.line.qty.toDouble(), QtyUnit.PIECE, Receipt.priceNote(p.line.price, date))
             setStatus(listId, id, Status.CART)
             added++
         }

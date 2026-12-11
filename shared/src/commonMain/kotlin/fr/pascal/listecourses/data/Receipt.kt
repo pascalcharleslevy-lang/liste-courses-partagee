@@ -10,10 +10,14 @@ data class OcrBox(val text: String, val left: Int, val top: Int, val right: Int,
  */
 object Receipt {
     /** Un article lu : nom tel qu'écrit sur le ticket, prix payé (total de la ligne), ligne brute. */
-    data class Line(val name: String, val price: Double, val raw: String)
+    data class Line(val name: String, val price: Double, val raw: String, val qty: Int = 1)
 
-    /** Articles lus et date du ticket (jj/mm/aaaa), si elle a pu être lue. */
-    data class Read(val lines: List<Line>, val date: String?)
+    /**
+     * Articles lus et date du ticket (jj/mm/aaaa), si elle a pu être lue.
+     * 2.7.6 : [total] et [count] lus sur la ligne TOTAL (« Total 53 articles 216,88 ») ; [skipped] = lignes avec un prix,
+     * avant le total, qui n'ont pas été prises pour des articles (remise, ligne mal lue…), pour expliquer un écart.
+     */
+    data class Read(val lines: List<Line>, val date: String?, val total: Double? = null, val count: Int? = null, val skipped: List<Line> = emptyList())
 
     /**
      * Ce qu'on propose pour un article lu : compléter le produit pris [itemId] ou, sinon, ajouter un nouveau produit pris
@@ -58,6 +62,9 @@ object Receipt {
     fun parse(rows: List<String>): Read {
         var date: String? = null
         val out = mutableListOf<Line>()
+        val skipped = mutableListOf<Line>()
+        var total: Double? = null
+        var count: Int? = null
         // nom d'article écrit seul sur sa ligne (le prix est sur la ligne de quantité en dessous)
         var pending: String? = null
         for (raw0 in rows) {
@@ -83,30 +90,50 @@ object Receipt {
             val w = words(name)
             // 2.7.5 : après la ligne TOTAL, plus aucun article (paiement, TVA, bons de réduction…)
             val all = " " + words(raw.substring(0, m.range.first)).joinToString(" ") + " "
-            if (" total " in all && " sous total " !in all && " s total " !in all) break
             val ws = all.trim().split(' ')
-            if (ws.any { it.startsWith("tot") } && ws.any { "rtic" in it }) break // « Tots! 53 érticlgs » mal lu
-            if (price <= 0.0) continue
+            if ((" total " in all && " sous total " !in all && " s total " !in all) ||
+                (ws.any { it.startsWith("tot") } && ws.any { "rtic" in it }) // « Tots! 53 érticlgs » mal lu
+            ) {
+                total = price
+                count = Regex("(\\d+)\\s*\\S*rtic").find(all)?.groupValues?.get(1)?.toIntOrNull()
+                break
+            }
+            if (price <= 0.0) { skipped.add(Line(name.ifEmpty { raw }, -kotlin.math.abs(price), raw)); continue }
             // ligne de quantité seule (« 2 x 1,25  2,50 ») sous l'article : c'est le prix de l'article du dessus
             if (letters(name) < 3) {
                 val p = pending
                 // 2.7.5 : « 4 K 3,97€ 15,88 » mal lu (sans « x ») sous un nom sans prix : c'est quand même son prix
-                if (p != null) out.add(Line(p, price, "$p / $raw"))
-                else if (q != null && out.isNotEmpty()) out[out.size - 1] = out.last().copy(price = price, raw = out.last().raw + " / " + raw)
+                val n = q?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 99) ?: 1
+                if (p != null) out.add(Line(p, price, "$p / $raw", n))
+                else if (q != null && out.isNotEmpty()) out[out.size - 1] = out.last().copy(price = price, raw = out.last().raw + " / " + raw, qty = n)
+                else skipped.add(Line(raw, price, raw))
                 pending = null
                 continue
             }
             pending = null
             val f = " " + w.joinToString(" ") + " "
-            if (notItem.any { f.contains(" $it ") }) continue
-            out.add(Line(name, price, raw))
+            if (notItem.any { f.contains(" $it ") }) { skipped.add(Line(name, price, raw)); continue }
+            out.add(Line(name, price, raw, q?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 99) ?: 1))
         }
-        return Read(out, date)
+        return Read(out, date, total, count, skipped)
     }
 
-    /** Nom propre pour un nouveau produit : « LAIT DEMI ECR » → « Lait demi ecr ». */
+    /**
+     * Nom propre pour un nouveau produit (2.7.6) : sans poids, contenances ni codes de lot, sans virgules.
+     * « ALUS ULTRA AILET, LONG+ X26,1P » → « Alus ultra ailet long » ; « 20 OEUFS FR.SOL,1.26KG » → « 20 oeufs fr.sol ».
+     */
     fun niceName(s: String): String {
-        val t = s.lowercase().replace(Regex("\\s{2,}"), " ").trim()
+        val toks = s.replace(Regex("[,;()|]"), " ").split(Regex("\\s+")).filter { it.isNotBlank() }
+        val kept = toks.filterIndexed { i, t ->
+            val bare = t.trim('.', '+', '-', '*', '/', '\'')
+            when {
+                bare.isEmpty() -> false
+                i == 0 && bare.all { it.isDigit() } -> true // « 20 OEUFS » : le nombre en tête reste
+                bare.any { it.isDigit() } -> false // 750G, 1KG, X26, 1P, 6X1.5L, 125ML, T.1000…
+                else -> true
+            }
+        }.map { it.trim('+', '-', '*', '.', '\'') }.filter { it.isNotEmpty() }
+        val t = (kept.ifEmpty { toks }).joinToString(" ").lowercase().trim()
         return t.replaceFirstChar { it.uppercase() }
     }
 
@@ -130,8 +157,9 @@ object Receipt {
     /** Lecture du ticket « propre » : surtout des lettres, peu de signes bizarres. */
     private fun clean(name: String): Boolean {
         val l = letters(name)
-        val odd = name.count { !it.isLetterOrDigit() && it != ' ' && it != '\'' && it != '-' && it != '.' && it != '/' && it != '%' }
-        return l >= 4 && l >= name.length * 0.6 && odd <= 1
+        // 2.7.6 : virgules, « + » et parenthèses sont courants sur les tickets : ce ne sont pas des signes de mauvaise lecture
+        val odd = name.count { !it.isLetterOrDigit() && it !in " '-./%,+()" }
+        return l >= 3 && l >= name.replace(" ", "").length * 0.5 && odd <= 1
     }
 
     /**
@@ -147,7 +175,11 @@ object Receipt {
         return read.lines.mapIndexed { i, l ->
             val m = byLine[i]
             if (m != null) Proposal(l, m.first.id, m.first.name, m.second >= 0.999)
-            else Proposal(l, null, niceName(l.name), clean(l.name))
+            else {
+                // 2.7.6 : nouveau produit sûr s'il est bien lu, sauf s'il ressemble à moitié à un produit pris resté sans ticket
+                val half = cart.any { x -> x.id !in used && score(x.name, l.name) >= 0.3 }
+                Proposal(l, null, niceName(l.name), clean(l.name) && !half)
+            }
         }
     }
 }

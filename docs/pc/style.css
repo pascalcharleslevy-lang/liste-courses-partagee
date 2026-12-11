@@ -409,6 +409,9 @@ input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 1
 .rcrow input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; flex: none; }
 .rct { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .rct small { color: var(--muted); font-size: 13px; }
+.rctot { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
+.rctot .good { color: #2F9E44; } .bad { color: #c2410c; }
+.rcsec { font: 600 16px Roboto, sans-serif; color: #c2410c; margin-top: 8px; }
 .rcsel { display: flex; gap: 8px; flex-wrap: wrap; }
 .rcsel select, .rcsel input { height: 36px; border-radius: 8px; border: 1px solid #c6cfe8; padding: 0 8px; font: inherit; }
 .rcsel input { flex: 1; min-width: 160px; }
