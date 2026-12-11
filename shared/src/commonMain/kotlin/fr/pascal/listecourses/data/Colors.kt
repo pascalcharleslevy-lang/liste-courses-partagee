@@ -8,7 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Couleurs choisies par l'utilisateur (2.6.8) : propres à ce téléphone et à ses PC reliés, jamais envoyées aux autres participants.
+ * Couleurs choisies par l'utilisateur (2.6.8) : propres à ce téléphone et à ses PC reliés. Envoyées aux autres participants seulement
+ * à l'invitation (op « colors ») et avec « Diffuser mon organisation » (2.7.3) ; ensuite chaque changement reste local.
  * Clés : « i:liste:élément », « l:liste » (liste ou note), « g:groupe », « c:catégorie », « k:section ». Valeur 0 = aucune couleur.
  * Chaque choix garde sa date : entre le téléphone et un PC, le plus récent gagne.
  */
@@ -78,6 +79,24 @@ object Colors {
     fun rename(oldKey: String, newKey: String) {
         val c = of(oldKey) ?: return
         set(newKey, c); set(oldKey, null)
+    }
+
+    /** Couleurs du moment d'une liste (2.7.3) : la liste, ses éléments et les catégories données ; seulement celles choisies. */
+    fun forList(listId: String, itemIds: Collection<String>, cats: Collection<String>): JSONObject {
+        val o = JSONObject()
+        val m = _all.value
+        (listOf(listKey(listId)) + itemIds.map { itemKey(listId, it) } + cats.map { catKey(it) }).forEach { k -> of(k, m)?.let { o.put(k, it) } }
+        return o
+    }
+
+    /** Couleurs d'une organisation acceptée (2.7.3) : celles de l'expéditeur remplacent les miennes pour [keys] (sans couleur chez lui = sans couleur). */
+    fun adopt(col: JSONObject, keys: Collection<String>) {
+        (keys + col.keys().asSequence()).toSet().forEach { k -> set(k, col.optLong(k).takeIf { it != 0L }) }
+    }
+
+    /** Couleurs reçues avec une invitation (2.7.3) : prises seulement là où je n'ai encore rien choisi. */
+    fun fillMissing(col: JSONObject) {
+        col.keys().asSequence().toList().forEach { k -> if (_all.value[k] == null) col.optLong(k).takeIf { it != 0L }?.let { set(k, it) } }
     }
 
     fun json(): JSONObject {

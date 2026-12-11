@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.7.2";
+  const VERSION = "2.7.3";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -246,8 +246,8 @@
   function setNoteText(listId, text) { const L = S.lists[listId]; if (!L || state(L).text === text) return; op(listId, "text", null, { text }); }
   function setStore(listId, store) { const L = S.lists[listId]; if (!L || state(L).store === String(store).trim()) return; op(listId, "store", null, { store: String(store).trim() }); }
   /** Diffuser mon organisation (comme Repo.broadcastLayout) : catégories, catégorie de chaque produit, ordre. */
-  function broadcastLayout(listId, cats, prod, order) {
-    const o = op(listId, "layout", null, { cats, prod, order });
+  function broadcastLayout(listId, cats, prod, order, col, colk) {
+    const o = op(listId, "layout", null, col ? { cats, prod, order, col, colk } : { cats, prod, order });
     if (o) { S.handled.push(o.id); save(); }
   }
   function deleteLocal(listId) {
@@ -324,9 +324,19 @@
     blossomRound();
     return id;
   }
-  function inviteText(listId) {
+  /** Comme Repo.shareColors (2.7.3) : les couleurs du moment de la liste partent avec l'invitation (op « colors »). */
+  function shareColors(listId, L, st, catOf) {
+    const cats = st.isTodo || !catOf ? [] : [...new Set(st.items.map(x => catOf(x)))];
+    const col = {};
+    [colKey.list(listId), ...st.items.map(x => colKey.item(listId, x.id)), ...cats.map(c => colKey.cat(c))].forEach(k => { const c = colOf(k); if (c) col[k] = c; });
+    const last = L.ops.filter(o => o.t === "colors" && o.dev === S.ident.dev).pop();
+    if (last ? JSON.stringify(last.col || {}) === JSON.stringify(col) : !Object.keys(col).length) return;
+    op(listId, "colors", null, { col });
+  }
+  function inviteText(listId, catOf) {
     const L = S.lists[listId]; if (!L) return "";
     const st = state(L);
+    shareColors(listId, L, st, catOf);
     const link = "https://pascalcharleslevy-lang.github.io/liste-courses-partagee/rejoindre#" + [L.id, L.key, encodeURIComponent(st.name)].join(".");
     // lien de la liste seulement (la page du lien propose l'appli à qui ne l'a pas)
     return "📋 Liste « " + st.name + " » sur ListUp\n" + S.ident.name + " vous invite :\n" + link;

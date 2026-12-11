@@ -46,6 +46,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.3" to listOf(
+            "« + Nouvelle catégorie » retiré : une catégorie se crée dans la fiche du produit (Catégorie › Nouvelle catégorie).",
+            "Écran Listes : « Partager » dans le menu ⋮ de chaque liste.",
+            "Partager une liste envoie aussi ses couleurs du moment (liste, produits, catégories) ; le nouveau participant les reçoit. Les changements de couleur suivants restent sur votre téléphone et votre PC.",
+            "« Diffuser mon organisation de liste » envoie aussi les couleurs. À l’arrivée, cases à cocher : « Organisation » et/ou « Couleurs ».",
+        ),
         "2.7.2" to listOf(
             "Notes : la couleur se choisit dans le menu ⋮ de la note (plus dans la note ouverte).",
             "Écran Listes : appui long sur Shopping, To do, Action ou Notes (PC : clic droit) = couleur de toutes les listes de la section.",
