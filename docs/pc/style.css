@@ -447,3 +447,26 @@ input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 1
 .codew .eye:hover { background: #e4e9fa; }
 .dlg textarea.descdirect { resize: vertical; min-height: 70px; }
 .phs .colbtn { margin-right: 0; }
+
+/* 2.7.8 : écran Correspondances (ma liste | ticket) */
+.mhd, .mrow { display: grid; grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.mhd { font: 700 13px Roboto, sans-serif; color: var(--blue, #2A4BC8); padding: 4px 2px 0; }
+.msec { font: 700 13px Roboto, sans-serif; color: #2A4BC8; margin: 8px 2px 0; }
+.msec.good { color: #2F9E44; }
+.mc { background: #fff; border: 1px solid #DDE2EC; border-radius: 10px; padding: 6px 8px; min-height: 56px; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; }
+.mc input[type=text] { border: 0; padding: 2px 4px; margin: 0 -4px; font: 600 15px Roboto, sans-serif; color: #1b1f2a; background: transparent; border-radius: 4px; width: 100%; }
+.mc input[type=text]:focus { outline: 2px solid #FF8A00; background: #FFF7E6; }
+.mc small { font-size: 12px; color: #5D6680; }
+.mc small.raw { font-size: 11px; color: #8A92A6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mc.me { background: none; border: 1.5px dashed #C3CADB; color: #7A839A; font: 13px Roboto, sans-serif; cursor: pointer; align-items: center; text-align: center; }
+.mc.me:hover { border-color: #2A4BC8; color: #2A4BC8; }
+.mrow.val .mc:not(.me) { background: #F1F7F2; border-color: #CFE6D4; }
+.mrow.off .mc:not(.me) { opacity: .55; }
+.mmid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.mcb { width: 30px; height: 30px; border-radius: 8px; border: 2px solid #AEB6C8; background: #fff; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.mcb.on { background: linear-gradient(135deg, #3D63E0, #1E3AA8); border-color: #1E3AA8; }
+.mpr { font: 700 11px Roboto, sans-serif; color: #fff; background: #9AA3B8; border-radius: 6px; padding: 0 4px; }
+.mpr.h { background: #2F9E44; } .mpr.m { background: #E8890C; }
+.mpick { display: flex; flex-direction: column; gap: 6px; }
+.mpick button { text-align: left; border: 1px solid #DDE2EC; background: #fff; border-radius: 10px; padding: 10px 12px; font: 15px Roboto, sans-serif; cursor: pointer; }
+.mpick button:hover { border-color: #2A4BC8; }

@@ -46,6 +46,12 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.8" to listOf(
+            "Ticket de caisse : nouvel écran Correspondances en 2 colonnes, à gauche le produit de ma liste, à droite l’article du ticket qui semble lui correspondre, du plus probable au moins probable (pourcentage sous la case). Les plus probables sont cochées : ✓ valide tout ce qui est coché.",
+            "Tous les textes se corrigent ; une case vide se touche pour choisir un élément resté seul ; décocher une paire la sépare. À la validation, le nom du ticket (corrigé) remplace le mien et la Description reçoit « Prix au jj/mm/aaaa chez Magasin : x,xx € ».",
+            "« Rééditer les correspondances » (onglet Joindre des documents) rouvre l’écran quand on veut, sans relire la photo : reste à valider en haut, validées en vert en bas (décocher = annuler). PC pareil.",
+            "Saisie : un nom remplacé par celui du ticket n’est plus proposé ; on retrouve directement le nom bien formulé.",
+        ),
         "2.7.7" to listOf(
             "Menu ⋯ à droite de toutes les lignes de séparation : catégories (Courses, Reportés, Pris), étiquettes et groupes de l’écran Listes, groupes de notes, titres de tri des To do et Action. Couleur et Supprimer.",
             "Supprimer une catégorie ou un groupe : au choix, seulement la catégorie (les produits passent dans « Autre ») ou le groupe (les listes restent, hors groupe), ou bien avec tout ce qui est en dessous. Toujours une confirmation.",

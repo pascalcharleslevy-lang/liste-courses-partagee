@@ -17,7 +17,7 @@
  */
 (function (G) {
   "use strict";
-  const VERSION = "2.7.7";
+  const VERSION = "2.7.8";
   const RELAYS = ["wss://nos.lol", "wss://relay.primal.net", "wss://relay.damus.io"];
   const KIND = 25050;
   const PIECE = 16000, CHUNK_OPS = 50;
@@ -176,7 +176,7 @@
     let name = "Liste", kind = "shop", creator = "", store = "", text = "", createdAt = 0, createdBy = "";
     const edits = {}; // note : dernier changement du titre ou du texte, par appareil (gras « pas encore lue »)
     const products = {};
-    const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map(), goneT = new Set(), vers = {};
+    const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map(), goneT = new Set(), vers = {}, matches = {};
     for (const op of opsSorted(L.ops)) {
       if (op.ver) vers[op.dev] = op.ver;
       const i = op.i, who = op.who || "", at = op.at || 0;
@@ -198,6 +198,7 @@
         case "ask": if (!questions.has(i)) questions.set(i, { id: i, who, at, text: op.text || "", item: op.item || null, answers: [] }); break;
         case "answer": { const q = questions.get(i); if (q) q.answers.push({ who, at, text: op.text || "" }); break; }
         case "unticket": tickets.delete(i); goneT.add(i); break;
+        case "match": if (i && op.m) matches[i] = op.m; break; // correspondances ma liste ↔ ticket (2.7.8)
         case "ticket": if (!tickets.has(i) && !goneT.has(i)) tickets.set(i, { id: i, who, at, src: op.src || "", mime: op.mime || "", file: op.file || "", item: op.item || "", dev: op.dev || "", blob: "", srv: [] }); break;
         case "blob": { const t = tickets.get(i); if (t) { t.blob = op.x || ""; t.srv = op.srv || []; } break; }
       }
@@ -208,7 +209,7 @@
       isNote: kind === "note", text, createdAt, createdBy, edits,
       items: [...items.values()].sort((a, b) => a.order - b.order),
       members: [...members.values()].map(m => Object.assign(m, { ver: vers[m.dev] || "" })),
-      questions: [...questions.values()], tickets: [...tickets.values()],
+      questions: [...questions.values()], tickets: [...tickets.values()], matches,
     };
     stCache.set(L.id, { n: L.ops.length, L, st });
     return st;
@@ -293,6 +294,7 @@
   const answer = (listId, qid, text) => op(listId, "answer", qid, { text });
   const rememberProduct = (listId, p) => op(listId, "product", p.code, { name: p.name, brand: p.brand, qty: p.qty, unit: p.unit, source: p.source || "saisie" });
   const restore = (listId, itemId, s) => op(listId, "restore", itemId, { s });
+  const setMatch = (listId, ticketId, m) => op(listId, "match", ticketId, { m });
 
   // ------------------------------------------------------------ conflits (comme ListDoc.mergeFull)
   const conflicts = []; // {listId, itemId, itemName, text, restore}
@@ -722,7 +724,7 @@
 
   G.LU = {
     VERSION, get S() { return S; }, state, on, emit, save, saveNow, start, createList, createNote, setNoteText, deleteList, deleteLocal, removeMember, addItem, editItem,
-    setStatus, deleteItem, rename, ask, answer, addTicket, deleteTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
+    setStatus, deleteItem, setMatch, rename, ask, answer, addTicket, deleteTicket, ticketFile, inviteText, unread, markSeen, noteUnread, markNoteRead, markNoteUnread, unlink, arrivals,
     setStore, broadcastLayout, rememberProduct, conflicts, dismissConflict, keepAlert, cardPut, cardDelete, cardPhoto, setCardPhoto, setLay, logPeers, PALETTE, PALETTE48, WHITE, colKey, colOf, setCol, renameCol,
     peers, relayState, listsChanged, sayHi, qrText: () => "listup-pc:" + S.pid + "." + S.pkey,
     set onLinked(f) { onLinked = f; }, set onUnlinked(f) { onUnlinked = f; },

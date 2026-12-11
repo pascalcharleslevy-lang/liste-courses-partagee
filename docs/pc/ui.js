@@ -42,6 +42,7 @@
     edit: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a.996.996 0 0 0 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
     eye: "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
     eyeoff: "M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2zm4.31-.78 3.15 3.15.02-.16c0-1.66-1.34-3-3-3l-.17.01z",
+    link: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
     check: "M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
     img: "M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z",
     kbd: "M20 5H4c-1.1 0-1.99.9-1.99 2L2 17c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z",
@@ -532,7 +533,7 @@
   const ext = t => { const m = /\.([A-Za-z0-9]{1,5})$/.exec(t.file || ""); return m ? m[1].toUpperCase() : isImg(t) ? "IMG" : "DOC"; };
   function docsView(st) {
     // Shopping list : lire le ticket de caisse pour compléter les produits pris (2.7.4)
-    const rb = !st.isTodo && !st.isNote ? `<button class="btn-line" data-act="receipt" ${st.tickets.some(t => isImg(t) || isPdf(t)) ? "" : "disabled"}>${ic("docscan", BLUE, 20)} ${ui.reading ? "Lecture du ticket…" : "Reconnaître les produits"}</button>` : "";
+    const rb = !st.isTodo && !st.isNote ? `<button class="btn-line" data-act="receipt" ${st.tickets.some(t => isImg(t) || isPdf(t)) ? "" : "disabled"}>${ic("docscan", BLUE, 20)} ${ui.reading ? "Lecture du ticket…" : "Reconnaître les produits"}</button>${st.tickets.some(t => st.matches[t.id]) ? ` <button class="btn-line" data-act="rematch">${ic("link", BLUE, 20)} Rééditer les correspondances</button>` : ""}` : "";
     let html = `<div class="drop" id="drop">Glissez des photos ou des documents ici, ou <button class="btn-line" data-act="pick">Joindre un fichier</button> ${rb}<input type="file" id="file" multiple hidden></div>`;
     if (!st.tickets.length) return html + `<div class="empty">Aucun document pour l’instant.</div>`;
     html += `<div class="docs">${st.tickets.slice().reverse().map(t => {
@@ -798,8 +799,11 @@
     const q = normalize(query); if (q.length < 2) return [];
     const all = lists().flatMap(l => l.items.map(i => [i, i.statusAt || 0]).concat(Object.values(l.products).map(p => [Object.assign({ ray: "" }, p), 0]))).sort((a, b) => b[1] - a[1]).map(a => a[0]);
     const seen = new Set(), out = [];
+    // 2.7.8 : un nom remplacé par celui d'un ticket n'est plus proposé (on propose le nom bien formulé)
+    const [gone, now] = LUReceipt.replacedNames(lists().flatMap(l => Object.values(l.matches || {})), normalize);
     for (const x of all) {
       const n = normalize(x.name), b = normalize(x.brand || "");
+      if (gone.has(n) && !now.has(n)) continue;
       if (seen.has(n + "|" + b)) continue; seen.add(n + "|" + b);
       const r = n.startsWith(q) ? 0 : n.split(" ").some(w => w.startsWith(q)) ? 1 : b.startsWith(q) ? 2 : (n.includes(q) || b.includes(q)) ? 3 : -1;
       if (r >= 0) out.push([r, x]);
@@ -1675,11 +1679,13 @@
       }
       case "sharelist": shareList(st.id); break;
       case "pick": document.getElementById("file").click(); break;
-      case "receipt": {
+      case "receipt": case "rematch": {
         if (ui.reading) break;
-        // 2.7.5 (Pascal) : toujours le choix parmi les photos et les PDF de la liste
-        const ims = st.tickets.filter(t => isImg(t) || isPdf(t)).reverse();
-        const d = overlay(`<div class="dh"><h2>Quel ticket lire ?</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+        // 2.7.5 (Pascal) : toujours le choix parmi les photos et les PDF de la liste ; 2.7.8 : tickets déjà rapprochés pour « Rééditer »
+        const again = act === "rematch";
+        const ims = st.tickets.filter(t => (isImg(t) || isPdf(t)) && (!again || st.matches[t.id])).reverse();
+        if (again && ims.length === 1) { readReceipt(st, ims[0]); break; }
+        const d = overlay(`<div class="dh"><h2>${again ? "Quel ticket ?" : "Quel ticket lire ?"}</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
           <div class="rcpick">${ims.map(t => `<button data-t="${t.id}"><span class="th">${thumbs.get(t.id) ? `<img src="${thumbs.get(t.id)}" alt="">` : esc(ext(t))}</span><small>${new Date(t.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small></button>`).join("")}</div>`);
         d.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; d.close(); const t = ims.find(x => x.id === b.dataset.t); if (t) readReceipt(st, t); });
         break;
@@ -1771,7 +1777,20 @@
       return best;
     } finally { await w.terminate(); }
   }
+  /** Enseigne dont le nom apparaît dans le texte du ticket (comme Stores.findIn), ou "". */
+  function storeIn(text) {
+    const t = " " + normalize(text).replace(/[^a-z0-9]+/g, " ") + " ";
+    let best = "", bl = 0;
+    for (const c of STORES) {
+      if (!c.domain) continue;
+      const n = normalize(c.name).replace(/[^a-z0-9]+/g, " ").trim(), w = n.split(" "), short = w[0].length === 1 ? w.slice(1).join(" ") : "";
+      for (const k of [n, short]) if (k && k.length >= 3 && t.includes(" " + k + " ") && k.length > bl) { best = c.name; bl = k.length; }
+    }
+    return best;
+  }
   async function readReceipt(st, t) {
+    // ticket déjà rapproché : on reprend ses correspondances (pas de nouvelle lecture)
+    if (st.matches[t.id]) { matchDialog(st.id, t.id, JSON.parse(JSON.stringify(st.matches[t.id])), true); return; }
     const b = await LU.ticketFile(st.id, t);
     if (!b) { toast("Document pas encore disponible : le téléphone qui l’a ajouté doit être en ligne."); return; }
     ui.reading = true; render(); toast("Lecture du ticket…");
@@ -1782,94 +1801,138 @@
     const r = LUReceipt.parse(LUReceipt.rows(boxes));
     if (!r.lines.length) { toast(isPdf(t) ? "Aucun article avec un prix n’a été lu dans ce document." : "Aucun article avec un prix n’a été lu. Reprenez le ticket en photo, de près, bien à plat et éclairé."); return; }
     const cur = curList() && curList().id === st.id ? curList() : st;
-    const cart = cur.items.filter(x => x.status === "cart");
+    const taken = new Set(Object.values(cur.matches || {}).flatMap(m => (m.rows || []).filter(x => x.v && x.it).map(x => x.it)));
+    const cart = cur.items.filter(x => x.status === "cart" && !taken.has(x.id));
     const date = r.date || new Date(t.at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
-    // 2.7.6 (choix de Pascal) : un article sans produit pris est ajouté, coché d'office ;
-    // « à vérifier » seulement si la lecture est douteuse ou s'il ressemble à moitié à un produit pris
-    const ps = LUReceipt.propose(r, cart);
-    if (ps.every(p => p.sure) && !rcGap(r, r.lines)) toast(receiptSummary(applyReceipt(cur, ps, date)) + (r.total != null ? ` Total du ticket retrouvé : ${eur(r.total)}.` : ""));
-    else receiptDialog(cur, date, ps, cart, r);
+    const store = cur.store || storeIn(boxes.map(x => x.text).join(" "));
+    const m = { d: date, s: store, rows: LUReceipt.matchRows(r, cart), sk: (r.skipped || []).map(l => ({ n: l.name, p: l.price, raw: l.raw || "", q: l.qty || 1 })) };
+    if (r.total != null) m.tot = r.total;
+    if (r.count != null) m.cnt = r.count;
+    matchDialog(cur.id, t.id, m, false);
   }
   /** Euros à la française : 12,30 € (−0,50 € pour une remise). */
   function eur(d) { const c = Math.round(Math.abs(d) * 100); return (d < 0 && c ? "−" : "") + Math.floor(c / 100) + "," + String(c % 100).padStart(2, "0") + " €"; }
-  /** Écart entre les articles présentés et le total (ou le nombre d'articles) du ticket. */
-  function rcGap(r, lines) {
-    const sum = lines.reduce((a, l) => a + l.price, 0), n = lines.reduce((a, l) => a + (l.qty || 1), 0);
-    return (r.total != null && Math.abs(r.total - sum) >= 0.01) || (r.count != null && r.count !== n);
+  const capS = v => String(v || "").replace(/^\s*\S/, c => c.toUpperCase());
+  /** Enregistre et applique les correspondances (comme Repo.saveMatch) ; rend [validées, ajoutées, annulées]. */
+  function saveMatch(listId, ticketId, m) {
+    const L = S().lists[listId]; if (!L) return [0, 0, 0];
+    const st = LU.state(L);
+    let done = 0, added = 0, undone = 0;
+    const withNote = (br, n) => br.includes(n) ? br : [...(br.trimEnd() ? [br.trimEnd()] : []), n].join("\n");
+    const withoutNote = (br, n) => !n ? br : br.split("\n").filter(l => l.trim() !== n).join("\n").trimEnd();
+    m.rows = m.rows.map(r0 => {
+      let r = Object.assign({}, r0);
+      const x = r.it ? st.items.find(i => i.id === r.it) : null;
+      if (r.v && !r.on) { // annuler
+        if (x) { if (r.f) LU.deleteItem(listId, x.id); else LU.editItem(listId, x.id, { name: r.o || x.name, qty: x.qty, unit: x.unit, brand: withoutNote(x.brand || "", r.no || "") }); }
+        undone++;
+        if (r.f) { delete r.it; r.f = false; } else r.l = r.o || r.l;
+        r.v = false; delete r.o; delete r.a; delete r.no;
+      } else if (r.on && !r.v && r.ln) { // valider
+        const name = capS(String(r.n || "").trim()) || r.ln.n;
+        const note = LUReceipt.priceNote(r.ln.p, m.d, m.s);
+        if (r.it && x) {
+          LU.editItem(listId, x.id, { name, qty: x.qty, unit: x.unit, brand: withNote(x.brand || "", note) });
+          if (categoryOf(x) === OTHER) { const g = guess(r.ln.n); if (g) setCategory(name, g); }
+          Object.assign(r, { n: name, v: true, o: x.name, a: name, no: note }); done++;
+        } else {
+          const id = LU.addItem(listId, { name, qty: r.ln.q || 1, unit: "piece", brand: note });
+          LU.setStatus(listId, id, "cart");
+          Object.assign(r, { it: id, f: true, n: name, v: true, a: name, no: note }); added++;
+        }
+      } else if (r.on && r.v && x && String(r.n || "").trim() && String(r.n).trim() !== r.a) { // validée, nom corrigé ensuite
+        const name = capS(String(r.n).trim());
+        LU.editItem(listId, x.id, { name, qty: x.qty, unit: x.unit, brand: x.brand || "" }); r.n = name; r.a = name;
+      } else if (LUReceipt.leftOnly(r) && x && String(r.l || "").trim() && String(r.l).trim() !== x.name) { // mon produit seul, renommé
+        LU.editItem(listId, x.id, { name: capS(String(r.l).trim()), qty: x.qty, unit: x.unit, brand: x.brand || "" });
+      }
+      return r;
+    });
+    LU.setMatch(listId, ticketId, m);
+    return [done, added, undone];
   }
-  function applyReceipt(st, ps, date) {
-    let done = 0, added = 0;
-    const by = new Map(); ps.filter(p => p.itemId).forEach(p => { if (!by.has(p.itemId)) by.set(p.itemId, []); by.get(p.itemId).push(p); });
-    for (const [id, xs] of by) {
-      const x = st.items.find(i => i.id === id); if (!x) continue;
-      const br = (x.brand || "").trimEnd(), notes = xs.map(p => LUReceipt.priceNote(p.line.price, date)).filter(n => !br.includes(n));
-      if (notes.length) LU.editItem(st.id, x.id, { name: x.name, qty: x.qty, unit: x.unit, brand: [...(br ? [br] : []), ...notes].join("\n") });
-      if (categoryOf(x) === OTHER) { const g = xs.map(p => guess(p.line.name)).find(Boolean); if (g) setCategory(x.name, g); }
-      done++;
-    }
-    for (const p of ps.filter(p => !p.itemId)) {
-      const name = String(p.name || "").trim(); if (!name) continue;
-      const nid = LU.addItem(st.id, { name, qty: p.line.qty || 1, unit: "piece", brand: LUReceipt.priceNote(p.line.price, date) });
-      LU.setStatus(st.id, nid, "cart"); added++;
-    }
-    return [done, added];
-  }
-  function receiptSummary([done, added]) {
-    const a = done ? `${done} produit${done > 1 ? "s" : ""} complété${done > 1 ? "s" : ""}` : "", b = added ? `${added} ajouté${added > 1 ? "s" : ""} aux produits pris` : "";
-    return "Ticket lu : " + ([a, b].filter(Boolean).join(", ") || "rien à changer") + ".";
+  function matchSummary([done, added, undone]) {
+    const pl = k => k > 1 ? "s" : "";
+    const parts = [done ? `${done} validée${pl(done)}` : "", added ? `${added} produit${pl(added)} ajouté${pl(added)}` : "", undone ? `${undone} annulée${pl(undone)}` : ""].filter(Boolean);
+    return "Correspondances : " + (parts.join(", ") || "enregistrées") + ".";
   }
   /**
-   * « Ticket lu » : une ligne par article (lignes sûres cochées, les autres « à vérifier »), coche verte en haut
-   * = valider les lignes cochées, « Tout accepter » en bas ; en tête articles présentés / ticket (2.7.6) ;
-   * en cas d'écart, « Non pris en compte » : lignes avec prix écartées (ajoutables) et montant non retrouvé.
+   * Écran « Correspondances » (2.7.8), comme ui/ReceiptScreen.kt : Ma liste | case + probabilité | Ticket,
+   * du plus probable au moins probable, déjà validées en vert en bas (décocher = annuler), textes modifiables,
+   * case vide = choisir un élément resté seul, décocher une paire = la séparer. Coche verte en haut = enregistrer.
    */
-  function receiptDialog(st, date, ps, cart, r0) {
-    const rows = ps.map(p => ({ p: Object.assign({}, p), on: p.sure }));
-    const skipped = (r0.skipped || []).slice();
-    const opt = (r) => `<option value="">Nouveau produit</option>` + cart.map(x => `<option value="${x.id}" ${r.p.itemId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+  function matchDialog(listId, ticketId, m, again) {
+    const rows = m.rows, sk = m.sk || [];
+    const sumOn = () => rows.filter(r => r.on && r.ln).reduce((a, r) => a + r.ln.p, 0);
     const head = () => {
-      const lines = rows.map(r => r.p.line), sum = lines.reduce((a, l) => a + l.price, 0), n = lines.reduce((a, l) => a + (l.qty || 1), 0), gap = rcGap(r0, lines);
-      const tk = [r0.count != null ? String(r0.count) : "", r0.total != null ? eur(r0.total) : ""].filter(Boolean).join(" · ");
-      return `<div class="muted">Prix au ${esc(date)} · ${rows.filter(r => !r.p.sure).length} à vérifier · ${rows.filter(r => r.on).length} cochées</div>
-        <div class="rctot"><span>Articles présentés</span><b>${n} · ${eur(sum)}</b></div>
-        ${tk ? `<div class="rctot"><span>Ticket</span><b class="${gap ? "bad" : "good"}">${tk}</b></div>` : `<div class="rctot muted">Total du ticket non lu</div>`}`;
+      const sum = sumOn(), eq = m.tot != null && Math.abs(m.tot - sum) < 0.005;
+      return `<div class="rctot"><span>Cochées</span><b class="${eq ? "good" : ""}">${eur(sum)}</b></div>` +
+        (m.tot != null ? `<div class="rctot"><span>Ticket${m.cnt != null ? ` (${m.cnt} articles)` : ""}</span><b class="${eq ? "good" : "bad"}">${eur(m.tot)}</b></div>` : `<div class="rctot muted">Total du ticket non lu</div>`);
+    };
+    const cell = (r, i, right) => {
+      if (!right) {
+        if (r.it && !r.f) return `<div class="mc"><input type="text" data-r="l" data-i="${i}" value="${esc(r.l || "")}" maxlength="120"></div>`;
+        if (r.f) return `<div class="mc"><span class="muted">Nouveau produit</span></div>`;
+        return `<button class="mc me" data-pick="L" data-i="${i}">Nouveau produit<br>(choisir…)</button>`;
+      }
+      if (!r.ln) return `<button class="mc me" data-pick="T" data-i="${i}">Pas sur le ticket<br>(choisir…)</button>`;
+      return `<div class="mc"><input type="text" data-r="n" data-i="${i}" value="${esc(r.n || "")}" maxlength="120"><small>${(r.ln.q || 1) > 1 ? r.ln.q + " × " : ""}${eur(r.ln.p)}</small><small class="raw">${esc(r.ln.raw || "")}</small></div>`;
+    };
+    const line = i => {
+      const r = rows[i], pair = LUReceipt.isPair(r);
+      const pr = pair ? `<span class="mpr ${r.pr >= 80 ? "h" : r.pr >= 50 ? "m" : ""}">${r.pr} %</span>` : "";
+      const cb = r.ln ? `<button class="mcb ${r.on ? "on" : ""}" data-cb="${i}" aria-label="${pair ? "Même produit" : "Garder"}">${r.on ? ic("check", "#fff", 18) : ""}</button>` : "";
+      return `<div class="mrow ${r.v ? "val" : ""} ${!r.on && !LUReceipt.leftOnly(r) ? "off" : ""}">${cell(r, i, false)}<div class="mmid">${cb}${pr}</div>${cell(r, i, true)}</div>`;
     };
     const draw = () => {
-      const lines = rows.map(r => r.p.line), sum = lines.reduce((a, l) => a + l.price, 0), n = lines.reduce((a, l) => a + (l.qty || 1), 0);
-      let h = rows.map((r, i) => `<div class="rcrow" data-i="${i}"><input type="checkbox" data-r="on" ${r.on ? "checked" : ""} aria-label="Accepter">
-      <div class="rct"><small>${esc(r.p.line.name)} · ${(r.p.line.qty || 1) > 1 ? r.p.line.qty + " × " : ""}${eur(r.p.line.price)}</small>
-      <div class="rcsel"><select data-r="to">${opt(r)}</select>${r.p.itemId ? "" : `<input type="text" data-r="name" value="${esc(r.p.name)}" placeholder="Nom du nouveau produit">`}</div>
-      ${r.p.sure ? "" : `<span class="rcwarn">${ic("warn", "#c2410c", 16)} À vérifier</span>`}</div></div>`).join("");
-      if (rcGap(r0, lines)) {
-        h += `<div class="rcsec">Non pris en compte</div>` + skipped.map((l, j) => `<div class="rcrow"><div class="rct"><small>${esc(l.raw || l.name)}</small><b>${eur(l.price)}${l.price < 0 ? " · remise" : ""}</b></div>${l.price > 0 ? `<button class="btn-line" data-add="${j}">Ajouter</button>` : ""}</div>`).join("");
-        const lost = r0.total != null ? r0.total - sum - skipped.reduce((a, l) => a + l.price, 0) : 0;
-        if (Math.abs(lost) >= 0.01) h += `<div class="rcrow"><div class="rct">Montant non retrouvé sur le ticket</div><b class="bad">${eur(lost)}</b></div>`;
-        if (r0.count != null && r0.count !== n) h += `<div class="muted">Le ticket compte ${r0.count} articles, ${n} sont présentés.</div>`;
-      }
+      const order = rows.map((_, i) => i).sort((a, b) => LUReceipt.rank(rows[a]) - LUReceipt.rank(rows[b]));
+      const todo = order.filter(i => !rows[i].v), val = order.filter(i => rows[i].v);
+      let h = `<div class="mhd"><span>Ma liste</span><span></span><span>Ticket</span></div>`;
+      if (todo.length) h += `<div class="msec">À valider · du plus probable au moins probable</div>` + todo.map(line).join("");
+      if (val.length) h += `<div class="msec good">Déjà validées (${val.length}) · décocher = annuler</div>` + val.map(line).join("");
+      const sum = sumOn();
+      if (sk.length && !(m.tot != null && Math.abs(m.tot - sum) < 0.005)) h += `<div class="rcsec">Non pris en compte</div>` + sk.map((l, j) => `<div class="rcrow"><div class="rct"><small>${esc(l.raw || l.n)}</small><b>${eur(l.p)}${l.p < 0 ? " · remise" : ""}</b></div>${l.p > 0 ? `<button class="btn-line" data-add="${j}">Ajouter</button>` : ""}</div>`).join("");
       return h;
     };
-    const d = overlay(`<div class="dh"><h2>Ticket lu</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+    const sub = [m.s, m.d].filter(Boolean).join(" · ") + (again ? " · reprise" : "");
+    const d = overlay(`<div class="dh"><h2>Correspondances<small class="muted" style="display:block;font-size:13px;font-weight:400">${esc(sub)}</small></h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
       <div class="rchead">${head()}</div><div class="rclist">${draw()}</div>
-      <div class="acts"><button class="btn-grad" data-x="ok">Valider les lignes cochées</button><button class="btn-grad" data-x="all">Tout accepter</button></div>`, "rcdlg");
+      <div class="acts"><button class="btn-grad" data-x="ok">Valider les lignes cochées</button></div>`, "rcdlg");
     const list = d.querySelector(".rclist"), hd = d.querySelector(".rchead");
     const redraw = () => { list.innerHTML = draw(); hd.innerHTML = head(); };
-    list.addEventListener("change", e => {
-      const row = e.target.closest(".rcrow"); if (!row || row.dataset.i == null) return; const r = rows[+row.dataset.i], k = e.target.dataset.r;
-      if (k === "on") r.on = e.target.checked;
-      if (k === "to") { const x = cart.find(c => c.id === e.target.value); r.p.itemId = x ? x.id : null; r.p.name = x ? x.name : LUReceipt.niceName(r.p.line.name); r.p.sure = true; r.on = true; list.innerHTML = draw(); }
-      hd.innerHTML = head();
-    });
-    list.addEventListener("input", e => { if (e.target.dataset.r !== "name") return; const r = rows[+e.target.closest(".rcrow").dataset.i]; r.p.name = cap(e.target.value); r.on = true; });
+    list.addEventListener("input", e => { const k = e.target.dataset.r; if (!k) return; rows[+e.target.dataset.i][k] = capS(e.target.value); });
     list.addEventListener("click", e => {
+      const cb = e.target.closest("[data-cb]");
+      if (cb) {
+        const i = +cb.dataset.cb, r = rows[i];
+        if (r.v) r.on = !r.on;
+        else if (LUReceipt.isPair(r) && r.on) { rows.push({ l: "", ln: r.ln, n: r.n, pr: 0, on: false, v: false }); delete r.ln; r.n = ""; r.pr = 0; r.on = false; }
+        else if (r.ln) r.on = !r.on;
+        redraw(); return;
+      }
+      const pk = e.target.closest("[data-pick]");
+      if (pk) {
+        const i = +pk.dataset.i, right = pk.dataset.pick === "T";
+        const cand = rows.map((r, j) => j).filter(j => j !== i && !rows[j].v && (right ? LUReceipt.rightOnly(rows[j]) : LUReceipt.leftOnly(rows[j])));
+        const p = overlay(`<div class="dh"><h2>${right ? "Quel article du ticket ?" : "Quel produit de ma liste ?"}</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+          <div class="mpick">${cand.length ? cand.map(j => `<button data-j="${j}">${right ? esc(rows[j].n) + ` <small class="muted">· ${eur(rows[j].ln.p)}</small>` : esc(rows[j].l)}</button>`).join("") : `<div class="muted">Aucun élément resté seul.</div>`}</div>`);
+        p.addEventListener("click", ev => {
+          if (ev.target.closest('[data-x="no"]')) { p.close(); return; }
+          const b = ev.target.closest("[data-j]"); if (!b) return;
+          const j = +b.dataset.j, a = rows[i], c = rows[j];
+          if (right) Object.assign(a, { ln: c.ln, n: c.n, pr: 100, on: true }); else Object.assign(a, { it: c.it, l: c.l, pr: 100, on: true });
+          rows.splice(j, 1); p.close(); redraw();
+        });
+        return;
+      }
       const b = e.target.closest("[data-add]"); if (!b) return;
-      const l = skipped.splice(+b.dataset.add, 1)[0];
-      rows.push({ p: { line: l, itemId: null, name: LUReceipt.niceName(l.name) || "Article", sure: false }, on: true }); redraw();
+      const l = sk.splice(+b.dataset.add, 1)[0];
+      rows.push({ l: "", ln: l, n: LUReceipt.niceName(l.n) || "Article", pr: 0, on: true, v: false }); redraw();
     });
     d.addEventListener("click", e => {
-      const b = e.target.closest("[data-x]"); if (!b) return;
+      const b = e.target.closest("[data-x]"); if (!b || b.closest(".rclist")) return;
       const x = b.dataset.x; d.close();
-      if (x === "ok") toast(receiptSummary(applyReceipt(st, rows.filter(r => r.on).map(r => r.p), date)));
-      if (x === "all") toast(receiptSummary(applyReceipt(st, rows.map(r => r.p), date)));
+      if (x === "ok") toast(matchSummary(saveMatch(listId, ticketId, m)));
     });
   }
   async function attach(files) {

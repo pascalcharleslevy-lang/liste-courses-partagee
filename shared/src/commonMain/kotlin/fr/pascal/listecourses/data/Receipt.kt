@@ -1,5 +1,8 @@
 package fr.pascal.listecourses.data
 
+import fr.pascal.listecourses.json.JSONArray
+import fr.pascal.listecourses.json.JSONObject
+
 /** Morceau de texte lu sur une photo, avec sa place dans l'image (pixels). */
 data class OcrBox(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int)
 
@@ -137,10 +140,11 @@ object Receipt {
         return t.replaceFirstChar { it.uppercase() }
     }
 
-    /** Note de prix ajoutée à la Description : « Prix au 11/12/2026 : 3,50 € ». */
-    fun priceNote(price: Double, date: String): String {
+    /** Note de prix ajoutée à la Description : « Prix au 11/12/2026 : 3,50 € » (2.7.8 : « … chez Leclerc : 3,50 € »). */
+    fun priceNote(price: Double, date: String, store: String = ""): String {
         val cents = kotlin.math.round(price * 100).toLong()
-        return "Prix au $date : ${cents / 100},${(cents % 100).toString().padStart(2, '0')} €"
+        val at = if (store.isBlank()) "" else " chez ${store.trim()}"
+        return "Prix au $date$at : ${cents / 100},${(cents % 100).toString().padStart(2, '0')} €"
     }
 
     /** Ressemblance (0 à 1) entre le nom d'un produit de la liste et un nom de ticket souvent abrégé. */
@@ -181,5 +185,108 @@ object Receipt {
                 Proposal(l, null, niceName(l.name), clean(l.name) && !half)
             }
         }
+    }
+
+    // ---------- Correspondances (2.7.8) : ma liste ↔ le ticket, gardées avec le ticket (op « match ») ----------
+
+    /**
+     * Une ligne de l'écran Correspondances. Gauche : produit [item] de ma liste, nommé [left]. Droite : article [line]
+     * du ticket, nommé [name] (corrigé). [pr] : probabilité (0-100) que ce soit le même produit. [on] : case cochée.
+     * [v] : validée (appliquée à la liste) ; [fresh] : produit créé par ce ticket ; [old] : nom de mon produit avant
+     * validation (pour annuler) ; [applied] et [note] : nom et ligne de prix posés à la validation.
+     */
+    data class MRow(
+        val item: String? = null, val left: String = "", val line: Line? = null, val name: String = "",
+        val pr: Int = 0, val on: Boolean = false, val v: Boolean = false, val fresh: Boolean = false,
+        val old: String = "", val applied: String = "", val note: String = "",
+    ) {
+        val pair get() = item != null && !fresh && line != null
+        val leftOnly get() = item != null && !fresh && line == null
+        val rightOnly get() = line != null && (item == null || fresh)
+    }
+
+    /** Correspondances d'un ticket : date et magasin de la ligne de prix, totaux lus, lignes, lignes écartées. */
+    data class Match(
+        val ticket: String, val date: String, val store: String, val total: Double?, val count: Int?,
+        val rows: List<MRow>, val skipped: List<Line> = emptyList(),
+    )
+
+    /** Ordre d'affichage : paires de la plus probable à la moins probable, puis mes produits seuls, puis les articles seuls. */
+    fun rank(r: MRow): Int = when {
+        r.pair -> 1000 - r.pr
+        r.leftOnly -> 2000
+        else -> 3000
+    }
+
+    /**
+     * Premières correspondances d'un ticket lu : chaque article est rapproché du produit pris le plus ressemblant
+     * (chacun une seule fois, ressemblance d'au moins 1/3) ; les plus probables (≥ 80 %) cochées d'office ;
+     * un article seul bien lu est coché (il sera ajouté aux produits pris) ; mes produits pris restés seuls suivent.
+     */
+    fun matchRows(read: Read, cart: List<Item>): List<MRow> {
+        val pairs = read.lines.indices.flatMap { i -> cart.map { x -> Triple(i, x, score(x.name, read.lines[i].name)) } }
+            .filter { it.third >= 0.33 }.sortedByDescending { it.third }
+        val byLine = mutableMapOf<Int, Pair<Item, Double>>()
+        val used = mutableSetOf<String>()
+        for ((i, x, sc) in pairs) if (i !in byLine && x.id !in used) { byLine[i] = x to sc; used += x.id }
+        val out = read.lines.mapIndexed { i, l ->
+            val m = byLine[i]
+            val nice = niceName(l.name).ifBlank { "Article" }
+            if (m != null) {
+                val pr = kotlin.math.round(m.second * 100).toInt().coerceIn(1, 100)
+                MRow(item = m.first.id, left = m.first.name, line = l, name = nice, pr = pr, on = pr >= 80)
+            } else MRow(line = l, name = nice, on = clean(l.name))
+        }
+        return out + cart.filter { it.id !in used }.map { MRow(item = it.id, left = it.name) }
+    }
+
+    /** Ancien nom remplacé par celui du ticket : n'est plus proposé à la saisie (2.7.8). */
+    fun replacedNames(ms: Collection<Match>): Pair<Set<String>, Set<String>> {
+        val gone = HashSet<String>(); val now = HashSet<String>()
+        for (m in ms) for (r in m.rows) if (r.v && !r.fresh && r.old.isNotBlank() && r.applied.isNotBlank()) {
+            val o = Categories.normalize(r.old); val a = Categories.normalize(r.applied)
+            if (o != a) { gone += o; now += a }
+        }
+        return gone to now
+    }
+
+    private fun lineJson(l: Line) = JSONObject().put("n", l.name).put("p", l.price).put("raw", l.raw).put("q", l.qty)
+    private fun lineOf(o: JSONObject) = Line(o.optString("n"), o.optDouble("p", 0.0), o.optString("raw"), o.optInt("q", 1))
+
+    fun matchJson(m: Match): JSONObject {
+        val rows = JSONArray()
+        m.rows.forEach { r ->
+            val o = JSONObject().put("l", r.left).put("n", r.name).put("pr", r.pr).put("on", r.on).put("v", r.v)
+            if (r.item != null) o.put("it", r.item)
+            if (r.line != null) o.put("ln", lineJson(r.line))
+            if (r.fresh) o.put("f", true)
+            if (r.old.isNotEmpty()) o.put("o", r.old)
+            if (r.applied.isNotEmpty()) o.put("a", r.applied)
+            if (r.note.isNotEmpty()) o.put("no", r.note)
+            rows.put(o)
+        }
+        val sk = JSONArray(); m.skipped.forEach { sk.put(lineJson(it)) }
+        return JSONObject().put("d", m.date).put("s", m.store).put("rows", rows).put("sk", sk).apply {
+            if (m.total != null) put("tot", m.total)
+            if (m.count != null) put("cnt", m.count)
+        }
+    }
+
+    fun matchOf(ticket: String, o: JSONObject): Match {
+        val a = o.optJSONArray("rows") ?: JSONArray()
+        val rows = List(a.length()) { k ->
+            val r = a.getJSONObject(k)
+            MRow(
+                item = r.optString("it").ifEmpty { null }, left = r.optString("l"), line = r.optJSONObject("ln")?.let { lineOf(it) },
+                name = r.optString("n"), pr = r.optInt("pr"), on = r.optBoolean("on"), v = r.optBoolean("v"), fresh = r.optBoolean("f"),
+                old = r.optString("o"), applied = r.optString("a"), note = r.optString("no"),
+            )
+        }
+        val sk = o.optJSONArray("sk") ?: JSONArray()
+        return Match(
+            ticket, o.optString("d"), o.optString("s"),
+            if (o.has("tot")) o.optDouble("tot", 0.0) else null, if (o.has("cnt")) o.optInt("cnt") else null,
+            rows, List(sk.length()) { lineOf(sk.getJSONObject(it)) },
+        )
     }
 }

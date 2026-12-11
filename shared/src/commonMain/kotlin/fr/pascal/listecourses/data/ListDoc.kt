@@ -18,7 +18,7 @@ import fr.pascal.listecourses.platform.decimalFr
  *   c    horloge de Lamport
  *   dev  identifiant du téléphone auteur
  *   who  prénom de l'auteur
- *   t    type : name | kind | store | text | add | edit | del | status | member | ask | answer | ticket | product
+ *   t    type : name | kind | store | text | add | edit | del | status | member | ask | answer | ticket | product | match
  *   born (add) date de création d'origine (ms) quand l'élément est recopié d'une autre liste
  *   i    produit ou question concerné (selon le type)
  *   ...  champs propres au type
@@ -116,6 +116,8 @@ data class ListState(
     val createdBy: String = "",
     /** Note : dernier changement du titre ou du texte, par téléphone (horloge de Lamport) — sert au gras « pas encore lue ». */
     val noteEdits: Map<String, Long> = emptyMap(),
+    /** Correspondances ma liste ↔ ticket (2.7.8), par photo ou document de ticket (op « match », la plus récente gagne). */
+    val matches: Map<String, Receipt.Match> = emptyMap(),
 ) {
     /** Note (2.6.4) : une liste à elle seule, un titre (le nom) et un texte. */
     val isNote get() = kind == "note"
@@ -189,6 +191,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         val products = HashMap<String, Product>()
         val removed = HashMap<String, Item>()
         val vers = HashMap<String, String>()
+        val matches = LinkedHashMap<String, Receipt.Match>()
         for (op in sorted()) {
             op.optString("ver").takeIf { it.isNotEmpty() }?.let { vers[op.optString("dev")] = it }
             val i = op.optString("i")
@@ -248,6 +251,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                 )
                 // 2.7.5 : photo ou document supprimé (pour tous les participants)
                 "unticket" -> { tickets.remove(i); goneTickets.add(i) }
+                "match" -> op.optJSONObject("m")?.let { matches[i] = Receipt.matchOf(i, it) }
                 "blob" -> tickets[i]?.let { t ->
                     val a = op.optJSONArray("srv")
                     tickets[i] = t.copy(blob = op.optString("x"), servers = if (a == null) emptyList() else List(a.length()) { a.getString(it) })
@@ -263,7 +267,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         }
         return ListState(
             id, name, items.values.sortedBy { it.order }, members.values.map { it.copy(ver = vers[it.dev].orEmpty()) }, questions.values.toList(),
-            tickets.values.toList(), products, kind, creator, store, text, createdAt, createdBy, edits,
+            tickets.values.toList(), products, kind, creator, store, text, createdAt, createdBy, edits, matches,
         )
     }
 

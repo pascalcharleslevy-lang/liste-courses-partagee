@@ -83,7 +83,8 @@
     const t = (kept.length ? kept : toks).join(" ").toLowerCase().trim();
     return t.charAt(0).toUpperCase() + t.slice(1);
   };
-  const priceNote = (price, date) => { const c = Math.round(price * 100); return `Prix au ${date} : ${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} €`; };
+  // 2.7.8 : « Prix au 11/12/2026 chez Leclerc : 3,50 € » (magasin facultatif)
+  const priceNote = (price, date, store) => { const c = Math.round(price * 100), at = String(store || "").trim() ? ` chez ${String(store).trim()}` : ""; return `Prix au ${date}${at} : ${Math.floor(c / 100)},${String(c % 100).padStart(2, "0")} €`; };
   function score(itemName, ticketName) {
     const a = words(itemName).filter(w => !STOP.has(w) && w.length >= 2), b = words(ticketName).filter(w => !STOP.has(w) && w.length >= 2);
     if (!a.length || !b.length) return 0;
@@ -112,7 +113,34 @@
     });
   }
 
-  const api = { rows, parse, propose, priceNote, niceName, score };
+  // ---------- Correspondances (2.7.8), comme Receipt.matchRows / rank / replacedNames ----------
+  // ligne : { it, l, ln: { n, p, raw, q }, n, pr, on, v, f, o, a, no } (même JSON que l'op « match » du téléphone)
+  const isPair = r => !!r.it && !r.f && !!r.ln;
+  const leftOnly = r => !!r.it && !r.f && !r.ln;
+  const rightOnly = r => !!r.ln && (!r.it || !!r.f);
+  const rank = r => isPair(r) ? 1000 - (r.pr || 0) : leftOnly(r) ? 2000 : 3000;
+  function matchRows(read, cart) {
+    const pairs = [];
+    read.lines.forEach((l, i) => cart.forEach(x => { const s = score(x.name, l.name); if (s >= 0.33) pairs.push([i, x, s]); }));
+    pairs.sort((a, b) => b[2] - a[2]);
+    const byLine = new Map(), used = new Set();
+    for (const [i, x, s] of pairs) if (!byLine.has(i) && !used.has(x.id)) { byLine.set(i, [x, s]); used.add(x.id); }
+    const ln = l => ({ n: l.name, p: l.price, raw: l.raw || "", q: l.qty || 1 });
+    const out = read.lines.map((l, i) => {
+      const m = byLine.get(i), nice = niceName(l.name) || "Article";
+      if (m) { const pr = Math.min(100, Math.max(1, Math.round(m[1] * 100))); return { it: m[0].id, l: m[0].name, ln: ln(l), n: nice, pr, on: pr >= 80, v: false }; }
+      return { l: "", ln: ln(l), n: nice, pr: 0, on: clean(l.name), v: false };
+    });
+    return out.concat(cart.filter(x => !used.has(x.id)).map(x => ({ it: x.id, l: x.name, n: "", pr: 0, on: false, v: false })));
+  }
+  /** Anciens noms remplacés par ceux d'un ticket (plus proposés à la saisie) et noms qui les remplacent, normalisés par norm. */
+  function replacedNames(matches, norm) {
+    const gone = new Set(), now = new Set();
+    for (const m of matches) for (const r of (m.rows || [])) if (r.v && !r.f && r.o && r.a) { const o = norm(r.o), a = norm(r.a); if (o !== a) { gone.add(o); now.add(a); } }
+    return [gone, now];
+  }
+
+  const api = { rows, parse, propose, priceNote, niceName, score, matchRows, rank, isPair, leftOnly, rightOnly, replacedNames };
   G.LUReceipt = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
