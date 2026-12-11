@@ -306,6 +306,8 @@ class Session {
     const first = !this.S.ident;
     this.S.ident = { dev: m.dev, name: m.name || (this.S.ident && this.S.ident.name) || "" };
     if (m.org && m.org.prod) this.S.prod = m.org.prod;
+    // notes verrouillées par un code sur le téléphone (2.7.4, clés « lock:liste » parmi les couleurs) : leur texte reste caché ici
+    if (m.col) this.S.locks = Object.keys(m.col).filter(k => k.startsWith("lock:") && m.col[k] && m.col[k].c).map(k => k.slice(5));
     this.phoneSeen = Date.now();
     let added = false;
     const goneIds = (m.gone || []).map(g => (typeof g === "string" ? g : g && g.id));
@@ -493,7 +495,7 @@ async function callTool(se, name, a) {
 
   if (name === "listup_listes") {
     return { prenom: ident.name, listes: Object.values(se.S.lists).map(L => { const st = state(L); return {
-      id: L.id, nom: L.ops.length ? st.name : se.S.names[L.id] || st.name, type: KINDS[st.kind] || KINDS.shop, ...(st.isNote ? { debut: st.text.slice(0, 80) } : counts(st)),
+      id: L.id, nom: L.ops.length ? st.name : se.S.names[L.id] || st.name, type: KINDS[st.kind] || KINDS.shop, ...(st.isNote ? (locked(se, L.id) ? { verrouillee: true } : { debut: st.text.slice(0, 80) }) : counts(st)),
       participants: st.members.filter(m => m.active).map(m => m.name), messages: st.questions.length,
     }; }), ...warn };
   }
@@ -510,11 +512,12 @@ async function callTool(se, name, a) {
   switch (name) {
     case "listup_ecrire_note": {
       if (!st.isNote) throw new Error(`« ${st.name} » n'est pas une note`);
+      if (locked(se, L.id)) throw new Error(`« ${st.name} » est verrouillée par un code sur le téléphone : elle ne peut pas être lue ni modifiée ici`);
       se.op(L.id, "text", null, { text: String(a.texte) }); await se.flush();
       return { ok: true, note: st.name };
     }
     case "listup_voir_liste": {
-      if (st.isNote) return { id: L.id, titre: st.name, type: "Note", texte: st.text, creee_le: st.createdAt ? day(st.createdAt) : null, creee_par: st.createdBy, participants: st.members.filter(m => m.active).map(m => m.name), ...warn };
+      if (st.isNote) return { id: L.id, titre: st.name, type: "Note", texte: locked(se, L.id) ? "(note verrouillée par un code sur le téléphone : texte caché)" : st.text, creee_le: st.createdAt ? day(st.createdAt) : null, creee_par: st.createdBy, participants: st.members.filter(m => m.active).map(m => m.name), ...warn };
       const byStatus = s => st.items.filter(x => x.status === s).map(x => itemView(se, st, x));
       const Lb = STATUS_LABEL[st.isTodo ? "todo" : "shop"];
       return {
@@ -579,6 +582,9 @@ async function callTool(se, name, a) {
   }
   throw new Error("Outil inconnu : " + name);
 }
+
+/** Note verrouillée sur le téléphone (2.7.4). */
+function locked(se, id) { return (se.S.locks || []).includes(id); }
 
 // ------------------------------------------------------------ protocole MCP (JSON-RPC)
 const INSTRUCTIONS = "Connecteur de l'appli ListUp de l'utilisateur (listes de courses « Shopping list », listes de tâches « To do list » et « Action liste », et notes (titre + texte), partagées avec d'autres personnes). " +
