@@ -46,6 +46,14 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.9" to listOf(
+            "Notes : barre de mise en forme fine au-dessus du clavier (elle défile au doigt) : gras, italique, souligné, barré, liste à cocher, puces, numéros, titre, surligné, lien, effacer. Les cases se cochent d’un appui. Sur PC, la même barre en haut de la feuille, et Ctrl+B, Ctrl+I, Ctrl+U.",
+            "La mise en forme voyage avec la note chez tous les participants (les versions plus anciennes voient de petits signes autour des mots).",
+            "Écran Listes : les icônes Shopping, To do, Action et Notes sont posées sur la couleur de la ligne, sans carré bleu pâle (les logos de magasin gardent le leur).",
+            "Bouton couleur : partout le même disque multicolore (fiches, menus « Couleur », cartes), dans le même cadre que les boutons photo et trombone.",
+            "Glisser une liste : elle s’arrête au début et à la fin de sa section.",
+            "Mes cartes : épingle dans la fiche d’une carte. Épingler la monte dans « Utilisées régulièrement », désépingler la descend ; elle remonte seule après 2 nouveaux passages en caisse.",
+        ),
         "2.7.8" to listOf(
             "Ticket de caisse : nouvel écran Correspondances en 2 colonnes, à gauche le produit de ma liste, à droite l’article du ticket qui semble lui correspondre, du plus probable au moins probable (pourcentage sous la case). Les plus probables sont cochées : ✓ valide tout ce qui est coché.",
             "Tous les textes se corrigent ; une case vide se touche pour choisir un élément resté seul ; décocher une paire la sépare. À la validation, le nom du ticket (corrigé) remplace le mien et la Description reçoit « Prix au jj/mm/aaaa chez Magasin : x,xx € ».",
