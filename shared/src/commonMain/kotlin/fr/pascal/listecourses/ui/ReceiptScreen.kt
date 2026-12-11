@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
@@ -73,27 +74,28 @@ private val Warn = Color(0xFFC2410C)
 
 /**
  * Bouton « Reconnaître les produits » de l'onglet Joindre des documents d'une Shopping list (2.7.4) :
- * choix de la photo du ticket (s'il y en a plusieurs), lecture sur le téléphone, puis complète les produits pris.
+ * choix de la photo ou du PDF du ticket (toujours, 2.7.5), lecture sur le téléphone, puis complète les produits pris.
  * Tout est sûr : appliqué directement. Sinon : page de confirmation, ligne par ligne, avec « Tout accepter ».
  */
 @Composable
 internal fun ReceiptButton(list: ListState, onMessage: (String) -> Unit) {
     val platform = LocalPlatform.current
     val scope = rememberCoroutineScope()
-    val photos = list.tickets.filter { it.mime.startsWith("image") }.reversed()
+    // 2.7.5 (Pascal) : toujours le choix parmi les photos et les PDF joints à la liste
+    val photos = list.tickets.filter { it.mime.startsWith("image") || isPdf(it) }.reversed()
     var picking by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var review by remember { mutableStateOf<Triple<Receipt.Read, String, List<Receipt.Proposal>>?>(null) }
     fun read(t: Ticket) {
         val path = Repo.ticketFile(t.id)?.path
-        if (path == null) { onMessage("Cette photo n’est pas encore arrivée sur ce téléphone."); return }
+        if (path == null) { onMessage("Ce document n’est pas encore arrivé sur ce téléphone."); return }
         busy = true
         scope.launch {
-            val boxes = withContext(IoDispatcher) { platform.readText(path) }
+            val boxes = withContext(IoDispatcher) { platform.readText(path, isPdf(t)) }
             busy = false
             if (boxes == null) { onMessage("Lecture impossible sur cet appareil."); return@launch }
             val r = Receipt.parse(Receipt.rows(boxes))
-            if (r.lines.isEmpty()) { onMessage("Aucun article avec un prix n’a été lu sur cette photo."); return@launch }
+            if (r.lines.isEmpty()) { onMessage(if (isPdf(t)) "Aucun article avec un prix n’a été lu dans ce document." else "Aucun article avec un prix n’a été lu. Reprenez le ticket en photo, de près, bien à plat et éclairé."); return@launch }
             val cur = Repo.lists.value.firstOrNull { it.id == list.id } ?: list
             val date = r.date ?: formatDate(t.at, "dd/MM/yyyy", utc = false)
             val ps = Receipt.propose(r, cur.cart)
@@ -104,7 +106,7 @@ internal fun ReceiptButton(list: ListState, onMessage: (String) -> Unit) {
             else review = Triple(r, date, all)
         }
     }
-    LineButton(onClick = { if (photos.size == 1) read(photos[0]) else picking = true }, enabled = photos.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
+    LineButton(onClick = { picking = true }, enabled = photos.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
         if (busy) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Lecture du ticket…") }
         else { Icon(Icons.Filled.DocumentScanner, null); Spacer(Modifier.width(6.dp)); Text("Reconnaître les produits") }
     }
@@ -121,26 +123,32 @@ private fun summary(r: Pair<Int, Int>): String {
     return "Ticket lu : " + listOf(a, b).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "rien à changer" } + "."
 }
 
-/** Choix de la photo du ticket parmi celles de la liste (la plus récente en premier). */
+internal fun isPdf(t: Ticket) = t.mime == "application/pdf" || t.fileName.endsWith(".pdf", ignoreCase = true)
+
+/** Choix de la photo ou du PDF du ticket parmi ceux de la liste (le plus récent en premier). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PhotoPick(photos: List<Ticket>, onPick: (Ticket) -> Unit, onNo: () -> Unit) {
     val platform = LocalPlatform.current
     AlertDialog(
         onDismissRequest = onNo,
-        title = { Row(verticalAlignment = Alignment.CenterVertically) { Text("Photo du ticket", modifier = Modifier.weight(1f)); CloseX(onNo) } },
+        title = { DialogHead("Quel ticket lire ?", onNo, null) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 photos.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                         row.forEach { t ->
-                            val thumb = remember(t.id) { platform.thumbnail(t) }
+                            val thumb = remember(t.id) { if (isPdf(t)) null else platform.thumbnail(t) }
                             Column(Modifier.weight(1f)) {
                                 Box(
                                     Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE4E9FA)).clickable { onPick(t) },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (thumb != null) Image(thumb, "Photo du ${formatDate(t.at, "dd/MM", utc = false)}", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    else if (isPdf(t)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(Icons.Filled.Description, null, tint = CartBlue)
+                                        Text("PDF", color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                                    }
                                     else Text("…", color = CartBlue)
                                 }
                                 Text(formatDate(t.at, "dd/MM HH:mm", utc = false), fontSize = 11.sp, maxLines = 1)
@@ -166,12 +174,16 @@ private fun ReceiptPage(list: ListState, date: String, ps: List<Receipt.Proposal
     val cart = (Repo.lists.value.firstOrNull { it.id == list.id } ?: list).cart
     Dialog(onDismissRequest = { onDone(null) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFFEEF1F8)).systemBarsPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // 2.7.5 (choix B) : croix à gauche, coche verte « Valider les lignes cochées » à droite
+            Row(Modifier.fillMaxWidth().background(Color.White).padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                CloseX({ onDone(null) }, label = "Annuler")
+                Spacer(Modifier.width(6.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Ticket lu", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Prix au $date · ${rows.count { !it.p.sure }} à vérifier", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Prix au $date · ${rows.count { !it.p.sure }} à vérifier · ${rows.count { it.on }} cochées", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                CloseX({ onDone(null) })
+                Spacer(Modifier.width(14.dp))
+                CheckButton({ onDone(Repo.applyReceipt(list.id, rows.filter { it.on }.map { it.p }, date)) }, rows.any { it.on }, label = "Valider les lignes cochées")
             }
             HorizontalDivider(color = Color(0xFFE1E5EE))
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,10 +206,6 @@ private fun ReceiptPage(list: ListState, date: String, ps: List<Receipt.Proposal
                 }
             }
             Row(Modifier.fillMaxWidth().background(Color.White).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val n = rows.count { it.on }
-                LineButton(onClick = { onDone(Repo.applyReceipt(list.id, rows.filter { it.on }.map { it.p }, date)) }, enabled = n > 0, modifier = Modifier.weight(1f)) {
-                    Text("Valider ($n)", maxLines = 1)
-                }
                 GradientButton(onClick = { onDone(Repo.applyReceipt(list.id, rows.map { it.p }, date)) }, modifier = Modifier.weight(1f).height(RowBtn)) {
                     Text("Tout accepter", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
@@ -217,7 +225,12 @@ private fun FixDialog(p: Receipt.Proposal, cart: List<Item>, onOk: (Receipt.Prop
     var name by remember { mutableStateOf(if (p.itemId == null) p.name else Receipt.niceName(p.line.name)) }
     AlertDialog(
         onDismissRequest = onNo,
-        title = { Text(p.line.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = {
+            DialogHead(p.line.name, onNo, {
+                val x = cart.firstOrNull { it.id == target }
+                onOk(p.copy(itemId = x?.id, name = x?.name ?: name.trim(), sure = true))
+            }, target != null || name.isNotBlank())
+        },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Produit pris correspondant", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -228,12 +241,6 @@ private fun FixDialog(p: Receipt.Proposal, cart: List<Item>, onOk: (Receipt.Prop
                 if (target == null) OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom du nouveau produit") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
             }
         },
-        confirmButton = {
-            OkButton(onClick = {
-                val x = cart.firstOrNull { it.id == target }
-                onOk(p.copy(itemId = x?.id, name = x?.name ?: name.trim(), sure = true))
-            }, enabled = target != null || name.isNotBlank()) { Text("OK") }
-        },
-        dismissButton = { TextButton(onClick = onNo) { Text("Annuler") } },
+        confirmButton = {},
     )
 }

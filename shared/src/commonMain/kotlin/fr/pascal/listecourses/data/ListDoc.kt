@@ -172,6 +172,7 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         val members = LinkedHashMap<String, Member>()
         val questions = LinkedHashMap<String, Question>()
         val tickets = LinkedHashMap<String, Ticket>()
+        val goneTickets = HashSet<String>()
         val products = HashMap<String, Product>()
         val removed = HashMap<String, Item>()
         val vers = HashMap<String, String>()
@@ -228,10 +229,12 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
                 "ask" -> if (i !in questions) questions[i] = Question(
                     i, who, at, op.optString("text"), op.optString("item").ifEmpty { null }, emptyList(),
                 )
-                "ticket" -> if (i !in tickets) tickets[i] = Ticket(
+                "ticket" -> if (i !in tickets && i !in goneTickets) tickets[i] = Ticket(
                     i, who, at, op.optString("src"), op.optString("mime"), op.optString("file"), op.optString("item"),
                     op.optString("dev"),
                 )
+                // 2.7.5 : photo ou document supprimé (pour tous les participants)
+                "unticket" -> { tickets.remove(i); goneTickets.add(i) }
                 "blob" -> tickets[i]?.let { t ->
                     val a = op.optJSONArray("srv")
                     tickets[i] = t.copy(blob = op.optString("x"), servers = if (a == null) emptyList() else List(a.length()) { a.getString(it) })

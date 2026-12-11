@@ -59,19 +59,33 @@ internal object ImageCode {
     }
 
     /**
-     * Ticket de caisse (2.7.4) : texte lu par ML Kit (modèle intégré, sur le téléphone), ligne par ligne avec sa place.
-     * La photo peut être de travers (pas d'orientation gardée) : on essaie aussi tournée d'un quart de tour, et on garde
-     * le sens où l'on lit le plus d'articles avec un prix.
+     * Ticket de caisse (2.7.4, revu 2.7.5) : texte lu par ML Kit (modèle intégré, sur le téléphone), ligne par ligne avec sa place.
+     * 2.7.5 : l'image est lue en grand (jusqu'à 4000 px : à 1000 px les lettres d'un long ticket ne faisaient plus que 5 px)
+     * et un PDF est lu page par page (3 pages au plus), les pages mises bout à bout.
+     * La photo peut être de travers : on essaie aussi tournée d'un quart de tour, et on garde le sens où l'on lit le plus d'articles.
      */
-    fun readText(path: String): List<OcrBox>? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
-        val bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    fun readText(path: String, pdf: Boolean = false): List<OcrBox>? {
         val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
+            if (pdf) {
+                val all = ArrayList<OcrBox>()
+                var y = 0
+                val ok = pdfPages(path) { bmp ->
+                    val t = Tasks.await(rec.process(InputImage.fromBitmap(bmp, 0)))
+                    t.textBlocks.flatMap { it.lines }.forEach { l ->
+                        val b = l.boundingBox ?: return@forEach
+                        all += OcrBox(l.text, b.left, b.top + y, b.right, b.bottom + y)
+                    }
+                    y += bmp.height
+                }
+                return if (ok) all else null
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 4000) sample *= 2
+            val bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
             var best: List<OcrBox>? = null
             var bestN = -1
             for (rot in listOf(0, 90, 270)) {
@@ -89,6 +103,26 @@ internal object ImageCode {
             rec.close()
         }
     }
+
+    /** Pages d'un PDF en images (côté le plus long ≈ 2400 px, fond blanc), 3 pages au plus, une à la fois. */
+    private fun pdfPages(path: String, each: (Bitmap) -> Unit): Boolean = runCatching {
+        android.os.ParcelFileDescriptor.open(java.io.File(path), android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            android.graphics.pdf.PdfRenderer(fd).use { r ->
+                for (i in 0 until minOf(r.pageCount, 3)) {
+                    r.openPage(i).use { pg ->
+                        val k = (2400f / maxOf(pg.width, pg.height)).coerceIn(1f, 8f)
+                        val bmp = Bitmap.createBitmap((pg.width * k).toInt().coerceIn(1, 2400), (pg.height * k).toInt().coerceIn(1, 2400), Bitmap.Config.ARGB_8888)
+                        try {
+                            bmp.eraseColor(android.graphics.Color.WHITE)
+                            pg.render(bmp, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            each(bmp)
+                        } finally { bmp.recycle() }
+                    }
+                }
+            }
+        }
+        true
+    }.getOrDefault(false)
 
     /** Plus long numéro écrit (8 à 24 chiffres, espaces et tirets permis entre les chiffres). */
     internal fun numberIn(text: String): String? =

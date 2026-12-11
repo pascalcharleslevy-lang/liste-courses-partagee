@@ -107,7 +107,7 @@ function readQty(op, q, u) {
 const STATUSES = ["todo", "cart", "later"];
 function state(L) {
   let name = "Liste", kind = "shop", creator = "", text = "", createdAt = 0, createdBy = "";
-  const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map();
+  const items = new Map(), deleted = new Set(), removed = new Map(), members = new Map(), questions = new Map(), tickets = new Map(), goneT = new Set();
   for (const op of opsSorted(L.ops)) {
     const i = op.i, who = op.who || "", at = op.at || 0;
     switch (op.t) {
@@ -125,7 +125,8 @@ function state(L) {
       case "member": members.set(op.target, { dev: op.target, name: op.name || "", active: op.state !== "removed" }); break;
       case "ask": if (!questions.has(i)) questions.set(i, { id: i, who, at, text: op.text || "", item: op.item || null, answers: [] }); break;
       case "answer": { const q = questions.get(i); if (q) q.answers.push({ who, at, text: op.text || "" }); break; }
-      case "ticket": if (!tickets.has(i)) tickets.set(i, { id: i, who, at, mime: op.mime || "", file: op.file || "", item: op.item || "" }); break;
+      case "unticket": tickets.delete(i); goneT.add(i); break;
+      case "ticket": if (!tickets.has(i) && !goneT.has(i)) tickets.set(i, { id: i, who, at, mime: op.mime || "", file: op.file || "", item: op.item || "" }); break;
     }
   }
   return {

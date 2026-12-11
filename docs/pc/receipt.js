@@ -21,14 +21,15 @@
   }
 
   // prix en fin de ligne, suivi parfois du code TVA (« A », lu aussi « À »)
-  const priceAtEnd = /(-?\d{1,4})\s?[,.]\s?(\d{2})\s*(?:€|EUR|E)?\s*(?:[\p{L}0-9*]{1,2})?\s*$/iu;
-  const qtyTimes = /(\d{1,3})\s*[xX*]\s*(\d{1,4})\s?[,.]\s?(\d{2})/;
+  const priceAtEnd = /(-?\d{1,4})\s?[,.]\s?(\d{2})\s*[%|]?\s*(?:€|EUR|E)?\s*(?:[\p{L}0-9*]{1,2})?\s*$/iu;
+  const qtyTimes = /(\d{1,3})\s*[xX*×kK]\s*(\d{1,4})\s?[,.]\s?(\d{2})/;
   const dateRe = /\b(\d{2})[/.-](\d{2})[/.-](\d{2}|\d{4})\b/;
   const NOT_ITEM = ["total", "sous total", "s total", "stotal", "tva", "cb", "carte", "especes", "espece", "rendu", "monnaie", "montant", "a payer",
     "net", "remise", "reduction", "fidelite", "avantage", "cagnotte", "ticket", "merci", "siret", "tel", "telephone", "articles",
     "article", "nombre", "solde", "paiement", "bancaire", "debit", "credit", "euros", "ht", "ttc", "taux", "base", "caisse",
     "magasin", "avoir", "economie", "economies", "points", "client", "visa", "mastercard", "sans contact", "transaction",
-    "rcs", "naf", "ape", "www", "http", "horaires", "ouvert", "du lundi", "bienvenue", "a bientot", "date", "heure", "operation"];
+    "rcs", "naf", "ape", "www", "http", "horaires", "ouvert", "du lundi", "bienvenue", "a bientot", "date", "heure", "operation",
+    "bon", "bons", "immediat", "reste"];
   const STOP = new Set(["de", "du", "des", "la", "le", "les", "au", "aux", "et", "en", "a", "x", "pcs", "kg", "gr", "g", "cl", "ml", "l"]);
   const notItem = n => { const f = " " + words(n).join(" ") + " "; return NOT_ITEM.some(w => f.includes(" " + w + " ")); };
   const trimCh = (s, chs) => { let a = 0, b = s.length; while (a < b && chs.includes(s[a])) a++; while (b > a && chs.includes(s[b - 1])) b--; return s.slice(a, b); };
@@ -42,7 +43,7 @@
       if (date == null) { const m = dateRe.exec(raw); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; if (+m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12 && +y >= 2000 && +y <= 2100) date = `${m[1]}/${m[2]}/${y}`; } }
       const m = priceAtEnd.exec(raw);
       if (!m) {
-        const n = trimCh(raw, " -*:.").replace(/\s{2,}/g, " ");
+        const n = trimCh(raw, " -*:.>»").replace(/\s{2,}/g, " ");
         pending = letters(n) >= 3 && !notItem(n) && !dateRe.test(n) ? n : null;
         continue;
       }
@@ -51,9 +52,14 @@
       const q = qtyTimes.exec(name);
       if (q) name = (name.slice(0, q.index) + name.slice(q.index + q[0].length)).trim();
       name = trimCh(name, " -*:.€").replace(/\s{2,}/g, " ");
+      // 2.7.5 : après la ligne TOTAL, plus aucun article (paiement, TVA, bons de réduction…)
+      const all = " " + words(raw.slice(0, m.index)).join(" ") + " ";
+      if (all.includes(" total ") && !all.includes(" sous total ") && !all.includes(" s total ")) break;
+      const ws = all.trim().split(" ");
+      if (ws.some(w => w.startsWith("tot")) && ws.some(w => w.includes("rtic"))) break; // « Tots! 53 érticlgs » mal lu
       if (price <= 0) continue;
       if (letters(name) < 3) {
-        if (q && pending) out.push({ name: pending, price, raw: pending + " / " + raw });
+        if (pending) out.push({ name: pending, price, raw: pending + " / " + raw });
         else if (q && out.length) { const l = out[out.length - 1]; out[out.length - 1] = { name: l.name, price, raw: l.raw + " / " + raw }; }
         pending = null; continue;
       }

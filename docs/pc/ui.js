@@ -342,12 +342,11 @@
   const RAINBOW = "conic-gradient(#e03131,#fab005,#2f9e44,#1c7ed6,#9c36b5,#e03131)";
   const swatch = c => c ? (isWhite(c) ? "#fff;box-shadow:inset 0 0 0 1.5px #D5DAE5" : hexC(c)) : RAINBOW;
   const colorBtn = c => `<button class="colbtn" data-x="color" aria-label="Couleur" title="Couleur"><i style="background:${swatch(c)}"></i></button>`;
-  /** Palette (2.7.2) : « Aucune » et « Blanc » en haut, puis 24 couleurs (48 pour les cartes, pal48) ; cb(couleur ou null). */
+  /** Palette (2.7.5) : « pas de couleur » (rond barré) et blanc = deux ronds en tête de la grille, puis 22 couleurs (46 pour les cartes, pal48) ; cb(couleur ou null). */
   function colorDialog(title, cur, cb, pal48) {
-    const P = pal48 ? LU.PALETTE48 : LU.PALETTE;
+    const P = [0, LU.WHITE].concat(pal48 ? LU.PALETTE48 : LU.PALETTE);
     const d = overlay(`<div class="dh"><h2>${esc(title)}</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
-      <div class="palspec"><button data-c="0" class="${cur ? "" : "on"}"><i>∅</i>Aucune</button><button data-c="${LU.WHITE}" class="${cur === LU.WHITE ? "on" : ""}"><i style="background:#fff"></i>Blanc</button></div>
-      <div class="pal ${pal48 ? "p48" : ""}">${P.map(c => `<button data-c="${c}" class="${c === cur ? "on" : ""}" style="background:${hexC(c)}" aria-label="Couleur"></button>`).join("")}</div>`, "paldlg");
+      <div class="pal ${pal48 ? "p48" : ""}">${P.map(c => `<button data-c="${c}" class="${c === (cur || 0) ? "on" : ""} ${c === 0 ? "none" : c === LU.WHITE ? "white" : ""}" style="background:${c ? hexC(c) : "#fff"}" aria-label="${c === 0 ? "Pas de couleur" : c === LU.WHITE ? "Blanc" : "Couleur"}"></button>`).join("")}</div>`, "paldlg");
     d.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; d.close(); if (b.dataset.c != null) cb(Number(b.dataset.c) || null); });
   }
   // listes sorties d'un groupe : surlignées 5 minutes
@@ -529,16 +528,18 @@
 
   const thumbs = new Map();
   const isImg = t => (t.mime || "").startsWith("image/");
+  const isPdf = t => (t.mime || "") === "application/pdf" || /\.pdf$/i.test(t.file || "");
   const ext = t => { const m = /\.([A-Za-z0-9]{1,5})$/.exec(t.file || ""); return m ? m[1].toUpperCase() : isImg(t) ? "IMG" : "DOC"; };
   function docsView(st) {
     // Shopping list : lire le ticket de caisse pour compléter les produits pris (2.7.4)
-    const rb = !st.isTodo && !st.isNote ? `<button class="btn-line" data-act="receipt" ${st.tickets.some(isImg) ? "" : "disabled"}>${ic("docscan", BLUE, 20)} ${ui.reading ? "Lecture du ticket…" : "Reconnaître les produits"}</button>` : "";
+    const rb = !st.isTodo && !st.isNote ? `<button class="btn-line" data-act="receipt" ${st.tickets.some(t => isImg(t) || isPdf(t)) ? "" : "disabled"}>${ic("docscan", BLUE, 20)} ${ui.reading ? "Lecture du ticket…" : "Reconnaître les produits"}</button>` : "";
     let html = `<div class="drop" id="drop">Glissez des photos ou des documents ici, ou <button class="btn-line" data-act="pick">Joindre un fichier</button> ${rb}<input type="file" id="file" multiple hidden></div>`;
     if (!st.tickets.length) return html + `<div class="empty">Aucun document pour l’instant.</div>`;
     html += `<div class="docs">${st.tickets.slice().reverse().map(t => {
       const it = t.item ? st.items.find(x => x.id === t.item) : null;
       const th = thumbs.get(t.id);
-      return `<div class="doc" data-act="opendoc" data-id="${t.id}"><div class="th" data-th="${t.id}">${th ? `<img src="${th}" alt="">` : esc(ext(t))}</div>
+      // 2.7.5 (Pascal) : petite croix en haut à droite pour supprimer (avec confirmation)
+      return `<div class="doc" data-act="opendoc" data-id="${t.id}"><button class="docx" data-act="deldoc" data-id="${t.id}" aria-label="Supprimer" title="Supprimer">${ic("x", "#fff", 16)}</button><div class="th" data-th="${t.id}">${th ? `<img src="${th}" alt="">` : esc(ext(t))}</div>
         <div class="cap">${esc(it ? it.name : t.file || "Document")}<small>${esc(t.who)} · ${new Date(t.at).toLocaleDateString("fr-FR")}</small></div></div>`;
     }).join("")}</div>`;
     return html;
@@ -555,7 +556,42 @@
 
   // ------------------------------------------------------------ fenêtres
   function close() { modal.innerHTML = ""; }
-  function dialog(html) { modal.innerHTML = `<div class="veil" data-veil="1"><div class="dlg" role="dialog" aria-modal="true">${html}</div></div>`; const f = modal.querySelector("input,textarea"); if (f) f.focus(); return modal.querySelector(".dlg"); }
+  function dialog(html) { modal.innerHTML = `<div class="veil" data-veil="1"><div class="dlg" role="dialog" aria-modal="true">${html}</div></div>`; const f = modal.querySelector("input,textarea"); if (f) f.focus(); return topActs(modal.querySelector(".dlg")); }
+  /**
+   * 2.7.5 (choix B de Pascal) : la croix « Annuler / Fermer » va tout à gauche du haut de la fenêtre,
+   * la validation devient une coche verte tout à droite ; plus de ligne de boutons en bas.
+   * Les confirmations (askConfirm, classe keepacts) gardent leurs deux boutons.
+   */
+  function topActs(dlg) {
+    if (!dlg || dlg.classList.contains("keepacts")) return dlg;
+    const kids = [...dlg.children];
+    let head = kids.find(e => e.classList.contains("dh"));
+    const acts = kids.find(e => e.classList.contains("acts"));
+    const ok = acts && acts.querySelector('[data-x="ok"]');
+    const no = acts && acts.querySelector('[data-x="cancel"],[data-x="no"]');
+    if (!head && !ok) return dlg;
+    if (!head) {
+      const h2 = kids.find(e => e.tagName === "H2");
+      head = document.createElement("div"); head.className = "dh";
+      dlg.insertBefore(head, dlg.firstChild); if (h2) head.appendChild(h2);
+    }
+    let x = [...head.querySelectorAll(".icon-del")].find(b => /^(Fermer|Annuler)$/.test(b.getAttribute("aria-label") || ""));
+    if (!x && ok) {
+      x = document.createElement("button"); x.className = "icon-del"; x.dataset.x = no ? no.dataset.x : "cancel";
+      x.setAttribute("aria-label", "Annuler"); x.title = "Annuler"; x.innerHTML = ic("x", "#4a5370", 24);
+    }
+    if (x) head.insertBefore(x, head.firstChild);
+    const h2 = head.querySelector("h2"); if (h2) h2.style.flex = "1";
+    if (ok) {
+      const label = ok.textContent.trim() || "Valider";
+      ok.className = "okchk" + (ok.classList.contains("btn-red") ? " red" : "");
+      ok.innerHTML = ic("check", "#fff", 28); ok.setAttribute("aria-label", label); ok.title = label;
+      head.appendChild(ok);
+      if (no) no.remove();
+      if (!acts.querySelector("button,input,select,a")) acts.remove();
+    }
+    return dlg;
+  }
   modal.addEventListener("mousedown", e => { if (e.target.dataset && e.target.dataset.veil) close(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape") { close(); closeMenu(); } });
   // page plein écran pour écrire une Description (2.6.3) ; la croix (ou Échap) ferme et garde le texte
@@ -655,7 +691,7 @@
     // recherche en cours sur la page Notes : barre ▲ ▼ pour aller d'une occurrence à l'autre dans le texte (2.6.7)
     const nq = (ui.nq || "").trim(), nhits = st && nq ? hitsIn(st.text, nq) : [];
     let hi = 0;
-    const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="btn-grad nok" data-x="ok">${ic("check", "#fff", 20)}Valider</button></div>
+    const d = dialog(`<div class="dh"><button class="icon-del" data-x="cancel" aria-label="Annuler" title="Annuler">${ic("x", "#4a5370", 24)}</button><h2>${st ? "Note" : "Nouvelle note"}</h2>${shared ? `<button class="icon-del" data-x="chat" aria-label="Messages" title="Messages">${ic("msg", BLUE, 24)}${nu ? `<span class="badge">${nu}</span>` : ""}</button>` : ""}<button class="okchk" data-x="ok" aria-label="Valider" title="Valider">${ic("check", "#fff", 28)}</button></div>
       ${nhits.length ? `<div class="occbar"><span id="nocc"></span><button data-x="oprev" aria-label="Occurrence précédente">${ic("up", BLUE, 22)}</button><button data-x="onext" aria-label="Occurrence suivante">${ic("down", BLUE, 22)}</button><button data-x="oclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 20)}</button></div>` : ""}
       <textarea id="nm" class="ntitle" rows="1" placeholder="Titre" maxlength="120" autocomplete="off">${esc(st ? displayName(st) : "")}</textarea>
       <div class="born">${esc(st ? noteBorn(st) : noteBorn({ createdAt: Date.now(), createdBy: S().ident.name }))}</div>
@@ -991,12 +1027,12 @@
     const dlg = v.querySelector(".dlg");
     dlg.close = () => { if (dlg.onclose) dlg.onclose(); v.remove(); };
     v.addEventListener("mousedown", e => { if (e.target === v) dlg.close(); });
-    return dlg;
+    return topActs(dlg);
   }
   // 2.6.1 : fenêtres ListUp à la place des fenêtres grises du navigateur (confirm / prompt)
   function askConfirm(title, text, yes, onYes, red = true) {
     const d = overlay(`<h2>${esc(title)}</h2>${text ? `<div class="muted">${esc(text)}</div>` : ""}
-      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="${red ? "btn-red" : "btn-grad"}" data-x="ok">${esc(yes)}</button></div>`);
+      <div class="acts"><button class="btn-line" data-x="no">Annuler</button><button class="${red ? "btn-red" : "btn-grad"}" data-x="ok">${esc(yes)}</button></div>`, "keepacts");
     d.addEventListener("click", e => { const b = e.target.closest("[data-x]"); if (!b) return; d.close(); if (b.dataset.x === "ok") onYes(); });
     d.querySelector("[data-x='ok']").focus();
   }
@@ -1185,7 +1221,7 @@
         if (h) { h.checked = on === boxes.length; h.indeterminate = on > 0 && on < boxes.length; d.querySelector(`[data-cnt="${k}"]`).textContent = `${on}/${boxes.length}`; }
         n += on;
       }
-      const ok = d.querySelector('[data-x="ok"]'); ok.textContent = `Intégrer ${n}`; ok.disabled = n === 0;
+      const ok = d.querySelector('[data-x="ok"]'); ok.title = `Intégrer ${n}`; ok.disabled = n === 0;
     };
     d.addEventListener("change", e => {
       const t = e.target; if (t.dataset.sec) d.querySelectorAll(`input[data-k="${t.dataset.sec}"]`).forEach(x => x.checked = t.checked);
@@ -1280,7 +1316,7 @@
       ${found.map(([c, b], i) => `<label class="brow">${one ? "" : `<input type="checkbox" data-i="${i}" checked>`}${mini(c)}${ic("arrow", "#5d6680", 18)}${mini(c, b)}</label>`).join("")}
       <div class="acts"><button class="btn-line" data-x="no">${one ? "Garder" : "Annuler"}</button><button class="btn-grad" data-x="ok">${one ? "Mettre à jour" : `Mettre à jour ${found.length}`}</button></div>`);
     const count = () => d.querySelectorAll("input[data-i]:checked").length;
-    d.addEventListener("change", () => { const ok = d.querySelector('[data-x="ok"]'), n = count(); ok.textContent = `Mettre à jour ${n}`; ok.disabled = !n; });
+    d.addEventListener("change", () => { const ok = d.querySelector('[data-x="ok"]'), n = count(); ok.title = `Mettre à jour ${n}`; ok.disabled = !n; });
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.x === "ok") found.forEach(([c, br], i) => { const box = d.querySelector(`input[data-i="${i}"]`); if (one || (box && box.checked)) { const cur = S().cards.list.find(x => x.id === c.id); if (cur) LU.cardPut(Object.assign({}, cur, { brand: true, color: br.color, dom: "" })); } });
@@ -1364,6 +1400,7 @@
 
   // ------------------------------------------------------------ À propos (comme ui/About.kt)
   const CHANGES = [
+    ["2.7.5", ["Tickets de caisse : lecture plus tolérante (prix collé au code TVA, « % » parasite, arrêt à la ligne TOTAL) ; les photos de ticket prises au téléphone sont gardées en grand et dans le bon sens pour pouvoir être lues.", "« Reconnaître les produits » propose toujours de choisir la photo ou le document PDF à lire.", "Photos et documents : petite croix sur chacun pour le supprimer (après confirmation), chez tous les participants.", "Fenêtres : croix pour annuler en haut à gauche, coche verte pour valider en haut à droite ; plus de boutons Annuler / Enregistrer en bas.", "Palettes : « Pas de couleur » (rond barré) et Blanc sont deux ronds de la grille, comme les autres couleurs."]],
     ["2.7.4", ["Notes : verrouillage par un code à 4 chiffres (menu ⋮ de la note › Verrouiller). Cadenas sur la note, texte caché, code demandé pour l’ouvrir ; alerte si on essaie de la partager.", "Shopping list : « Reconnaître les produits » dans Joindre des documents. La photo du ticket est lue sur ce PC (rien n’est envoyé) : les produits pris sont complétés (catégorie, « Prix au jj/mm/aaaa : 3,50 € » ajouté à leur Description), ceux qui manquent sont ajoutés. Lecture incertaine : confirmation ligne par ligne, ou « Tout accepter ».", "Catégories : menu ⋯ à droite du titre pour choisir la couleur (remplace le clic droit).", "Une catégorie vidée par un déplacement ou par la validation d’un produit disparaît ; un produit décoché de Pris ou remis depuis Reportés revient avec sa catégorie.", "Le haut des pages reste fixe (jusqu’au bouton « + Ajouter ») : seul le contenu défile.", "Listes : bouton « + Groupe » retiré (un groupe se crée par le menu ⋮ d’une liste › Nouveau groupe…), boutons de type sur toute la largeur. Étiquette Notes présentée comme les listes, sa couleur ne colore plus les notes."]],
     ["2.7.3", ["« + Nouvelle catégorie » retiré : une catégorie se crée dans la fiche du produit (Catégorie › Nouvelle catégorie).", "Écran Listes : « Partager » dans le menu ⋮ de chaque liste.", "Partager une liste envoie aussi ses couleurs du moment (liste, produits, catégories) ; le nouveau participant les reçoit. Les changements de couleur suivants restent sur ce PC et votre téléphone.", "« Diffuser mon organisation de liste » envoie aussi les couleurs. À l’arrivée, cases à cocher : « Organisation » et/ou « Couleurs »."]],
     ["2.7.2", ["Notes : la couleur se choisit dans le menu ⋮ de la note (plus dans la note ouverte).", "Écran Listes : appui long sur Shopping, To do, Action ou Notes (PC : clic droit) = couleur de toutes les listes de la section.", "Palettes : « Aucune » (retour à l’affichage normal) et « Blanc » partout ; 24 couleurs, 48 pour les cartes de fidélité.", "Mes cartes : nom du magasin toujours écrit en petit en haut à gauche ; carte claire = texte foncé.", "Magasin d’une carte changé : la couleur suit la nouvelle enseigne, et une carte au style de son enseigne prend directement le nouveau logo (l’ancien logo trouvé sur Internet ne reste plus).", "Cartes partagées : leur aspect (couleur, style de l’enseigne) part avec elles. À la réception, deux sections à cocher (en entier ou carte par carte) : « Même numéro : aspect à reprendre » et « Cartes à ajouter »."]],
@@ -1578,9 +1615,16 @@
       case "pick": document.getElementById("file").click(); break;
       case "receipt": {
         if (ui.reading) break;
-        const ims = st.tickets.filter(isImg).reverse();
-        if (ims.length === 1) readReceipt(st, ims[0]);
-        else menu(el, ims.map(t => ({ label: "Photo du " + new Date(t.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + (t.item ? " · " + ((st.items.find(x => x.id === t.item) || {}).name || "") : ""), run: () => readReceipt(st, t) })));
+        // 2.7.5 (Pascal) : toujours le choix parmi les photos et les PDF de la liste
+        const ims = st.tickets.filter(t => isImg(t) || isPdf(t)).reverse();
+        const d = overlay(`<div class="dh"><h2>Quel ticket lire ?</h2><button class="icon-del" data-x="no" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+          <div class="rcpick">${ims.map(t => `<button data-t="${t.id}"><span class="th">${thumbs.get(t.id) ? `<img src="${thumbs.get(t.id)}" alt="">` : esc(ext(t))}</span><small>${new Date(t.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small></button>`).join("")}</div>`);
+        d.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; d.close(); const t = ims.find(x => x.id === b.dataset.t); if (t) readReceipt(st, t); });
+        break;
+      }
+      case "deldoc": {
+        const t = st.tickets.find(x => x.id === id); if (!t) break;
+        askConfirm(isImg(t) ? "Supprimer cette photo ?" : "Supprimer ce document ?", isShared(st) ? "Elle disparaît aussi chez les autres participants." : "", "Supprimer", () => { LU.deleteTicket(st.id, t.id); thumbs.delete(t.id); });
         break;
       }
       case "journal": ui.journal = !ui.journal; render(); break;
@@ -1619,12 +1663,37 @@
     if (!tessP) tessP = new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "ocr/tesseract.min.js"; sc.onload = res; sc.onerror = () => { tessP = null; rej(new Error("ocr")); }; document.head.appendChild(sc); });
     return tessP;
   }
-  /** Morceaux de texte de l'image ; la photo peut être de travers : on essaie aussi tournée d'un quart de tour. */
-  async function ocrBoxes(blob) {
+  /** Pages d'un PDF (3 au plus) en images, côté le plus long ≈ 2400 px (pdf.js dans pdf/, chargé à la demande, 2.7.5). */
+  async function pdfCanvases(blob) {
+    const pdfjs = await import(new URL("pdf/pdf.min.mjs", location.href).href);
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdf/pdf.worker.min.mjs", location.href).href;
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    const out = [];
+    for (let i = 1; i <= Math.min(doc.numPages, 3); i++) {
+      const pg = await doc.getPage(i), v0 = pg.getViewport({ scale: 1 });
+      const vp = pg.getViewport({ scale: Math.min(8, Math.max(1, 2400 / Math.max(v0.width, v0.height))) });
+      const c = document.createElement("canvas"); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      await pg.render({ canvasContext: g, viewport: vp }).promise;
+      out.push(c);
+    }
+    return out;
+  }
+  /** Morceaux de texte de l'image (ou des pages du PDF) ; la photo peut être de travers : on essaie aussi tournée d'un quart de tour. */
+  async function ocrBoxes(blob, pdf) {
     await loadTess();
     const base = new URL("ocr/", location.href).href;
     const w = await Tesseract.createWorker("fra", 1, { workerPath: base + "worker.min.js", corePath: base + "tesseract-core-lstm.wasm.js", langPath: base.replace(/\/$/, ""), gzip: true });
     try {
+      if (pdf) {
+        const all = []; let y = 0;
+        for (const c of await pdfCanvases(blob)) {
+          const { data } = await w.recognize(c);
+          (data.lines || []).forEach(l => all.push({ text: l.text.trim(), left: l.bbox.x0, top: l.bbox.y0 + y, right: l.bbox.x1, bottom: l.bbox.y1 + y }));
+          y += c.height;
+        }
+        return all;
+      }
       const img = await createImageBitmap(blob);
       let best = null, bestN = -1;
       for (const rot of [0, 90, 270]) {
@@ -1642,14 +1711,14 @@
   }
   async function readReceipt(st, t) {
     const b = await LU.ticketFile(st.id, t);
-    if (!b) { toast("Photo pas encore disponible : le téléphone qui l’a ajoutée doit être en ligne."); return; }
+    if (!b) { toast("Document pas encore disponible : le téléphone qui l’a ajouté doit être en ligne."); return; }
     ui.reading = true; render(); toast("Lecture du ticket…");
     let boxes = null;
-    try { boxes = await ocrBoxes(b); } catch { boxes = null; }
+    try { boxes = await ocrBoxes(b, isPdf(t)); } catch { boxes = null; }
     ui.reading = false; render();
     if (!boxes) { toast("Lecture impossible dans ce navigateur."); return; }
     const r = LUReceipt.parse(LUReceipt.rows(boxes));
-    if (!r.lines.length) { toast("Aucun article avec un prix n’a été lu sur cette photo."); return; }
+    if (!r.lines.length) { toast(isPdf(t) ? "Aucun article avec un prix n’a été lu dans ce document." : "Aucun article avec un prix n’a été lu. Reprenez le ticket en photo, de près, bien à plat et éclairé."); return; }
     const cur = curList() && curList().id === st.id ? curList() : st;
     const cart = cur.items.filter(x => x.status === "cart");
     const date = r.date || new Date(t.at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });

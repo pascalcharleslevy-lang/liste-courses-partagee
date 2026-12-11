@@ -162,7 +162,17 @@ fun BackupPasswordDialog(first: Boolean, change: Boolean, onDismiss: () -> Unit,
     val mismatch = confirm.isNotEmpty() && confirm != pw
     AlertDialog(
         onDismissRequest = { if (!first) onDismiss() },
-        title = { Text(if (change) "Modifier le mot de passe" else if (first) "Mot de passe de sauvegarde" else "Choisir un mot de passe") },
+        title = {
+            DialogHead(
+                if (change) "Modifier le mot de passe" else if (first) "Mot de passe de sauvegarde" else "Choisir un mot de passe",
+                { if (first) Backup.askLater(); onDismiss() },
+                {
+                    if (change && !Backup.checkPassword(current)) badCurrent = true
+                    else { Backup.setPassword(pw); onDone() }
+                },
+                pw.isNotEmpty() && pw == confirm && (!change || current.isNotEmpty()),
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (first) Text("ListUp sauvegarde tout sur ce téléphone chaque semaine.", fontSize = 13.sp, color = BMuted)
@@ -183,16 +193,7 @@ fun BackupPasswordDialog(first: Boolean, change: Boolean, onDismiss: () -> Unit,
                 }
             }
         },
-        confirmButton = {
-            OkButton(enabled = pw.isNotEmpty() && pw == confirm && (!change || current.isNotEmpty()), onClick = {
-                if (change && !Backup.checkPassword(current)) { badCurrent = true; return@OkButton }
-                Backup.setPassword(pw)
-                onDone()
-            }) { Text(if (change) "Modifier" else "Valider") }
-        },
-        dismissButton = {
-            TextButton(onClick = { if (first) Backup.askLater(); onDismiss() }) { Text(if (first) "Plus tard" else "Annuler") }
-        },
+        confirmButton = {},
     )
 }
 
@@ -371,7 +372,17 @@ private fun RestorePasswordDialog(file: PFile, onCancel: () -> Unit, onOpened: (
     var busy by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
-        title = { Text("Mot de passe de ce fichier") },
+        title = {
+            DialogHead("Mot de passe de ce fichier", { if (!busy) onCancel() }, {
+                busy = true
+                scope.launch {
+                    try { onOpened(Backup.open(file, pw)) }
+                    catch (e: WrongPassword) { error = "Mot de passe incorrect" }
+                    catch (e: Throwable) { error = e.message?.takeIf { it.isNotBlank() } ?: "Ce fichier ne peut pas être ouvert" }
+                    busy = false
+                }
+            }, pw.isNotEmpty() && !busy, okLabel = "Ouvrir")
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!file.name.startsWith("restauration")) Text(file.name, fontSize = 13.sp, color = BMuted)
@@ -385,18 +396,7 @@ private fun RestorePasswordDialog(file: PFile, onCancel: () -> Unit, onOpened: (
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
         },
-        confirmButton = {
-            OkButton(enabled = pw.isNotEmpty() && !busy, onClick = {
-                busy = true
-                scope.launch {
-                    try { onOpened(Backup.open(file, pw)) }
-                    catch (e: WrongPassword) { error = "Mot de passe incorrect" }
-                    catch (e: Throwable) { error = e.message?.takeIf { it.isNotBlank() } ?: "Ce fichier ne peut pas être ouvert" }
-                    busy = false
-                }
-            }) { Text("Ouvrir") }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = onCancel) { Text("Annuler") } },
+        confirmButton = {},
     )
 }
 
