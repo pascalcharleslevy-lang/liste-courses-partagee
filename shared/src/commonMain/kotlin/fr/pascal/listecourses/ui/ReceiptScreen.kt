@@ -1,6 +1,18 @@
 package fr.pascal.listecourses.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.heightIn
+import fr.pascal.listecourses.data.Stores
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -72,14 +85,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val Warn = Color(0xFFC2410C)
+private val Ok = Color(0xFF2F9E44)
 
 /**
- * Bouton « Reconnaître les produits » de l'onglet Joindre des documents d'une Shopping list (2.7.4) :
- * choix de la photo ou du PDF du ticket (toujours, 2.7.5), lecture sur le téléphone, puis complète les produits pris.
- * Tout est sûr : appliqué directement. Sinon : page de confirmation, ligne par ligne, avec « Tout accepter ».
+ * Tickets de caisse (2.7.4, écran Correspondances 2.7.8) : « Reconnaître les produits » lit la photo ou le PDF
+ * du ticket sur le téléphone, puis ouvre l'écran Correspondances : à gauche mon produit, à droite l'article
+ * du ticket supposé correspondant, du plus probable au moins probable. Les correspondances restent avec le ticket :
+ * « Rééditer les correspondances » les rouvre quand on veut, sans relire la photo.
  */
-/** Ticket lu à confirmer (2.7.6) : montré en vraie page de l'appli (retour anticipé dans App), plus en fenêtre plein écran. */
-internal data class ReceiptReq(val listId: String, val read: Receipt.Read, val date: String, val ps: List<Receipt.Proposal>)
+internal data class ReceiptReq(val listId: String, val match: Receipt.Match, val again: Boolean)
 internal val ReceiptReview = mutableStateOf<ReceiptReq?>(null)
 
 /** Euros à la française : 12,30 € (−0,50 € pour une remise). */
@@ -88,22 +102,23 @@ internal fun eur(d: Double): String {
     return (if (d < 0 && c > 0) "−" else "") + "${c / 100},${(c % 100).toString().padStart(2, '0')} €"
 }
 
-/** Écart entre les articles présentés et le total (ou le nombre d'articles) imprimé sur le ticket. */
-private fun mismatch(r: Receipt.Read, lines: List<Receipt.Line>): Boolean {
-    val sum = lines.sumOf { it.price }
-    val n = lines.sumOf { it.qty }
-    return (r.total != null && kotlin.math.abs(r.total - sum) >= 0.01) || (r.count != null && r.count != n)
-}
-
 @Composable
 internal fun ReceiptButton(list: ListState, onMessage: (String) -> Unit) {
     val platform = LocalPlatform.current
     val scope = rememberCoroutineScope()
     // 2.7.5 (Pascal) : toujours le choix parmi les photos et les PDF joints à la liste
     val photos = list.tickets.filter { it.mime.startsWith("image") || isPdf(it) }.reversed()
+    val done = photos.filter { it.id in list.matches }
     var picking by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    fun open(t: Ticket) {
+        val m = list.matches[t.id] ?: return
+        ReceiptReview.value = ReceiptReq(list.id, m, true)
+    }
     fun read(t: Ticket) {
+        // ticket déjà rapproché : on reprend ses correspondances (pas de nouvelle lecture)
+        if (t.id in list.matches) { open(t); return }
         val path = Repo.ticketFile(t.id)?.path
         if (path == null) { onMessage("Ce document n’est pas encore arrivé sur ce téléphone."); return }
         busy = true
@@ -115,28 +130,32 @@ internal fun ReceiptButton(list: ListState, onMessage: (String) -> Unit) {
             if (r.lines.isEmpty()) { onMessage(if (isPdf(t)) "Aucun article avec un prix n’a été lu dans ce document." else "Aucun article avec un prix n’a été lu. Reprenez le ticket en photo, de près, bien à plat et éclairé."); return@launch }
             val cur = Repo.lists.value.firstOrNull { it.id == list.id } ?: list
             val date = r.date ?: formatDate(t.at, "dd/MM/yyyy", utc = false)
-            // 2.7.6 (choix de Pascal) : un article sans produit pris est ajouté, coché d'office ;
-            // « à vérifier » seulement si la lecture est douteuse ou s'il ressemble à moitié à un produit pris
-            val ps = Receipt.propose(r, cur.cart)
-            if (ps.all { it.sure } && !mismatch(r, r.lines)) onMessage(summary(Repo.applyReceipt(list.id, ps, date)) + totalNote(r))
-            else ReceiptReview.value = ReceiptReq(list.id, r, date, ps)
+            val store = cur.store.ifBlank { Stores.findIn(boxes.joinToString(" ") { it.text })?.name.orEmpty() }
+            // produits déjà rapprochés d'un autre ticket : pas proposés ici
+            val taken = cur.matches.values.flatMap { m -> m.rows.filter { it.v }.mapNotNull { it.item } }.toSet()
+            val rows = Receipt.matchRows(r, cur.cart.filter { it.id !in taken })
+            ReceiptReview.value = ReceiptReq(list.id, Receipt.Match(t.id, date, store, r.total, r.count, rows, r.skipped), false)
         }
     }
-    LineButton(onClick = { picking = true }, enabled = photos.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
+    LineButton(onClick = { again = false; picking = true }, enabled = photos.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
         if (busy) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("Lecture du ticket…") }
         else { Icon(Icons.Filled.DocumentScanner, null); Spacer(Modifier.width(6.dp)); Text("Reconnaître les produits") }
     }
-    if (picking) PhotoPick(photos, onPick = { picking = false; read(it) }) { picking = false }
+    if (done.isNotEmpty()) LineButton(onClick = { if (done.size == 1) open(done[0]) else { again = true; picking = true } }, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.Link, null); Spacer(Modifier.width(6.dp)); Text("Rééditer les correspondances")
+    }
+    if (picking) PhotoPick(if (again) done else photos, onPick = { picking = false; if (again) open(it) else read(it) }) { picking = false }
 }
 
-private fun totalNote(r: Receipt.Read): String =
-    if (r.total == null) "" else " Total du ticket retrouvé : ${eur(r.total)}."
-
-private fun summary(r: Pair<Int, Int>): String {
-    val (done, added) = r
-    val a = if (done > 0) "$done produit" + (if (done > 1) "s" else "") + " complété" + (if (done > 1) "s" else "") else ""
-    val b = if (added > 0) "$added ajouté" + (if (added > 1) "s" else "") + " aux produits pris" else ""
-    return "Ticket lu : " + listOf(a, b).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "rien à changer" } + "."
+private fun summary(r: Triple<Int, Int, Int>): String {
+    val (done, added, undone) = r
+    fun pl(k: Int) = if (k > 1) "s" else ""
+    val parts = listOfNotNull(
+        "$done validée${pl(done)}".takeIf { done > 0 },
+        "$added produit${pl(added)} ajouté${pl(added)}".takeIf { added > 0 },
+        "$undone annulée${pl(undone)}".takeIf { undone > 0 },
+    )
+    return "Correspondances : " + parts.joinToString(", ").ifEmpty { "enregistrées" } + "."
 }
 
 internal fun isPdf(t: Ticket) = t.mime == "application/pdf" || t.fileName.endsWith(".pdf", ignoreCase = true)
@@ -179,70 +198,72 @@ private fun PhotoPick(photos: List<Ticket>, onPick: (Ticket) -> Unit, onNo: () -
     )
 }
 
-/** Une ligne de la page de confirmation : ce qui sera fait si elle est cochée. */
-private data class Choice(val p: Receipt.Proposal, val on: Boolean)
-
 /**
- * Page « Ticket lu » (2.7.6 : vraie page, le bas reste au-dessus de la barre du téléphone) : une ligne par article lu,
- * les lignes sûres cochées, les autres « à vérifier » ; en tête, articles présentés et total du ticket ;
- * en cas d'écart, « Non pris en compte » : lignes avec prix écartées (ajoutables) et montant non retrouvé.
+ * Écran « Correspondances » (2.7.8, maquette validée par Pascal) : 2 colonnes, Ma liste | Ticket, une case au milieu
+ * (cochée = même produit) avec la probabilité ; lignes du plus probable au moins probable, puis mes produits seuls,
+ * puis les articles seuls ; les déjà validées en vert en bas (décocher = annuler). Textes modifiables ; une case vide
+ * se touche pour choisir un élément resté seul ; décocher une paire non validée la sépare en 2 lignes.
+ * ✓ enregistre : le nom du ticket corrigé remplace le mien, prix + magasin + date dans la Description.
  */
 @Composable
 internal fun ReceiptPage(req: ReceiptReq, onClose: () -> Unit) {
-    val (listId, r, date, ps) = req
-    val rows = remember(req) { mutableStateListOf(*ps.map { Choice(it, it.sure) }.toTypedArray()) }
-    val skipped = remember(req) { mutableStateListOf(*r.skipped.toTypedArray()) }
-    var editing by remember { mutableStateOf<Int?>(null) }
-    val lists by Repo.lists.collectAsState()
-    val cart = lists.firstOrNull { it.id == listId }?.cart ?: emptyList()
-    fun done(res: Pair<Int, Int>) { Repo.notice.value = summary(res); onClose() }
-    val shown = rows.map { it.p.line }
-    val sum = shown.sumOf { it.price }
-    val n = shown.sumOf { it.qty }
-    val gap = mismatch(r, shown)
-    val lost = r.total?.let { it - sum - skipped.sumOf { s -> s.price } }
+    val m = req.match
+    val rows = remember(req) { mutableStateListOf(*m.rows.toTypedArray()) }
+    val skipped = remember(req) { mutableStateListOf(*m.skipped.toTypedArray()) }
+    var picking by remember { mutableStateOf<Pair<Int, Boolean>?>(null) } // (ligne, true = choisir l'article du ticket)
+    val sum = rows.filter { it.on && it.line != null }.sumOf { it.line!!.price }
+    val eq = m.total != null && kotlin.math.abs(m.total - sum) < 0.005
+    val order = rows.indices.sortedBy { Receipt.rank(rows[it]) }
+    val todo = order.filter { !rows[it].v }
+    val valid = order.filter { rows[it].v }
+    fun toggle(i: Int) {
+        val r = rows[i]
+        when {
+            r.v -> rows[i] = r.copy(on = !r.on)
+            r.pair && r.on -> { // séparer la paire : mon produit seul, l'article du ticket seul (non coché)
+                rows[i] = r.copy(line = null, name = "", pr = 0, on = false)
+                rows.add(Receipt.MRow(line = r.line, name = r.name, on = false))
+            }
+            r.line != null -> rows[i] = r.copy(on = !r.on)
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFFEEF1F8)).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
-        // 2.7.5 (choix B) : croix à gauche, coche verte « Valider les lignes cochées » à droite
         Row(Modifier.fillMaxWidth().background(Color.White).padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             CloseX(onClose, label = "Annuler")
             Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                Text("Ticket lu", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Prix au $date · ${rows.count { !it.p.sure }} à vérifier · ${rows.count { it.on }} cochées", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Correspondances", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text(listOf(m.store, m.date).filter { it.isNotBlank() }.joinToString(" · ") + (if (req.again) " · reprise" else ""), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Spacer(Modifier.width(14.dp))
-            CheckButton({ done(Repo.applyReceipt(listId, rows.filter { it.on }.map { it.p }, date)) }, rows.any { it.on }, label = "Valider les lignes cochées")
+            CheckButton({
+                Repo.notice.value = summary(Repo.saveMatch(req.listId, m.copy(rows = rows.toList(), skipped = skipped.toList())))
+                onClose()
+            }, true, label = "Valider les lignes cochées")
         }
-        // totaux : articles présentés / ticket
         Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 16.dp, vertical = 6.dp)) {
-            Row { Text("Articles présentés", fontSize = 13.sp, modifier = Modifier.weight(1f)); Text("$n · ${eur(sum)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            if (r.total != null || r.count != null) Row {
-                Text("Ticket", fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text(listOfNotNull(r.count?.let { "$it" }, r.total?.let { eur(it) }).joinToString(" · "), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (gap) Warn else Color(0xFF2F9E44))
+            Row { Text("Cochées", fontSize = 13.sp, modifier = Modifier.weight(1f)); Text(eur(sum), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (eq) Ok else Color.Unspecified) }
+            if (m.total != null) Row {
+                Text("Ticket" + (m.count?.let { " ($it articles)" } ?: ""), fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(eur(m.total), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (eq) Ok else Warn)
             }
             else Text("Total du ticket non lu", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HorizontalDivider(color = Color(0xFFE1E5EE))
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(rows) { i, c ->
-                val x = c.p.itemId?.let { id -> cart.firstOrNull { it.id == id } }
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(c.on, { rows[i] = c.copy(on = it) })
-                        Column(Modifier.weight(1f).clickable { rows[i] = c.copy(on = !c.on) }.padding(vertical = 8.dp)) {
-                            Text("${c.p.line.name}  ·  " + (if (c.p.line.qty > 1) "${c.p.line.qty} × " else "") + eur(c.p.line.price), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(if (x != null) "${x.name} · produit pris" else "Nouveau : ${c.p.name}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (!c.p.sure) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Warning, null, tint = Warn, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp))
-                                Text("À vérifier", fontSize = 13.sp, color = Warn, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        IconButton(onClick = { editing = i }) { Icon(Icons.Filled.Edit, "Corriger", tint = CartBlue) }
-                    }
-                }
+        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 2.dp)) {
+            Text("Ma liste", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+            Spacer(Modifier.width(MidW))
+            Text("Ticket", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CartBlue, modifier = Modifier.weight(1f))
+        }
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (todo.isNotEmpty()) item { Sec("À valider · du plus probable au moins probable", CartBlue) }
+            items(todo, key = { "t$it" }) { i -> MatchLine(rows[i], { rows[i] = it }, { toggle(i) }) { right -> picking = i to right } }
+            if (valid.isNotEmpty()) {
+                item { Sec("Déjà validées (${valid.size}) · décocher = annuler", Ok) }
+                items(valid, key = { "v$it" }) { i -> MatchLine(rows[i], { rows[i] = it }, { toggle(i) }) { right -> picking = i to right } }
             }
-            if (gap) {
-                item { Text("Non pris en compte", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Warn, modifier = Modifier.padding(top = 8.dp)) }
+            if (skipped.isNotEmpty() && !eq) {
+                item { Sec("Non pris en compte", Warn) }
                 itemsIndexed(skipped) { j, l ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,60 +273,108 @@ internal fun ReceiptPage(req: ReceiptReq, onClose: () -> Unit) {
                             }
                             if (l.price > 0) TextButton(onClick = {
                                 skipped.removeAt(j)
-                                val name = Receipt.niceName(l.name).ifBlank { "Article" }
-                                rows.add(Choice(Receipt.Proposal(l, null, name, false), true))
+                                rows.add(Receipt.MRow(line = l, name = Receipt.niceName(l.name).ifBlank { "Article" }, on = true))
                             }) { Text("Ajouter") }
                         }
                     }
                 }
-                if (lost != null && kotlin.math.abs(lost) >= 0.01) item {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("Montant non retrouvé sur le ticket", fontSize = 13.sp, modifier = Modifier.weight(1f))
-                            Text(eur(lost), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Warn)
+            }
+        }
+    }
+    picking?.let { (i, right) ->
+        // candidats : éléments restés seuls de l'autre côté (non validés)
+        val cand = rows.indices.filter { j -> j != i && !rows[j].v && if (right) rows[j].rightOnly else rows[j].leftOnly }
+        AlertDialog(
+            onDismissRequest = { picking = null },
+            title = { DialogHead(if (right) "Quel article du ticket ?" else "Quel produit de ma liste ?", { picking = null }, null) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (cand.isEmpty()) Text("Aucun élément resté seul.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    cand.forEach { j ->
+                        val c = rows[j]
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).border(1.dp, Color(0xFFDDE2EC), RoundedCornerShape(10.dp)).clickable {
+                            val a = rows[i]
+                            rows[i] = if (right) a.copy(line = c.line, name = c.name, pr = 100, on = true) else a.copy(item = c.item, left = c.left, pr = 100, on = true)
+                            rows.removeAt(j)
+                            picking = null
+                        }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                            Text(if (right) "${c.name}  ·  ${eur(c.line!!.price)}" else c.left, fontSize = 16.sp)
                         }
                     }
                 }
-                if (r.count != null && r.count != n) item {
-                    Text("Le ticket compte ${r.count} articles, ${n} sont présentés.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().background(Color.White).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            GradientButton(onClick = { done(Repo.applyReceipt(listId, rows.map { it.p }, date)) }, modifier = Modifier.weight(1f).height(RowBtn)) {
-                Text("Tout accepter", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-        }
-    }
-    editing?.let { i ->
-        FixDialog(rows[i].p, cart, onOk = { p -> rows[i] = Choice(p, true); editing = null }) { editing = null }
+            },
+            confirmButton = {},
+        )
     }
 }
 
-/** Corriger une ligne : à quel produit pris elle correspond, ou nom du nouveau produit. */
-@OptIn(ExperimentalLayoutApi::class)
+private val MidW = 40.dp
+
 @Composable
-private fun FixDialog(p: Receipt.Proposal, cart: List<Item>, onOk: (Receipt.Proposal) -> Unit, onNo: () -> Unit) {
-    var target by remember { mutableStateOf(p.itemId) }
-    var name by remember { mutableStateOf(if (p.itemId == null) p.name else Receipt.niceName(p.line.name)) }
-    AlertDialog(
-        onDismissRequest = onNo,
-        title = {
-            DialogHead(p.line.name, onNo, {
-                val x = cart.firstOrNull { it.id == target }
-                onOk(p.copy(itemId = x?.id, name = x?.name ?: name.trim(), sure = true))
-            }, target != null || name.isNotBlank())
-        },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Produit pris correspondant", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    cart.forEach { x -> FilterChip(selected = target == x.id, onClick = { target = x.id }, label = { Text(x.name) }) }
-                    FilterChip(selected = target == null, onClick = { target = null }, label = { Text("Nouveau produit") })
+private fun Sec(text: String, color: Color) =
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = color, modifier = Modifier.padding(start = 2.dp, top = 6.dp))
+
+/** Une ligne : mon produit | case + probabilité | article du ticket. */
+@Composable
+private fun MatchLine(r: Receipt.MRow, onEdit: (Receipt.MRow) -> Unit, onToggle: () -> Unit, onPick: (right: Boolean) -> Unit) {
+    val dim = !r.on && !r.leftOnly
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).fillMaxSize()) {
+            if (r.item != null && !r.fresh) Cell(r.v, dim) {
+                EditText(r.left, { onEdit(r.copy(left = cap(it))) })
+            } else if (r.fresh) Cell(r.v, dim) { Text("Nouveau produit", fontSize = 13.sp, color = Color(0xFF7A839A)) }
+            else EmptyCell("Nouveau produit\n(choisir…)") { onPick(false) }
+        }
+        Column(Modifier.width(MidW), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (r.line != null) {
+                val on = r.on
+                Box(
+                    Modifier.size(28.dp).clip(RoundedCornerShape(7.dp))
+                        .then(if (on) Modifier.background(Brush.linearGradient(listOf(Color(0xFF3D63E0), Color(0xFF1E3AA8)))) else Modifier.background(Color.White).border(2.dp, Color(0xFFAEB6C8), RoundedCornerShape(7.dp)))
+                        .clickable(onClickLabel = if (r.pair) "Même produit" else "Garder", onClick = onToggle),
+                    contentAlignment = Alignment.Center,
+                ) { if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                if (r.pair) {
+                    val c = when { r.pr >= 80 -> Ok; r.pr >= 50 -> Color(0xFFE8890C); else -> Color(0xFF9AA3B8) }
+                    Text("${r.pr} %", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(c).padding(horizontal = 4.dp))
                 }
-                if (target == null) OutlinedTextField(name, { name = cap(it) }, label = { Text("Nom du nouveau produit") }, singleLine = true, keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth())
             }
-        },
-        confirmButton = {},
+        }
+        Box(Modifier.weight(1f).fillMaxSize()) {
+            val l = r.line
+            if (l != null) Cell(r.v, dim) {
+                EditText(r.name, { onEdit(r.copy(name = cap(it))) })
+                Text((if (l.qty > 1) "${l.qty} × " else "") + eur(l.price), fontSize = 13.sp, color = Color(0xFF5D6680))
+                Text(l.raw, fontSize = 11.sp, color = Color(0xFF8A92A6), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else EmptyCell("Pas sur le ticket\n(choisir…)") { onPick(true) }
+        }
+    }
+}
+
+@Composable
+private fun Cell(valid: Boolean, dim: Boolean, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (valid) Color(0xFFF1F7F2) else Color.White)
+            .border(1.dp, if (valid) Color(0xFFCFE6D4) else Color(0xFFDDE2EC), RoundedCornerShape(10.dp))
+            .alpha(if (dim) 0.55f else 1f).padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.Center,
+    ) { content() }
+}
+
+@Composable
+private fun EditText(value: String, onChange: (String) -> Unit) {
+    BasicTextField(
+        value, onChange, textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1B1F2A)),
+        keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth(),
     )
+}
+
+@Composable
+private fun EmptyCell(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxSize().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp))
+            .border(BorderStroke(1.5.dp, Color(0xFFC3CADB)), RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(6.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 13.sp, color = Color(0xFF7A839A), textAlign = TextAlign.Center) }
 }

@@ -1,5 +1,6 @@
 package fr.pascal.listecourses
 
+import fr.pascal.listecourses.data.Categories
 import fr.pascal.listecourses.data.Item
 import fr.pascal.listecourses.data.OcrBox
 import fr.pascal.listecourses.data.QtyUnit
@@ -87,6 +88,25 @@ class ReceiptTest {
         assertNull(p[2].itemId); assertEquals("Cafe moulu arabica", p[2].name); assertTrue(p[2].sure)
         assertEquals("Prix au 11/12/2026 : 3,50 €", Receipt.priceNote(3.5, "11/12/2026"))
         assertEquals("Prix au 11/12/2026 : 1,05 €", Receipt.priceNote(1.05, "11/12/2026"))
+    }
+
+    /** 2.7.8 : correspondances 2 colonnes, ordre par probabilité, magasin dans la ligne de prix, noms remplacés. */
+    @Test
+    fun correspondances() {
+        val r = Receipt.Read(listOf(Receipt.Line("LAIT DEMI ECREME LACTEL 1L", 1.15, "L"), Receipt.Line("YAOURT NAT. 16X125G", 3.2, "Y"), Receipt.Line("CAFE MOULU ARABICA", 3.5, "C")), "11/12/2026", 7.85)
+        val rows = Receipt.matchRows(r, listOf(item("a", "Lait demi-écrémé"), item("b", "Yaourts nature brassés"), item("c", "Jambon")))
+        assertEquals(4, rows.size)
+        val lait = rows[0]; assertEquals("a", lait.item); assertEquals(100, lait.pr); assertTrue(lait.on); assertEquals("Lait demi ecreme lactel", lait.name)
+        val yaourt = rows[1]; assertEquals("b", yaourt.item); assertTrue(yaourt.pr in 33..79); assertFalse(yaourt.on)
+        assertNull(rows[2].item); assertTrue(rows[2].on); assertTrue(rows[2].rightOnly)
+        assertEquals("c", rows[3].item); assertTrue(rows[3].leftOnly)
+        assertEquals(listOf("a", "b", "c", null), rows.sortedBy { Receipt.rank(it) }.map { it.item })
+        assertEquals("Prix au 11/12/2026 chez E.Leclerc : 1,15 €", Receipt.priceNote(1.15, "11/12/2026", "E.Leclerc"))
+        val m = Receipt.Match("t1", "11/12/2026", "Leclerc", 7.85, 3, rows.mapIndexed { i, x -> if (i == 0) x.copy(v = true, old = "Lait demi-écrémé", applied = "Lait demi écrémé Lactel", note = "n") else x }, listOf(Receipt.Line("REMISE", -0.5, "R")))
+        val back = Receipt.matchOf("t1", fr.pascal.listecourses.json.JSONObject(Receipt.matchJson(m).toString()))
+        assertEquals(m, back)
+        val (gone, now) = Receipt.replacedNames(listOf(back))
+        assertTrue(Categories.normalize("Lait demi-écrémé") in gone); assertTrue(Categories.normalize("Lait demi écrémé Lactel") in now)
     }
 
     @Test

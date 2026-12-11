@@ -421,6 +421,8 @@ object Repo {
         val q = Categories.normalize(query)
         if (q.length < 2) return emptyList()
         val seen = HashSet<String>()
+        // 2.7.8 : un nom remplacé par celui d'un ticket n'est plus proposé (on propose le nom bien formulé)
+        val (gone, now) = Receipt.replacedNames(_lists.value.flatMap { it.matches.values })
         val all = _lists.value.flatMap { st ->
             st.items.map { it to it.statusAt } + st.products.values.map { p ->
                 Item(p.code, p.name, p.brand, p.qty, p.unit, Status.TODO, "", 0L, 0L) to 0L
@@ -429,6 +431,7 @@ object Repo {
         val out = mutableListOf<Pair<Int, Product>>()
         for (x in all) {
             val n = Categories.normalize(x.name); val b = Categories.normalize(x.brand)
+            if (n in gone && n !in now) continue
             if (!seen.add("$n|$b")) continue
             val rank = when {
                 n.startsWith(q) -> 0
@@ -1039,29 +1042,56 @@ object Repo {
      * (une seule fois) et une catégorie s'il n'en avait pas ; les articles sans produit sont ajoutés, déjà pris.
      * Renvoie (produits complétés, produits ajoutés).
      */
-    fun applyReceipt(listId: String, ps: List<Receipt.Proposal>, date: String): Pair<Int, Int> {
-        val st = docs[listId]?.state() ?: return 0 to 0
-        var done = 0
-        var added = 0
-        ps.filter { it.itemId != null }.groupBy { it.itemId!! }.forEach { (id, xs) ->
-            val x = st.item(id) ?: return@forEach
-            val notes = xs.map { Receipt.priceNote(it.line.price, date) }.filter { !x.brand.contains(it) }
-            if (notes.isNotEmpty()) {
-                val brand = (listOf(x.brand.trimEnd()).filter { it.isNotEmpty() } + notes).joinToString("\n")
-                editItem(listId, x.id, x.name, x.qty, x.unit, brand)
+    /**
+     * Enregistre les correspondances d'un ticket (2.7.8) et les applique à la liste :
+     * ligne cochée non encore validée → le nom du ticket (corrigé) remplace celui de mon produit et la ligne de prix
+     * (date, magasin) s'ajoute à sa Description ; article seul coché → nouveau produit pris ; validée décochée → annulée
+     * (ancien nom, ligne de prix retirée, produit créé par le ticket supprimé). Rend (validées, ajoutées, annulées).
+     */
+    fun saveMatch(listId: String, m: Receipt.Match): Triple<Int, Int, Int> {
+        val st = docs[listId]?.state() ?: return Triple(0, 0, 0)
+        var done = 0; var added = 0; var undone = 0
+        fun withNote(brand: String, note: String) =
+            if (brand.contains(note)) brand else (listOf(brand.trimEnd()).filter { it.isNotEmpty() } + note).joinToString("\n")
+        fun withoutNote(brand: String, note: String) =
+            if (note.isEmpty()) brand else brand.lines().filter { it.trim() != note }.joinToString("\n").trimEnd()
+        val rows = m.rows.map { r0 ->
+            var r = r0
+            val x = st.item(r.item)
+            if (r.v && !r.on) { // annuler
+                if (x != null) {
+                    if (r.fresh) deleteItem(listId, x.id)
+                    else editItem(listId, x.id, r.old.ifBlank { x.name }, x.qty, x.unit, withoutNote(x.brand, r.note))
+                }
+                undone++
+                r = if (r.fresh) r.copy(item = null, fresh = false, v = false, old = "", applied = "", note = "")
+                else r.copy(left = r.old.ifBlank { r.left }, v = false, old = "", applied = "", note = "")
+            } else if (r.on && !r.v && r.line != null) { // valider
+                val name = cap(r.name.trim()).ifEmpty { r.line.name }
+                val note = Receipt.priceNote(r.line.price, m.date, m.store)
+                if (r.item != null && x != null) {
+                    editItem(listId, x.id, name, x.qty, x.unit, withNote(x.brand, note))
+                    if (categoryOf(x) == Categories.OTHER) Categories.guess(r.line.name)?.let { setCategory(name, it) }
+                    r = r.copy(name = name, v = true, old = x.name, applied = name, note = note); done++
+                } else {
+                    val id = addItem(listId, name, r.line.qty.toDouble(), QtyUnit.PIECE, note)
+                    setStatus(listId, id, Status.CART)
+                    r = r.copy(item = id, fresh = true, name = name, v = true, applied = name, note = note); added++
+                }
+            } else if (r.on && r.v && x != null && r.name.trim().isNotEmpty() && r.name.trim() != r.applied) { // validée, nom corrigé ensuite
+                val name = cap(r.name.trim())
+                editItem(listId, x.id, name, x.qty, x.unit, x.brand)
+                r = r.copy(name = name, applied = name)
+            } else if (r.leftOnly && x != null && r.left.trim().isNotEmpty() && r.left.trim() != x.name) { // mon produit seul, renommé
+                editItem(listId, x.id, cap(r.left.trim()), x.qty, x.unit, x.brand)
             }
-            if (categoryOf(x) == Categories.OTHER) xs.firstNotNullOfOrNull { Categories.guess(it.line.name) }?.let { setCategory(x.name, it) }
-            done++
+            r
         }
-        for (p in ps.filter { it.itemId == null }) {
-            val name = p.name.trim()
-            if (name.isEmpty()) continue
-            val id = addItem(listId, name, p.line.qty.toDouble(), QtyUnit.PIECE, Receipt.priceNote(p.line.price, date))
-            setStatus(listId, id, Status.CART)
-            added++
-        }
-        return done to added
+        op(listId, "match", m.ticket) { put("m", Receipt.matchJson(m.copy(rows = rows))) }
+        return Triple(done, added, undone)
     }
+
+    private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
 
     fun setStatus(listId: String, itemId: String, s: Status) {
         op(listId, "status", itemId) { put("s", s.code) }
