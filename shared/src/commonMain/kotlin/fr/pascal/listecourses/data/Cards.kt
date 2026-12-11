@@ -202,8 +202,11 @@ object Cards {
         val withCode = cs.filter { it.code.isNotEmpty() }
         if (withCode.isEmpty()) return text
         val a = JSONArray(withCode.map { c ->
+            // aspect de la carte transmis avec elle (2.7.2) : couleur, style de l'enseigne, site trouvé (le logo est repris sur ce site)
             JSONObject().put("s", c.store).put("n", c.code).put("f", c.format).put("c", c.color)
                 .also { if (withPay && c.payCode.isNotEmpty()) it.put("p", c.payCode) }
+                .also { if (c.brand) it.put("b", 1) }
+                .also { if (c.dom.isNotEmpty()) it.put("d", c.dom) }
         })
         return text + "\n\n" + (if (withCode.size > 1) "Ajouter ces cartes à ListUp : " else "Ajouter la carte à ListUp : ") +
             LINK_BASE + "#" + b64url(a.toString().encodeToByteArray())
@@ -217,12 +220,36 @@ object Cards {
             List(a.length()) { i ->
                 val o = a.getJSONObject(i)
                 LoyaltyCard(newId(), o.optString("s").take(60), o.optString("n").take(80), o.optString("f", "CODE_128").take(20),
-                    o.optLong("c", COLORS[i % COLORS.size]), false, o.optString("p").filter { it.isDigit() }.take(12))
+                    o.optLong("c", COLORS[i % COLORS.size]), false, o.optString("p").filter { it.isDigit() }.take(12),
+                    brand = o.optInt("b") == 1, dom = o.optString("d").filter { it.isLetterOrDigit() || it == '.' || it == '-' }.take(60))
             }.filter { it.code.isNotEmpty() }
         }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
-    fun allKnown(cs: List<LoyaltyCard>) = cs.all { c -> _cards.value.any { it.code == c.code && sameStore(it.store, c.store) } }
+    private fun sameAspect(a: LoyaltyCard, b: LoyaltyCard) = a.color == b.color && a.brand == b.brand && a.dom == b.dom
+
+    /** Rien de nouveau dans ces cartes : toutes déjà là (même magasin, même numéro) avec le même aspect. */
+    fun allKnown(cs: List<LoyaltyCard>) = cs.all { c -> _cards.value.any { it.code == c.code && sameStore(it.store, c.store) && sameAspect(it, c) } }
+
+    /**
+     * Tri des cartes reçues (2.7.2) : (carte déjà là, carte reçue) quand seul l'aspect change (même magasin, même numéro),
+     * puis les cartes à ajouter (numéro absent d'ici). Les cartes déjà là à l'identique sont écartées.
+     */
+    fun classify(cs: List<LoyaltyCard>): Pair<List<Pair<LoyaltyCard, LoyaltyCard>>, List<LoyaltyCard>> {
+        val aspect = mutableListOf<Pair<LoyaltyCard, LoyaltyCard>>()
+        val add = mutableListOf<LoyaltyCard>()
+        cs.forEach { c ->
+            val mine = _cards.value.firstOrNull { it.code == c.code && sameStore(it.store, c.store) }
+            if (mine == null) add += c else if (!sameAspect(mine, c)) aspect += mine to c
+        }
+        return aspect to add
+    }
+
+    /** Reprend l'aspect (couleur, style de l'enseigne) de la carte reçue [from] sur la carte [mine] déjà là. */
+    fun takeAspect(mine: LoyaltyCard, from: LoyaltyCard) {
+        val cur = _cards.value.firstOrNull { it.id == mine.id } ?: return
+        put(cur.copy(color = from.color, brand = from.brand, dom = from.dom))
+    }
 
     /** Ajoute les cartes reçues, sauf celles déjà présentes (même magasin et même numéro). Renvoie le nombre ajouté. */
     fun addReceived(cs: List<LoyaltyCard>): Int {

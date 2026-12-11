@@ -55,6 +55,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Check
@@ -885,5 +886,79 @@ private fun BrandDialog(found: List<Pair<LoyaltyCard, BrandFound>>, onDone: () -
             }) { Text(if (one) "Mettre à jour" else "Mettre à jour $n") }
         },
         dismissButton = { TextButton(onClick = onDone) { Text(if (one) "Garder" else "Annuler") } },
+    )
+}
+
+/**
+ * Cartes reçues par un lien de partage (2.7.2, demande de Pascal) : deux sections à cocher,
+ * « Même numéro : aspect à reprendre » (carte déjà là, couleur ou style différents) et « Cartes à ajouter » (numéro absent d'ici).
+ * Chaque section se coche d'un coup, ou carte par carte.
+ */
+@Composable
+fun ReceivedCardsDialog(cs: List<LoyaltyCard>, onDone: (String?) -> Unit) {
+    val (aspect, add) = remember(cs) { Cards.classify(cs) }
+    val cards by Cards.cards.collectAsState()
+    var keepA by remember(cs) { mutableStateOf(aspect.map { it.second.id }.toSet()) }
+    var keepB by remember(cs) { mutableStateOf(add.map { it.id }.toSet()) }
+    if (aspect.isEmpty() && add.isEmpty()) {
+        LaunchedEffect(cs) { onDone("Déjà dans Mes cartes.") }
+        return
+    }
+    @Composable
+    fun head(title: String, ids: List<String>, keep: Set<String>, set: (Set<String>) -> Unit) {
+        val state = when { keep.containsAll(ids) -> androidx.compose.ui.state.ToggleableState.On; keep.isEmpty() -> androidx.compose.ui.state.ToggleableState.Off; else -> androidx.compose.ui.state.ToggleableState.Indeterminate }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { set(if (state == androidx.compose.ui.state.ToggleableState.On) emptySet() else ids.toSet()) }, verticalAlignment = Alignment.CenterVertically) {
+            TriStateCheckbox(state = state, onClick = { set(if (state == androidx.compose.ui.state.ToggleableState.On) emptySet() else ids.toSet()) })
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.weight(1f))
+            Text("${keep.size}/${ids.size}", fontSize = 13.sp, color = Muted)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = { onDone(null) },
+        title = { Text(if (cs.size > 1) "${cs.size} cartes reçues" else "Carte reçue") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (aspect.isNotEmpty()) {
+                    head("Même numéro : aspect à reprendre", aspect.map { it.second.id }, keepA) { keepA = it }
+                    aspect.forEach { (mine, r) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = r.id in keepA, onCheckedChange = { keepA = if (it) keepA + r.id else keepA - r.id })
+                            MiniCard(mine, Modifier.weight(1f))
+                            Icon(Icons.Filled.ArrowForward, null, tint = Muted, modifier = Modifier.padding(horizontal = 4.dp).size(16.dp))
+                            MiniCard(r, Modifier.weight(1f))
+                        }
+                    }
+                }
+                if (add.isNotEmpty()) {
+                    head("Cartes à ajouter", add.map { it.id }, keepB) { keepB = it }
+                    add.forEach { r ->
+                        val other = Cards.forStore(r.store, cards).isNotEmpty()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = r.id in keepB, onCheckedChange = { keepB = if (it) keepB + r.id else keepB - r.id })
+                            MiniCard(r, Modifier.width(96.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(r.store.ifBlank { "Carte" } + " · …" + r.code.takeLast(4), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val sub = listOfNotNull("autre numéro que la vôtre".takeIf { other }, "avec code de paiement".takeIf { r.payCode.isNotEmpty() })
+                                if (sub.isNotEmpty()) Text(sub.joinToString(" · "), fontSize = 11.sp, color = Muted)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val n = keepA.size + keepB.size
+            OkButton(enabled = n > 0, onClick = {
+                aspect.filter { it.second.id in keepA }.forEach { (mine, r) -> Cards.takeAspect(mine, r) }
+                add.filter { it.id in keepB }.forEach { Cards.put(it) }
+                val a = keepA.size; val b = keepB.size
+                onDone(listOfNotNull(
+                    (if (b == 1) "1 carte ajoutée" else "$b cartes ajoutées").takeIf { b > 0 },
+                    (if (a == 1) "1 carte mise à jour" else "$a cartes mises à jour").takeIf { a > 0 },
+                ).joinToString(", ") + ".")
+            }) { Text("Intégrer $n") }
+        },
+        dismissButton = { TextButton(onClick = { onDone(null) }) { Text("Annuler") } },
     )
 }

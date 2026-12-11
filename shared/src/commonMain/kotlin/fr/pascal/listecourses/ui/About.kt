@@ -52,6 +52,7 @@ object Changelog {
             "Palettes : « Aucune » (retour à l’affichage normal) et « Blanc » partout ; 24 couleurs, 48 pour les cartes de fidélité.",
             "Mes cartes : nom du magasin toujours écrit en petit en haut à gauche ; carte claire = texte foncé.",
             "Magasin d’une carte changé : la couleur suit la nouvelle enseigne, et une carte au style de son enseigne prend directement le nouveau logo (l’ancien logo trouvé sur Internet ne reste plus).",
+            "Cartes partagées : leur aspect (couleur, style de l’enseigne) part avec elles. À la réception, deux sections à cocher (en entier ou carte par carte) : « Même numéro : aspect à reprendre » et « Cartes à ajouter ».",
         ),
         "2.7.1" to listOf(
             "Appli allégée : 39 Mo au lieu de 97 Mo, sans rien changer à ses fonctions.",

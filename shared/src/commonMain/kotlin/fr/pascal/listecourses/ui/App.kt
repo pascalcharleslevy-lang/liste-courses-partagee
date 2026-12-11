@@ -285,21 +285,8 @@ fun App() {
         } else snackbar.showSnackbar("Pas d’invitation dans ce message.")
     }
 
-    receivedCards?.let { cs ->
-        AlertDialog(
-            onDismissRequest = { receivedCards = null },
-            title = { Text(if (cs.size > 1) "Ajouter ces ${cs.size} cartes à Mes cartes ?" else "Ajouter cette carte à Mes cartes ?") },
-            text = { Text(cs.joinToString("\n") { it.store.ifBlank { "Carte" } + " · …" + it.code.takeLast(4) + if (it.payCode.isNotEmpty()) " · avec code de paiement" else "" }) },
-            confirmButton = {
-                OkButton(onClick = {
-                    val n = fr.pascal.listecourses.data.Cards.addReceived(cs)
-                    receivedCards = null
-                    Repo.notice.value = when { n == 0 -> "Déjà dans Mes cartes."; n == 1 -> "Carte ajoutée à Mes cartes."; else -> "$n cartes ajoutées à Mes cartes." }
-                }) { Text("Ajouter") }
-            },
-            dismissButton = { TextButton(onClick = { receivedCards = null }) { Text("Non") } },
-        )
-    }
+    // cartes reçues : aspect à reprendre / cartes à ajouter, à cocher (2.7.2)
+    receivedCards?.let { cs -> ReceivedCardsDialog(cs) { msg -> receivedCards = null; if (msg != null) Repo.notice.value = msg } }
     val offer by Incoming.offer.collectAsState()
     offer?.takeIf { it.contains("carte#") }?.let { t -> Incoming.offer.value = null; Incoming.text.value = t }
     offer?.takeIf { !it.contains("carte#") }?.let { t ->
