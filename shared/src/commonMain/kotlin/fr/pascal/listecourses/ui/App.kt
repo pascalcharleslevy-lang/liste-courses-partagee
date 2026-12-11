@@ -126,6 +126,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -2799,12 +2800,12 @@ private fun NoteRow(
                     Text(noteBorn(l), fontSize = 11.sp, color = Color(0xFF8A92A8), maxLines = 1)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        marked(ex, query, exCur), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                        Md.render(marked(ex, query, exCur)), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
                         color = if (unread) Color(0xFF1B1F2A) else Color(0xFF3D4459), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                     )
                 } else if (!locked && query.isNotEmpty() && !foldFr(nm).contains(foldFr(query))) {
                     // trouvé seulement dans le texte : un bout du texte autour du mot
-                    Text(marked(ex.lineSequence().first().take(80), query, exCur), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Md.render(marked(ex.lineSequence().first().take(80), query, exCur)), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box {
@@ -3023,7 +3024,9 @@ private fun NotesEntry(n: Int, unread: Int, onColor: () -> kotlin.Unit, onClick:
 private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () -> kotlin.Unit) {
     val platform = LocalPlatform.current
     var title by remember(list?.id) { mutableStateOf(list?.name ?: "") }
-    var text by remember(list?.id) { mutableStateOf(list?.text ?: "") }
+    // texte en Markdown léger (2.7.9) ; TextFieldValue pour que la barre de mise en forme connaisse la sélection
+    var tv by remember(list?.id) { mutableStateOf(TextFieldValue(list?.text ?: "")) }
+    val text = tv.text
     val seenNow by Repo.seen.collectAsState()
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     // ouverte = lue (et encore lue si quelqu'un la change pendant qu'elle est ouverte)
@@ -3034,7 +3037,7 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
         val t = title.trim()
         if (list == null) {
             if (t.isNotEmpty() || text.isNotBlank()) {
-                Repo.createNote(t.ifEmpty { text.trim().lineSequence().first().take(40) }, text)
+                Repo.createNote(t.ifEmpty { Md.plain(text.trim()).lineSequence().first().removePrefix("• ").removePrefix("☐ ").removePrefix("☑ ").take(40) }, text)
                 platform.listsChanged()
             }
         } else {
@@ -3102,13 +3105,14 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                 val boxH = maxHeight
                 Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     if (text.isEmpty()) Text("Écrire la note…", fontSize = 16.sp, color = hint)
+                    // mots cherchés surlignés + mise en forme (signes cachés, mêmes positions)
                     val marks = remember(f, curHit) {
                         androidx.compose.ui.text.input.VisualTransformation { t ->
-                            androidx.compose.ui.text.input.TransformedText(marked(t.text, f, curHit), androidx.compose.ui.text.input.OffsetMapping.Identity)
+                            androidx.compose.ui.text.input.TransformedText(Md.render(marked(t.text, f, curHit), ink), androidx.compose.ui.text.input.OffsetMapping.Identity)
                         }
                     }
                     androidx.compose.foundation.text.BasicTextField(
-                        text, { text = cap(it) }, keyboardOptions = CapKb,
+                        tv, { tv = noteInput(tv, it, ::cap) }, keyboardOptions = CapKb,
                         textStyle = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 24.sp, color = ink),
                         cursorBrush = SolidColor(CartBlue), visualTransformation = marks, onTextLayout = { textLayout = it },
                         modifier = Modifier.fillMaxWidth().heightIn(min = boxH).focusRequester(focus),
@@ -3116,5 +3120,7 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
                 }
             }
         }
+        // barre de mise en forme (2.7.9, option A) : toujours là, juste au-dessus du clavier
+        NoteFormatBar(tv) { tv = it; runCatching { focus.requestFocus() } }
     }
 }
