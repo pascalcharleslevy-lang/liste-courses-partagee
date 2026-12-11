@@ -158,7 +158,20 @@ class ListDoc(val id: String, var key: String, val ops: MutableList<JSONObject> 
         compareBy<JSONObject>({ it.optLong("c") }, { it.optString("dev") }, { it.optString("id") })
     )
 
+    /**
+     * 2.7.7 (batterie) : l'état n'est recalculé que si le journal a changé (le journal ne fait que grandir :
+     * son nombre d'ops suffit à savoir s'il a bougé). Sans cela, chaque changement d'une liste rejouait
+     * toutes les listes, et la boucle des photos les rejouait toutes les 20 s.
+     */
+    private var cache: Triple<Int, String, ListState>? = null
+
     fun state(fallbackName: String = "Liste"): ListState {
+        val n = ops.size
+        cache?.let { (size, fb, st) -> if (size == n && fb == fallbackName) return st }
+        return compute(fallbackName).also { cache = Triple(n, fallbackName, it) }
+    }
+
+    private fun compute(fallbackName: String): ListState {
         var name = fallbackName
         var kind = "shop"
         var creator = ""

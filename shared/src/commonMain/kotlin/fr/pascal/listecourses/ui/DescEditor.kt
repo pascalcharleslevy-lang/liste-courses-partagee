@@ -49,8 +49,16 @@ import androidx.compose.ui.window.DialogProperties
 @Composable
 internal fun DescriptionField(
     value: String, title: String, label: String = "Description", minLines: Int = 3, maxLines: Int = 6,
-    fill: Boolean = false, modifier: Modifier = Modifier, onChange: (String) -> Unit,
+    fill: Boolean = false, modifier: Modifier = Modifier, big: Boolean = false, onChange: (String) -> Unit,
 ) {
+    // 2.7.7 (Pascal) : la page plein écran est réservée aux notes ; ailleurs on écrit directement dans l'encart
+    if (!big) {
+        OutlinedTextField(
+            value, onChange, label = { Text(label) }, minLines = minLines, maxLines = maxLines, keyboardOptions = CapKb,
+            modifier = modifier.fillMaxWidth(),
+        )
+        return
+    }
     var open by remember { mutableStateOf(false) }
     // fill : le champ prend toute la hauteur donnée (fiche Note, 2.6.5)
     Box(modifier.fillMaxWidth()) {

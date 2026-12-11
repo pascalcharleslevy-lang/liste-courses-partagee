@@ -2,6 +2,17 @@ package fr.pascal.listecourses.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -119,17 +130,61 @@ internal fun ConfirmDelete(title: String, text: String? = null, yes: String = "S
 }
 
 
-/** 2.7.5 (choix B de Pascal) : coche verte « Valider », toujours en haut à droite des fenêtres. */
+/**
+ * 2.7.7 (Pascal) : suppression d'une ligne de séparation (catégorie, groupe) : deux choix, le premier
+ * (garder les éléments) coché d'office. [onYes] reçoit true si les éléments en dessous sont supprimés aussi.
+ * Sans [keep] (étiquette, titre de tri, « Autre ») : simple confirmation, onYes(true).
+ */
+@Composable
+internal fun ConfirmSeparatorDelete(
+    title: String, keep: Pair<String, String>?, all: Pair<String, String>, yes: String = "Supprimer",
+    onYes: (Boolean) -> Unit, onNo: () -> Unit,
+) {
+    var withItems by remember { mutableStateOf(keep == null) }
+    AlertDialog(
+        onDismissRequest = onNo,
+        title = { Text(title) },
+        text = {
+            if (keep == null) Text(all.second)
+            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SepChoice(!withItems, keep, false) { withItems = false }
+                SepChoice(withItems, all, true) { withItems = true }
+            }
+        },
+        confirmButton = { OkButton(onClick = { onYes(withItems) }, red = true) { Text(yes) } },
+        dismissButton = { TextButton(onClick = onNo) { Text("Annuler") } },
+    )
+}
+
+@Composable
+private fun SepChoice(on: Boolean, text: Pair<String, String>, danger: Boolean, onClick: () -> Unit) {
+    val edge = if (!on) Color(0xFFE1E5EE) else if (danger) DangerRed else CartBlue
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .background(if (!on) Color.Transparent else if (danger) Color(0xFFFDF1F0) else Color(0xFFF3F6FE))
+            .border(1.5.dp, edge, RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        RadioButton(selected = on, onClick = onClick, modifier = Modifier.size(24.dp),
+            colors = RadioButtonDefaults.colors(selectedColor = if (danger) DangerRed else CartBlue))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text.first, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            if (text.second.isNotEmpty()) Text(text.second, fontSize = 13.sp, color = Color(0xFF5D6680))
+        }
+    }
+}
+
+/** 2.7.5 (choix B de Pascal) : coche « Valider », toujours en haut à droite des fenêtres ; 2.7.7 : bleu roi, sans fond. */
 internal val OkGreen = Color(0xFF2F9E44)
 
 @Composable
 internal fun CheckButton(onClick: () -> Unit, enabled: Boolean = true, red: Boolean = false, label: String = "Valider") {
     Box(
         Modifier.size(RowBtn).clip(RoundedCornerShape(12.dp))
-            .background(if (!enabled) Color(0xFFC9D0E3) else if (red) DangerRed else OkGreen)
             .clickable(enabled = enabled, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(Icons.Filled.Check, label, tint = Color.White, modifier = Modifier.size(28.dp)) }
+    ) { Icon(Icons.Filled.Check, label, tint = if (!enabled) Color(0xFFC9D0E3) else if (red) DangerRed else CartBlue, modifier = Modifier.size(32.dp)) }
 }
 
 /**
