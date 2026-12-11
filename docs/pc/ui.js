@@ -7,6 +7,8 @@
 
   // ------------------------------------------------------------ icônes (Material, comme l'appli)
   const P = {
+    pin: "M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z",
+    pinoff: "M14 4v5c0 1.12.37 2.16 1 3H9c.65-.86 1-1.9 1-3V4h4m3-2H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3V4h1c.55 0 1-.45 1-1s-.45-1-1-1z",
     fbold: "M15.6 10.79c.97-.67 1.65-1.77 1.65-2.79 0-2.26-1.75-4-4-4H7v14h7.04c2.09 0 3.71-1.7 3.71-3.79 0-1.52-.86-2.82-2.15-3.42zM10 6.5h3c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-3v-3zm3.5 9H10v-3h3.5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5z",
     fital: "M10 4v3h2.21l-3.42 8H6v3h8v-3h-2.21l3.42-8H18V4z",
     funder: "M12 17c3.31 0 6-2.69 6-6V3h-2.5v8c0 1.93-1.57 3.5-3.5 3.5S8.5 12.93 8.5 11V3H6v8c0 3.31 2.69 6 6 6zm-7 2v2h14v-2H5z",
@@ -1473,9 +1475,13 @@
   }
   // ---- tri par usage et style « comme la vraie carte » (comme ui/Cards.kt)
   const cardDomain = c => c.dom || (findStore(c.store) || {}).domain || "";
+  // passages en caisse comptés : 60 derniers jours, et seulement après un désépinglage (2.7.9, comme Cards.kt)
+  const cardUses = (c, t = Date.now()) => (c.uses || []).filter(x => t - x < 60 * 86400000 && (!(c.pin < 0) || x > -c.pin)).length;
+  /** « Utilisées régulièrement » : épinglée, ou montrée 2 fois en 60 jours. */
+  const cardRegular = c => c.pin > 0 || cardUses(c) >= 2;
   function cardSections(cs) {
-    const t = Date.now(), n = c => (c.uses || []).filter(x => t - x < 60 * 86400000).length, byName = (a, b) => snorm(a.store).localeCompare(snorm(b.store), "fr");
-    return [cs.filter(c => n(c) >= 2).sort((a, b) => n(b) - n(a) || byName(a, b)), cs.filter(c => n(c) < 2).sort(byName)];
+    const n = c => cardUses(c), byName = (a, b) => snorm(a.store).localeCompare(snorm(b.store), "fr");
+    return [cs.filter(cardRegular).sort((a, b) => n(b) - n(a) || byName(a, b)), cs.filter(c => !cardRegular(c)).sort(byName)];
   }
   // Le navigateur ne peut lire ni la page d'un autre site ni les couleurs d'une image d'un autre site :
   // le PC prend le logo du site et la couleur de la liste d'enseignes ; le téléphone, lui, lit la couleur du site.
@@ -1497,8 +1503,9 @@
   }
   // fiche d'une carte : magasin, numéro, code de paiement, couleur ; supprimer
   function cardEdit(c, isNew, photo, note) {
-    let color = Number(c.color) || CARD_COLORS[0], picked = false;
-    const d = overlay(`<div class="dh"><h2>Carte de fidélité</h2>${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer la carte">${ic("del", "#b42318", 24)}</button>`}</div>
+    let color = Number(c.color) || CARD_COLORS[0], picked = false, pin = c.pin || 0;
+    const pinBtn = () => { const on = cardRegular(Object.assign({}, c, { pin })); return `<button class="icon-del" data-x="pin" aria-label="${on ? "Désépingler (descendre dans Autres)" : "Épingler dans Utilisées régulièrement"}" title="${on ? "Désépingler" : "Épingler"}">${ic(on ? "pin" : "pinoff", BLUE, 24)}</button>`; };
+    const d = overlay(`<div class="dh"><h2>Carte de fidélité</h2>${pinBtn()}${isNew ? "" : `<button class="icon-del" data-x="del" aria-label="Supprimer la carte">${ic("del", "#b42318", 24)}</button>`}</div>
       ${note ? `<div class="hint">${esc(note)}</div>` : ""}
       ${storeField(c.store)}
       <label>Numéro<input type="text" id="cn" value="${esc(c.code)}" maxlength="80"></label>
@@ -1511,6 +1518,8 @@
       const b = e.target.closest("button"); if (!b) return;
       // palette de 48 + Blanc + Aucune (= couleur de l'enseigne, sinon bleu des cartes) (2.7.2)
       if (b.dataset.x === "color") { const def = defCardColor(d.querySelector("#store").value); colorDialog("Couleur de la carte", color === def ? null : color, k => { color = k || def; picked = true; b.querySelector("i").setAttribute("style", "background:" + swatch(color)); }, true); }
+      // épingler = monter dans « Utilisées régulièrement », désépingler = descendre (2.7.9)
+      if (b.dataset.x === "pin") { pin = cardRegular(Object.assign({}, c, { pin })) ? -Date.now() : Date.now(); b.outerHTML = pinBtn(); return; }
       if (b.dataset.x === "cancel") { if (isNew && c.photo) LU.cardDelete(c.id); d.close(); }
       if (b.dataset.x === "del") askConfirm(`Supprimer la carte ${c.store} ?`, "", "Supprimer", () => { LU.cardDelete(c.id); d.close(); drawWallet(); });
       if (b.dataset.x === "ok") {
@@ -1520,7 +1529,7 @@
         const changed = isNew || !sameStore(store, c.store);
         // magasin changé, couleur pas choisie ici : la couleur suit la nouvelle enseigne (2.7.2)
         if (changed && !picked && findStore(store)) color = defCardColor(store);
-        let saved = LU.cardPut(Object.assign({}, c, { store, code, format, color, pay: d.querySelector("#cp").value }, changed ? { brand: false, dom: "" } : {}));
+        let saved = LU.cardPut(Object.assign({}, c, { store, code, format, color, pin, pay: d.querySelector("#cp").value }, changed ? { brand: false, dom: "" } : {}));
         d.close();
         const b = changed && brandFor(saved);
         // la carte avait déjà le style de son enseigne : le logo de la nouvelle enseigne est mis directement (2.7.2)

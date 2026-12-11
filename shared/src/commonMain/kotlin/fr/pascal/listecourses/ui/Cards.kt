@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin as PushPinOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
@@ -610,6 +612,9 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
     var color by remember { mutableStateOf(initial.color) }
     var colorPicked by remember { mutableStateOf(false) }
     var colorDlg by remember { mutableStateOf(false) }
+    // épingle (2.7.9) : épinglée = « Utilisées régulièrement » ; enregistrée avec la carte
+    var pin by remember { mutableStateOf(initial.pin) }
+    val pinned = Cards.regular(initial.copy(pin = pin))
     // magasin changé (ou carte nouvelle) et couleur pas encore choisie ici : la couleur suit la nouvelle enseigne (2.7.2)
     LaunchedEffect(store) { if (!colorPicked && (isNew || !Cards.sameStore(store, initial.store))) Stores.find(store)?.let { color = it.color } }
     if (colorDlg) ColorDialog(
@@ -627,7 +632,7 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
         val storeChanged = isNew || !Cards.sameStore(store, initial.store)
         val saved = initial.copy(
             store = store.trim(), code = code.filter { !it.isWhitespace() }, format = fmt, color = color, payCode = pay, photo = initial.photo && !dropImage,
-            brand = initial.brand && !storeChanged, dom = if (storeChanged) "" else initial.dom,
+            brand = initial.brand && !storeChanged, dom = if (storeChanged) "" else initial.dom, pin = pin,
         )
         Cards.put(saved)
         onDone()
@@ -639,7 +644,16 @@ private fun CardEditDialog(initial: LoyaltyCard, isNew: Boolean, imported: CardR
             // 2.7.5 (choix B) : croix à gauche, corbeille, coche verte à droite
             DialogHead(
                 "Carte de fidélité", cancel, save, store.isNotBlank() && (code.isNotBlank() || initial.photo),
-                extra = { if (!isNew) TrashButton("Supprimer la carte") { confirmDel = true } },
+                extra = {
+                    // épingler = monter dans « Utilisées régulièrement », désépingler = descendre (2.7.9, Pascal)
+                    IconButton(onClick = { pin = if (pinned) -nowMs() else nowMs() }) {
+                        Icon(
+                            if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPinOutline,
+                            if (pinned) "Désépingler (descendre dans Autres)" else "Épingler dans Utilisées régulièrement", tint = CartBlue,
+                        )
+                    }
+                    if (!isNew) TrashButton("Supprimer la carte") { confirmDel = true }
+                },
             )
         },
         text = {
