@@ -18,6 +18,8 @@ import com.google.zxing.Result
 import com.google.zxing.common.GlobalHistogramBinarizer
 import com.google.zxing.common.HybridBinarizer
 import fr.pascal.listecourses.data.Cards
+import fr.pascal.listecourses.data.OcrBox
+import fr.pascal.listecourses.data.Receipt
 import fr.pascal.listecourses.data.Stores
 
 /**
@@ -51,6 +53,38 @@ internal object ImageCode {
         val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         return try {
             Tasks.await(rec.process(InputImage.fromBitmap(bmp, 0))).text
+        } finally {
+            rec.close()
+        }
+    }
+
+    /**
+     * Ticket de caisse (2.7.4) : texte lu par ML Kit (modèle intégré, sur le téléphone), ligne par ligne avec sa place.
+     * La photo peut être de travers (pas d'orientation gardée) : on essaie aussi tournée d'un quart de tour, et on garde
+     * le sens où l'on lit le plus d'articles avec un prix.
+     */
+    fun readText(path: String): List<OcrBox>? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2400) sample *= 2
+        val bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            var best: List<OcrBox>? = null
+            var bestN = -1
+            for (rot in listOf(0, 90, 270)) {
+                val t = Tasks.await(rec.process(InputImage.fromBitmap(bmp, rot)))
+                val boxes = t.textBlocks.flatMap { it.lines }.mapNotNull { l ->
+                    val b = l.boundingBox ?: return@mapNotNull null
+                    OcrBox(l.text, b.left, b.top, b.right, b.bottom)
+                }
+                val n = Receipt.parse(Receipt.rows(boxes)).lines.size
+                if (n > bestN) { best = boxes; bestN = n }
+                if (n >= 3) break
+            }
+            return best
         } finally {
             rec.close()
         }

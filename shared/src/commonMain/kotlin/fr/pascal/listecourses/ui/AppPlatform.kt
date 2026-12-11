@@ -102,6 +102,12 @@ interface AppPlatform {
      */
     fun readCard(p: Picked): CardRead? = null
 
+    /**
+     * Texte d'une photo de la liste (ticket de caisse), lu sur le téléphone (rien en ligne), morceau par morceau avec sa place.
+     * null si la lecture est impossible. Long : hors du fil de l'interface.
+     */
+    fun readText(path: String): List<fr.pascal.listecourses.data.OcrBox>? = null
+
     /** Récupère le logo de l'enseigne sur son site et l'enregistre en PNG dans [path]. Bloquant (réseau). */
     fun fetchLogo(domain: String, path: String): Boolean
 

@@ -233,6 +233,9 @@ class AndroidPlatform(private val ctx: Context) : AppPlatform {
         true
     }.getOrDefault(false)
 
+    override fun readText(path: String): List<fr.pascal.listecourses.data.OcrBox>? =
+        runCatching { ImageCode.readText(path) }.getOrNull()
+
     override fun readCard(p: Picked): CardRead? =
         runCatching { ImageCode.readCard(app.contentResolver, (p as UriPicked).uri) }.getOrNull()
 

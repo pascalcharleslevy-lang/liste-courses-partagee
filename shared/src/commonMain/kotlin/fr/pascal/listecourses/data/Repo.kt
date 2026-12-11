@@ -211,6 +211,7 @@ object Repo {
         val c = addCategory(cat) ?: return
         _prodCat.value = _prodCat.value + (Categories.normalize(productName) to c)
         saveLayout()
+        pruneCategories()
     }
 
     /** Ajoute une catégorie (avant « Autre ») ; renvoie son nom tel qu'enregistré, ou null si le nom est vide. */
@@ -348,24 +349,29 @@ object Repo {
         return true
     }
 
-    /** Après un déplacement : la catégorie [cat] laissée vide reste affichée dans cette liste (choix de Pascal, 2.5.6). */
-    fun keepIfEmptied(listId: String, all: List<Item>, cat: String) {
-        if (all.any { categoryOf(it) == cat }) return
-        val sl = _shop.value
-        val cur = sl.kept[listId].orEmpty()
-        if (cat in cur) return
-        _shop.value = sl.copy(kept = sl.kept + (listId to (cur + cat)))
-        saveShop()
+    /**
+     * 2.7.4 (Pascal) : une catégorie vidée par un déplacement ou par la validation d'un produit disparaît ; elle n'est plus
+     * jamais affichée vide. Une catégorie créée sur ce téléphone qui n'a plus aucun produit rangé dedans (dans aucune liste)
+     * est retirée. Un produit pris ou reporté garde sa catégorie : s'il revient, elle revient avec lui.
+     */
+    fun pruneCategories() {
+        val used = _prodCat.value.values.toSet() + docs.values.flatMap { d -> d.state().items.map { it.ray } }.filter { it.isNotEmpty() }
+        val gone = _cats.value.filter { isOwnCategory(it) && it != Categories.OTHER && it !in used }
+        if (gone.isEmpty()) return
+        _cats.value = _cats.value - gone.toSet()
+        _closed.value = _closed.value.filterNot { it.substringAfter('|') in gone }.toSet()
+        saveLayout()
+        _shop.value.cats?.let { cs -> if (cs.any { it in gone }) { _shop.value = _shop.value.copy(cats = cs - gone.toSet()); saveShop() } }
     }
 
-    /** Catégorie à afficher même vide dans cette liste : créée sur ce téléphone, ou vidée par un déplacement. */
-    fun showsEmpty(listId: String, cat: String, sl: ShopLayout = _shop.value) = isOwnCategory(cat) || cat in sl.kept[listId].orEmpty()
+    /** Ne garde plus de catégorie vide affichée (avant 2.7.4 : catégorie créée ou vidée par un déplacement). */
+    @Suppress("UNUSED_PARAMETER")
+    fun showsEmpty(listId: String, cat: String, sl: ShopLayout = _shop.value) = false
 
-    /** Corbeille d'une catégorie vide : une catégorie créée est supprimée ; une catégorie de départ est seulement masquée. */
-    fun dropEmptyCategory(listId: String, cat: String) {
-        val sl = _shop.value
-        sl.kept[listId]?.let { if (cat in it) { _shop.value = sl.copy(kept = sl.kept + (listId to (it - cat))); saveShop() } }
-        removeCategory(cat)
+    /** Produit qui revient (décoché de Pris, remis depuis Reportés) : sa catégorie revient avec lui, recréée si besoin. */
+    private fun restoreCategory(x: Item) {
+        val c = _prodCat.value[Categories.normalize(x.name)] ?: x.ray.ifEmpty { null } ?: return
+        if (c !in _cats.value) addCategory(c)
     }
 
     /** Un déplacement de produit dans Ajout s'impose aux autres onglets pour sa catégorie. */
@@ -999,10 +1005,40 @@ object Repo {
 
     fun deleteItem(listId: String, itemId: String) { op(listId, "del", itemId) }
 
+    /**
+     * Ticket lu (2.7.4) : chaque produit pris rapproché reçoit, AJOUTÉ à sa Description, « Prix au jj/mm/aaaa : 3,50 € »
+     * (une seule fois) et une catégorie s'il n'en avait pas ; les articles sans produit sont ajoutés, déjà pris.
+     * Renvoie (produits complétés, produits ajoutés).
+     */
+    fun applyReceipt(listId: String, ps: List<Receipt.Proposal>, date: String): Pair<Int, Int> {
+        val st = docs[listId]?.state() ?: return 0 to 0
+        var done = 0
+        var added = 0
+        ps.filter { it.itemId != null }.groupBy { it.itemId!! }.forEach { (id, xs) ->
+            val x = st.item(id) ?: return@forEach
+            val notes = xs.map { Receipt.priceNote(it.line.price, date) }.filter { !x.brand.contains(it) }
+            if (notes.isNotEmpty()) {
+                val brand = (listOf(x.brand.trimEnd()).filter { it.isNotEmpty() } + notes).joinToString("\n")
+                editItem(listId, x.id, x.name, x.qty, x.unit, brand)
+            }
+            if (categoryOf(x) == Categories.OTHER) xs.firstNotNullOfOrNull { Categories.guess(it.line.name) }?.let { setCategory(x.name, it) }
+            done++
+        }
+        for (p in ps.filter { it.itemId == null }) {
+            val name = p.name.trim()
+            if (name.isEmpty()) continue
+            val id = addItem(listId, name, 1.0, QtyUnit.PIECE, Receipt.priceNote(p.line.price, date))
+            setStatus(listId, id, Status.CART)
+            added++
+        }
+        return done to added
+    }
+
     fun setStatus(listId: String, itemId: String, s: Status) {
         op(listId, "status", itemId) { put("s", s.code) }
         if (s == Status.TODO) {
             returned.value = itemId to nowMs()
+            docs[listId]?.state()?.item(itemId)?.let { restoreCategory(it) }
             docs[listId]?.state()?.item(itemId)?.let { x -> _closed.value = _closed.value - ("shop|" + categoryOf(x)); saveLayout() }
         }
         dismissConflict(itemId)
