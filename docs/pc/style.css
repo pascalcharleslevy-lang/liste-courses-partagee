@@ -499,3 +499,4 @@ input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 1
 .mpick { display: flex; flex-direction: column; gap: 6px; }
 .mpick button { text-align: left; border: 1px solid #DDE2EC; background: #fff; border-radius: 10px; padding: 10px 12px; font: 15px Roboto, sans-serif; cursor: pointer; }
 .mpick button:hover { border-color: #2A4BC8; }
+.chit { background: #FFE58A; color: #1b1f2a; border-radius: 3px; padding: 0 1px; }

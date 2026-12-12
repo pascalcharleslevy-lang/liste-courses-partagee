@@ -1435,25 +1435,28 @@
     let el = document.getElementById("wallet");
     if (!wallet) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement("div"); el.id = "wallet"; el.className = "veil top2"; document.body.appendChild(el); el.addEventListener("mousedown", e => { if (e.target === el) { wallet = null; drawWallet(); } }); el.addEventListener("click", walletClick); el.addEventListener("change", walletChange); }
-    const cs = S().cards.list, sel = wallet.pick;
-    const tile = c => { const on = !sel || sel.has(c.id), dom = cardDomain(c), sub = c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : "";
+    const cs = S().cards.list, sel = wallet.pick, q = (wallet.q || "").trim();
+    // recherche (comme Cards.kt) : magasin ou numéro ; le numéro entier est montré quand c'est lui qui correspond
+    const tile = c => { const on = !sel || sel.has(c.id), dom = cardDomain(c), byCode = q && c.code && !normalize(c.store).includes(normalize(q));
+      const sub = byCode ? cardHit(c.code, q) : c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : "", nm = cardHit(c.store || "Carte", q);
       const btn = sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", lightC(c.color) ? "#1b1f2a" : "#fff", 16)}</button>`;
       const lc = lightC(c.color) ? "lightc" : "";
       // style vraie carte : nom du magasin toujours en petit en haut à gauche (2.7.2)
-      if (c.brand && dom) return `<div class="ctile brand ${lc} ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0"><span class="cname">${esc(c.store)}</span>${domainLogo(dom, 48, initials(c.store || "?"), cardColor(c))}<span class="cbtn">${btn}</span><small>${sub}</small></div>`;
+      if (c.brand && dom) return `<div class="ctile brand ${lc} ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0"><span class="cname">${cardHit(c.store, q)}</span>${domainLogo(dom, 48, initials(c.store || "?"), cardColor(c))}<span class="cbtn">${btn}</span><small>${sub}</small></div>`;
       return `<div class="ctile ${lc} ${on ? "" : "off"}" style="background:${cardColor(c)}" data-c="${c.id}" role="button" tabindex="0">
-      <div class="ct">${findStore(c.store) && findStore(c.store).domain ? storeLogo(c.store, 26) : ""}<b>${esc(c.store || "Carte")}</b>${btn}</div>
+      <div class="ct">${findStore(c.store) && findStore(c.store).domain ? storeLogo(c.store, 26) : ""}<b>${nm}</b>${btn}</div>
       <small>${sub}</small></div>`; };
     // tri par usage : « Utilisées régulièrement » (2 passages en caisse en 60 jours) puis « Autres » (A→Z) ; « Autres » se replie
     const [reg, oth] = cardSections(cs), grid = a => `<div class="ctiles">${a.map(tile).join("")}</div>`;
-    const tiles = reg.length ? `<div class="csec">Utilisées régulièrement <span>${reg.length}</span></div>${grid(reg)}${oth.length ? `<button class="csec fold" data-w="fold">Autres <span>${oth.length}</span>${sel ? "" : ic(wallet.closed ? "chevr" : "down", BLUE, 20)}</button>${wallet.closed && !sel ? "" : grid(oth)}` : ""}` : grid(oth);
+    const hits = q ? cs.filter(c => cardMatches(c, q)) : null;
+    const tiles = hits ? (hits.length ? `<div class="muted small"><b style="color:${BLUE}">${hits.length}</b> carte${hits.length > 1 ? "s contiennent" : " contient"} « ${esc(q)} »</div>${grid(hits)}` : `<div class="muted" style="text-align:center;padding:24px 0">Aucune carte ne contient « ${esc(q)} ».</div>`) : reg.length ? `<div class="csec">Utilisées régulièrement <span>${reg.length}</span></div>${grid(reg)}${oth.length ? `<button class="csec fold" data-w="fold">Autres <span>${oth.length}</span>${sel ? "" : ic(wallet.closed ? "chevr" : "down", BLUE, 20)}</button>${wallet.closed && !sel ? "" : grid(oth)}` : ""}` : grid(oth);
     const n = sel ? sel.size : 0;
     el.innerHTML = `<div class="dlg wallet" role="dialog" aria-modal="true">
-      <div class="dh">${sel ? `<button class="icon-del" data-w="cancel" aria-label="Annuler">${ic("x", "#5d6680", 24)}</button><h2 style="flex:1">Cartes à partager</h2>` : `<h2 style="flex:1">Mes cartes</h2>${cs.length ? `<button class="icon-btn" data-w="share" aria-label="Partager des cartes" title="Partager">${ic("sharei", BLUE)}</button>` : ""}<button class="icon-del" data-w="close" aria-label="Fermer">${ic("x", "#5d6680", 24)}</button>`}</div>
+      <div class="dh">${wallet.search ? `<button class="icon-btn" data-w="qoff" aria-label="Fermer la recherche">${ic("chevl", BLUE)}</button><label class="nsearch" style="max-width:none">${ic("search", BLUE, 22)}<input id="wq" type="search" placeholder="Magasin ou numéro" value="${esc(wallet.q || "")}" autocomplete="off">${wallet.q ? `<button class="icon-del" data-w="qclear" aria-label="Effacer la recherche">${ic("x", "#4a5370", 22)}</button>` : ""}</label>` : sel ? `<button class="icon-del" data-w="cancel" aria-label="Annuler">${ic("x", "#5d6680", 24)}</button><h2 style="flex:1">Cartes à partager</h2>${cs.length ? `<button class="icon-btn" data-w="search" aria-label="Chercher une carte" title="Chercher">${ic("search", BLUE)}</button>` : ""}` : `<h2 style="flex:1">Mes cartes</h2>${cs.length ? `<button class="icon-btn" data-w="search" aria-label="Chercher une carte" title="Chercher">${ic("search", BLUE)}</button>` : ""}${cs.length ? `<button class="icon-btn" data-w="share" aria-label="Partager des cartes" title="Partager">${ic("sharei", BLUE)}</button>` : ""}<button class="icon-del" data-w="close" aria-label="Fermer">${ic("x", "#5d6680", 24)}</button>`}</div>
       ${cs.length ? tiles : `<div class="muted">Aucune carte.</div>`}
       ${sel ? `<div class="sel"><span>${n ? `${n} carte${n > 1 ? "s cochées" : " cochée"}` : "Aucune carte cochée"}</span><button class="lnk" data-w="all">${n === cs.length ? "Tout décocher" : "Tout cocher"}</button></div>
         ${cs.some(c => sel.has(c.id) && c.pay) ? `<label class="cb"><input type="checkbox" id="wpay" ${wallet.pay ? "checked" : ""}> Avec les codes de paiement</label>` : ""}
-        <button class="btn-grad big" data-w="go" ${n ? "" : "disabled"}>${n ? `Partager ${n} carte${n > 1 ? "s" : ""}` : "Partager"}</button>` : `
+        <button class="btn-grad big" data-w="go" ${n ? "" : "disabled"}>${n ? `Partager ${n} carte${n > 1 ? "s" : ""}` : "Partager"}</button>` : q ? "" : `
         <div class="sec" style="padding-left:0">AJOUTER UNE CARTE</div>
         <button class="btn-grad big" data-w="scan">${ic("scan", "#fff", 20)} Scanner la carte</button>
         <button class="btn-line wide" data-w="import">${ic("img", BLUE, 20)} Importer une carte</button>
@@ -1461,6 +1464,32 @@
         <div class="muted small">${ic("lock", "#5d6680", 16)} Sur votre téléphone et ce PC (chiffré). Envoyées ailleurs seulement si vous les partagez.</div>
         ${cs.length ? `<button class="lnk brandlnk" data-w="brand">${ic("refresh", BLUE, 16)} Mettre à jour logos et couleurs</button>` : ""}`}
       <input type="file" id="wimp" accept="image/*" hidden><input type="file" id="wph" accept="image/*" hidden></div>`;
+    const qi = el.querySelector("#wq");
+    if (qi) {
+      qi.addEventListener("input", () => { wallet.q = qi.value; drawWallet(); });
+      qi.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); wallet.search = false; wallet.q = ""; drawWallet(); } });
+      qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length);
+    }
+  }
+  /** Recherche dans Mes cartes (comme Cards.matches) : magasin (accents et majuscules ignorés) ou numéro (espaces ignorés). */
+  function cardMatches(c, q) {
+    const n = normalize(q); if (!n) return true;
+    if (normalize(c.store || "").includes(n)) return true;
+    const d = n.replace(/\s/g, "");
+    return !!d && (c.code || "").replace(/\s/g, "").toLowerCase().includes(d);
+  }
+  /** Texte échappé avec le passage cherché surligné. */
+  function cardHit(text, q) {
+    const n = normalize(q || ""); if (!n) return esc(text);
+    const t = [...text].map(ch => normalize(ch)[0] || ch).join("");
+    let a = t.indexOf(n), b = a + n.length;
+    if (a < 0) {
+      const idx = [...text].map((ch, i) => /\s/.test(ch) ? -1 : i).filter(i => i >= 0), d = n.replace(/\s/g, "");
+      const k = d ? idx.map(i => t[i]).join("").indexOf(d) : -1;
+      if (k < 0) return esc(text);
+      a = idx[k]; b = idx[k + d.length - 1] + 1;
+    }
+    return esc(text.slice(0, a)) + `<mark class="chit">${esc(text.slice(a, b))}</mark>` + esc(text.slice(b));
   }
   function walletClick(e) {
     const t = e.target.closest("[data-w],[data-ed],[data-c]"); if (!t) return;
@@ -1468,6 +1497,9 @@
     if (t.dataset.ed) { e.stopPropagation(); cardDetail(t.dataset.ed); return; }
     if (t.dataset.c && !w) { if (wallet.pick) { wallet.pick.has(t.dataset.c) ? wallet.pick.delete(t.dataset.c) : wallet.pick.add(t.dataset.c); drawWallet(); } else cardShow(t.dataset.c); return; }
     if (w === "close") { wallet = null; drawWallet(); }
+    if (w === "search") { wallet.search = true; drawWallet(); return; }
+    if (w === "qoff") { wallet.search = false; wallet.q = ""; drawWallet(); return; }
+    if (w === "qclear") { wallet.q = ""; drawWallet(); return; }
     if (w === "fold") { if (!wallet.pick) { wallet.closed = !wallet.closed; drawWallet(); } return; }
     if (w === "brand") { const f = S().cards.list.map(c => [c, brandFor(c)]).filter(([c, b]) => b && !c.brand); if (f.length) brandDialog(f); else toast("Rien de nouveau trouvé."); return; }
     if (w === "share") { wallet.pick = new Set(); wallet.pay = false; drawWallet(); }
