@@ -192,14 +192,18 @@ object Receipt {
     /**
      * Une ligne de l'écran Correspondances. Gauche : produit [item] de ma liste, nommé [left]. Droite : article [line]
      * du ticket, nommé [name] (corrigé). [pr] : probabilité (0-100) que ce soit le même produit. [on] : case cochée.
-     * [v] : validée (appliquée à la liste) ; [fresh] : produit créé par ce ticket ; [old] : nom de mon produit avant
+     * [keep] : côté dont le nom est gardé (2.7.11). [v] : validée (appliquée à la liste) ; [fresh] : produit créé par ce ticket ; [old] : nom de mon produit avant
      * validation (pour annuler) ; [applied] et [note] : nom et ligne de prix posés à la validation.
      */
     data class MRow(
         val item: String? = null, val left: String = "", val line: Line? = null, val name: String = "",
         val pr: Int = 0, val on: Boolean = false, val v: Boolean = false, val fresh: Boolean = false,
         val old: String = "", val applied: String = "", val note: String = "",
+        /** 2.7.11 : nom gardé pour une paire, « L » (le mien) ou « T » (celui du ticket, par défaut). */
+        val keep: String = "T",
     ) {
+        /** Nom à donner au produit à la validation : le côté coché. */
+        val kept get() = if (pair && keep == "L") left else name
         val pair get() = item != null && !fresh && line != null
         val leftOnly get() = item != null && !fresh && line == null
         val rightOnly get() = line != null && (item == null || fresh)
@@ -263,6 +267,7 @@ object Receipt {
             if (r.old.isNotEmpty()) o.put("o", r.old)
             if (r.applied.isNotEmpty()) o.put("a", r.applied)
             if (r.note.isNotEmpty()) o.put("no", r.note)
+            if (r.keep == "L") o.put("k", "L")
             rows.put(o)
         }
         val sk = JSONArray(); m.skipped.forEach { sk.put(lineJson(it)) }
@@ -280,6 +285,7 @@ object Receipt {
                 item = r.optString("it").ifEmpty { null }, left = r.optString("l"), line = r.optJSONObject("ln")?.let { lineOf(it) },
                 name = r.optString("n"), pr = r.optInt("pr"), on = r.optBoolean("on"), v = r.optBoolean("v"), fresh = r.optBoolean("f"),
                 old = r.optString("o"), applied = r.optString("a"), note = r.optString("no"),
+                keep = if (r.optString("k") == "L") "L" else "T",
             )
         }
         val sk = o.optJSONArray("sk") ?: JSONArray()

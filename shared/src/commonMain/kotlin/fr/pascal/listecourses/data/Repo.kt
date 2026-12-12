@@ -1066,22 +1066,22 @@ object Repo {
                 undone++
                 r = if (r.fresh) r.copy(item = null, fresh = false, v = false, old = "", applied = "", note = "")
                 else r.copy(left = r.old.ifBlank { r.left }, v = false, old = "", applied = "", note = "")
-            } else if (r.on && !r.v && r.line != null) { // valider
-                val name = cap(r.name.trim()).ifEmpty { r.line.name }
+            } else if (r.on && !r.v && r.line != null) { // valider (2.7.11 : nom du côté coché ; prix et magasin toujours du ticket)
+                val name = cap(r.kept.trim()).ifEmpty { cap(r.name.trim()) }.ifEmpty { r.line.name }
                 val note = Receipt.priceNote(r.line.price, m.date, m.store)
                 if (r.item != null && x != null) {
                     editItem(listId, x.id, name, x.qty, x.unit, withNote(x.brand, note))
                     if (categoryOf(x) == Categories.OTHER) Categories.guess(r.line.name)?.let { setCategory(name, it) }
-                    r = r.copy(name = name, v = true, old = x.name, applied = name, note = note); done++
+                    r = r.copy(v = true, old = x.name, applied = name, note = note); done++
                 } else {
                     val id = addItem(listId, name, r.line.qty.toDouble(), QtyUnit.PIECE, note)
                     setStatus(listId, id, Status.CART)
                     r = r.copy(item = id, fresh = true, name = name, v = true, applied = name, note = note); added++
                 }
-            } else if (r.on && r.v && x != null && r.name.trim().isNotEmpty() && r.name.trim() != r.applied) { // validée, nom corrigé ensuite
-                val name = cap(r.name.trim())
+            } else if (r.on && r.v && x != null && r.kept.trim().isNotEmpty() && r.kept.trim() != r.applied) { // validée, nom corrigé ou autre côté coché ensuite
+                val name = cap(r.kept.trim())
                 editItem(listId, x.id, name, x.qty, x.unit, x.brand)
-                r = r.copy(name = name, applied = name)
+                r = r.copy(applied = name)
             } else if (r.leftOnly && x != null && r.left.trim().isNotEmpty() && r.left.trim() != x.name) { // mon produit seul, renommé
                 editItem(listId, x.id, cap(r.left.trim()), x.qty, x.unit, x.brand)
             }

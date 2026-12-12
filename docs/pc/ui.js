@@ -1973,21 +1973,21 @@
         undone++;
         if (r.f) { delete r.it; r.f = false; } else r.l = r.o || r.l;
         r.v = false; delete r.o; delete r.a; delete r.no;
-      } else if (r.on && !r.v && r.ln) { // valider
-        const name = capS(String(r.n || "").trim()) || r.ln.n;
+      } else if (r.on && !r.v && r.ln) { // valider (2.7.11 : nom du côté coché ; prix et magasin toujours du ticket)
+        const name = capS(String(LUReceipt.kept(r) || "").trim()) || capS(String(r.n || "").trim()) || r.ln.n;
         const note = LUReceipt.priceNote(r.ln.p, m.d, m.s);
         if (r.it && x) {
           LU.editItem(listId, x.id, { name, qty: x.qty, unit: x.unit, brand: withNote(x.brand || "", note) });
           if (categoryOf(x) === OTHER) { const g = guess(r.ln.n); if (g) setCategory(name, g); }
-          Object.assign(r, { n: name, v: true, o: x.name, a: name, no: note }); done++;
+          Object.assign(r, { v: true, o: x.name, a: name, no: note }); done++;
         } else {
           const id = LU.addItem(listId, { name, qty: r.ln.q || 1, unit: "piece", brand: note });
           LU.setStatus(listId, id, "cart");
           Object.assign(r, { it: id, f: true, n: name, v: true, a: name, no: note }); added++;
         }
-      } else if (r.on && r.v && x && String(r.n || "").trim() && String(r.n).trim() !== r.a) { // validée, nom corrigé ensuite
-        const name = capS(String(r.n).trim());
-        LU.editItem(listId, x.id, { name, qty: x.qty, unit: x.unit, brand: x.brand || "" }); r.n = name; r.a = name;
+      } else if (r.on && r.v && x && String(LUReceipt.kept(r) || "").trim() && String(LUReceipt.kept(r)).trim() !== r.a) { // validée, nom corrigé ou autre côté coché ensuite
+        const name = capS(String(LUReceipt.kept(r)).trim());
+        LU.editItem(listId, x.id, { name, qty: x.qty, unit: x.unit, brand: x.brand || "" }); r.a = name;
       } else if (LUReceipt.leftOnly(r) && x && String(r.l || "").trim() && String(r.l).trim() !== x.name) { // mon produit seul, renommé
         LU.editItem(listId, x.id, { name: capS(String(r.l).trim()), qty: x.qty, unit: x.unit, brand: x.brand || "" });
       }
@@ -2014,20 +2014,22 @@
       return `<div class="rctot"><span>Cochées</span><b class="${eq ? "good" : ""}">${eur(sum)}</b></div>` +
         (m.tot != null ? `<div class="rctot"><span>Ticket${m.cnt != null ? ` (${m.cnt} articles)` : ""}</span><b class="${eq ? "good" : "bad"}">${eur(m.tot)}</b></div>` : `<div class="rctot muted">Total du ticket non lu</div>`);
     };
+    // 2.7.11 (choix B) : coche dans la case du nom gardé (à gauche le mien, à droite celui du ticket), les 2 s'excluent
+    const box = (i, side, on, label) => `<button class="mcb sm ${on ? "on" : ""}" data-cb="${i}" data-side="${side}" aria-label="${label}">${on ? ic("check", "#fff", 16) : ""}</button>`;
     const cell = (r, i, right) => {
+      const pair = LUReceipt.isPair(r), keepL = pair && r.on && r.k === "L", keepT = r.on && !!r.ln && !keepL;
       if (!right) {
-        if (r.it && !r.f) return `<div class="mc"><input type="text" data-r="l" data-i="${i}" value="${esc(r.l || "")}" maxlength="120"></div>`;
+        if (r.it && !r.f) return `<div class="mc ${keepL ? "keep" : pair && r.on ? "lose" : ""}"><div class="mbox">${pair ? box(i, "L", keepL, "Garder mon nom") : ""}<div><input type="text" data-r="l" data-i="${i}" value="${esc(r.l || "")}" maxlength="120"></div></div></div>`;
         if (r.f) return `<div class="mc"><span class="muted">Nouveau produit</span></div>`;
         return `<button class="mc me" data-pick="L" data-i="${i}">Nouveau produit<br>(choisir…)</button>`;
       }
       if (!r.ln) return `<button class="mc me" data-pick="T" data-i="${i}">Pas sur le ticket<br>(choisir…)</button>`;
-      return `<div class="mc"><input type="text" data-r="n" data-i="${i}" value="${esc(r.n || "")}" maxlength="120"><small>${(r.ln.q || 1) > 1 ? r.ln.q + " × " : ""}${eur(r.ln.p)}</small><small class="raw">${esc(r.ln.raw || "")}</small></div>`;
+      return `<div class="mc ${pair && keepT ? "keep" : keepL ? "lose" : ""}"><div class="mbox"><div><input type="text" data-r="n" data-i="${i}" value="${esc(r.n || "")}" maxlength="120"><small>${(r.ln.q || 1) > 1 ? r.ln.q + " × " : ""}${eur(r.ln.p)}</small><small class="raw">${esc(r.ln.raw || "")}</small></div>${box(i, "T", keepT, pair ? "Garder le nom du ticket" : "Ajouter")}</div></div>`;
     };
     const line = i => {
       const r = rows[i], pair = LUReceipt.isPair(r);
       const pr = pair ? `<span class="mpr ${r.pr >= 80 ? "h" : r.pr >= 50 ? "m" : ""}">${r.pr} %</span>` : "";
-      const cb = r.ln ? `<button class="mcb ${r.on ? "on" : ""}" data-cb="${i}" aria-label="${pair ? "Même produit" : "Garder"}">${r.on ? ic("check", "#fff", 18) : ""}</button>` : "";
-      return `<div class="mrow ${r.v ? "val" : ""} ${!r.on && !LUReceipt.leftOnly(r) ? "off" : ""}">${cell(r, i, false)}<div class="mmid">${cb}${pr}</div>${cell(r, i, true)}</div>`;
+      return `<div class="mrow ${r.v ? "val" : ""} ${!r.on && !LUReceipt.leftOnly(r) ? "off" : ""}">${cell(r, i, false)}<div class="mmid">${pr}</div>${cell(r, i, true)}</div>`;
     };
     const draw = () => {
       const order = rows.map((_, i) => i).sort((a, b) => LUReceipt.rank(rows[a]) - LUReceipt.rank(rows[b]));
@@ -2049,10 +2051,12 @@
     list.addEventListener("click", e => {
       const cb = e.target.closest("[data-cb]");
       if (cb) {
-        const i = +cb.dataset.cb, r = rows[i];
-        if (r.v) r.on = !r.on;
-        else if (LUReceipt.isPair(r) && r.on) { rows.push({ l: "", ln: r.ln, n: r.n, pr: 0, on: false, v: false }); delete r.ln; r.n = ""; r.pr = 0; r.on = false; }
-        else if (r.ln) r.on = !r.on;
+        const i = +cb.dataset.cb, r = rows[i], side = cb.dataset.side;
+        const mine = r.on && (!LUReceipt.isPair(r) || (r.k === "L" ? "L" : "T") === side);
+        if (!mine) { r.on = true; if (side === "L") r.k = "L"; else delete r.k; }
+        else if (r.v) r.on = false;
+        else if (LUReceipt.isPair(r)) { rows.push({ l: "", ln: r.ln, n: r.n, pr: 0, on: false, v: false }); delete r.ln; delete r.k; r.n = ""; r.pr = 0; r.on = false; }
+        else r.on = false;
         redraw(); return;
       }
       const pk = e.target.closest("[data-pick]");
