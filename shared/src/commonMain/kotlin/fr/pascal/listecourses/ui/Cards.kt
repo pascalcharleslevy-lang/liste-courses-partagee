@@ -538,7 +538,16 @@ private fun CardDetailScreen(c: LoyaltyCard, onBack: () -> Unit, onEdit: () -> U
     val photo = remember(c.id, c.photo) { if (c.photo) platform.loadImage(Cards.photoFile(c.id).path) else null }
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            ScreenTop("Carte " + c.store, onBack)
+            // 2.7.10 (Pascal) : l'épingle directement sur la page de la carte, en haut à droite
+            ScreenTop("Carte " + c.store, onBack) {
+                val pinned = Cards.regular(c)
+                IconButton(onClick = { Cards.setPinned(c.id, !pinned) }, modifier = Modifier.size(RowBtn)) {
+                    Icon(
+                        if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPinOutline,
+                        if (pinned) "Désépingler (descendre dans Autres)" else "Épingler dans Utilisées régulièrement", tint = CartBlue,
+                    )
+                }
+            }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().background(cardColor(c), RoundedCornerShape(18.dp)).cardEdge(c, RoundedCornerShape(18.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CreditCard, null, tint = cardInk(c), modifier = Modifier.size(28.dp))

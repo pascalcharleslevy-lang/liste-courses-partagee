@@ -77,7 +77,8 @@ internal object Md {
     data class Span(val k: String, val s: Int, val e: Int)
     data class Ln(val start: Int, val end: Int, val kind: String?, val len: Int)
     data class LinkAt(val s: Int, val e: Int, val url: String, val ms: Int, val me: Int)
-    data class Parsed(val spans: List<Span>, val marks: List<IntRange>, val lns: List<Ln>, val links: List<LinkAt>)
+    /** [empties] : paires vides (mise en forme en attente), cachées comme les signes mais sans passage. */
+    data class Parsed(val spans: List<Span>, val marks: List<IntRange>, val lns: List<Ln>, val links: List<LinkAt>, val empties: List<IntRange> = emptyList())
     data class Edit(val t: String, val s: Int, val e: Int)
 
     /** Préfixe de ligne : genre (h, c, x, ul, ol) et longueur. */
@@ -98,7 +99,7 @@ internal object Md {
     }
 
     fun parse(t: String): Parsed {
-        val spans = ArrayList<Span>(); val marks = ArrayList<IntRange>(); val lns = ArrayList<Ln>(); val links = ArrayList<LinkAt>()
+        val spans = ArrayList<Span>(); val marks = ArrayList<IntRange>(); val lns = ArrayList<Ln>(); val links = ArrayList<LinkAt>(); val empties = ArrayList<IntRange>()
         for (r in lineRanges(t)) {
             val start = r.first; val end = r.last + 1
             val line = t.substring(start, end)
@@ -128,15 +129,27 @@ internal object Md {
                     if (from > m.length) break
                 }
             }
+            // paires vides (mise en forme en attente, 2.7.10) : cachées aussi
+            for ((_, mk) in INLINE) {
+                val pair = mk + mk
+                var i = m.indexOf(pair)
+                while (i >= 0) {
+                    if (!(mk == "*" && (m.getOrNull(i - 1) == '*' || m.getOrNull(i + 2) == '*'))) {
+                        empties += (off + i) until (off + i + pair.length)
+                        m = m.substring(0, i) + "\u0001".repeat(pair.length) + m.substring(i + pair.length)
+                    }
+                    i = m.indexOf(pair, i + pair.length)
+                }
+            }
         }
-        return Parsed(spans, marks, lns, links)
+        return Parsed(spans, marks, lns, links, empties)
     }
 
     /** Texte sans les signes, pour les aperçus (puces et cases montrées). */
     fun plain(t: String): String {
         val p = parse(t)
         val hide = BooleanArray(t.length)
-        p.marks.forEach { r -> for (i in r) hide[i] = true }
+        (p.marks + p.empties).forEach { r -> for (i in r) hide[i] = true }
         return p.lns.joinToString("\n") { l ->
             buildString {
                 var from = l.start
@@ -155,6 +168,13 @@ internal object Md {
     fun toggleInline(t: String, s: Int, e: Int, k: String): Edit {
         val mk = MARK.getValue(k); val n = mk.length
         val sp = parse(t).spans.firstOrNull { it.k == k && it.s <= s && e <= it.e }
+        if (sp != null && s == e) {
+            if (s == sp.e) return Edit(t, sp.e + n, sp.e + n) // fin du passage : la suite n'est plus mise en forme
+            if (s == sp.s) return Edit(t, sp.s - n, sp.s - n)
+            // milieu : coupé en deux (italique : espace invisible entre « *a* » et « *b* », sinon « ** » serait lu comme du gras)
+            val cut = if (k == "i") "*\u200B*" else mk + mk
+            return Edit(t.substring(0, s) + cut + t.substring(s), s + n, s + n)
+        }
         if (sp != null) {
             val t2 = t.substring(0, sp.s - n) + t.substring(sp.s, sp.e) + t.substring(sp.e + n)
             fun mp(o: Int) = when {
@@ -162,12 +182,9 @@ internal object Md {
             }
             return Edit(t2, mp(s), mp(e))
         }
-        if (s == e) {
-            var a = s; var b = s
-            while (a > 0 && isWord(t[a - 1])) a--
-            while (b < t.length && isWord(t[b])) b++
-            if (a == b) return Edit(t.substring(0, s) + mk + mk + t.substring(s), s + n, s + n)
-            return Edit(wrap(t, a, b, mk).t, s + n, s + n)
+        if (s == e) { // curseur seul (2.7.10, comme Word) : agit sur ce qui sera tapé ensuite
+            if (pend(t, s, mk)) return Edit(t.substring(0, s - n) + t.substring(s + n), s - n, s - n) // en attente : annulée
+            return Edit(t.substring(0, s) + mk + mk + t.substring(s), s + n, s + n)
         }
         return wrap(t, s, e, mk)
     }
@@ -250,18 +267,124 @@ internal object Md {
         return ins("\n" + np, 1 + np.length)
     }
 
-    /** Curseur posé sur une case (avant le texte) : la coche ou la décoche ; null sinon. */
+    /** Curseur posé sur une case (avant le texte) : la coche ou la décoche (et la range comme Google Keep) ; null sinon. */
     fun tapCheck(t: String, s: Int): Edit? {
         val l = parse(t).lns.firstOrNull { it.start <= s && s <= it.end } ?: return null
         if ((l.kind != "c" && l.kind != "x") || s >= l.start + l.len) return null
-        val c = if (l.kind == "c") "x" else " "
-        return Edit(t.substring(0, l.start + 3) + c + t.substring(l.start + 4), l.start + l.len, l.start + l.len)
+        val (t2, at) = toggleCheck(t, l.start) ?: return null
+        return Edit(t2, at + 6, at + 6)
+    }
+
+    /**
+     * Coche ou décoche la case de la ligne qui commence en [ls]. Comme Google Keep (2.7.10, Pascal) : une case cochée
+     * descend sous les cases non cochées de sa liste, une case décochée remonte à la fin des non cochées.
+     * Rend le texte et le début de la ligne à sa nouvelle place.
+     */
+    fun toggleCheck(t: String, ls: Int): Pair<String, Int>? {
+        val p = parse(t); val i = p.lns.indexOfFirst { it.start == ls }
+        val l = p.lns.getOrNull(i) ?: return null
+        if (l.kind != "c" && l.kind != "x") return null
+        fun ck(x: Ln?) = x != null && (x.kind == "c" || x.kind == "x")
+        var a = i; var b = i
+        while (ck(p.lns.getOrNull(a - 1))) a--
+        while (ck(p.lns.getOrNull(b + 1))) b++
+        fun txt(x: Ln) = t.substring(x.start, x.end)
+        val me = (if (l.kind == "c") "- [x] " else "- [ ] ") + t.substring(l.start + 6, l.end)
+        val others = (a..b).filter { it != i }.map { p.lns[it] }
+        val open = others.filter { it.kind == "c" }.map(::txt); val done = others.filter { it.kind == "x" }.map(::txt)
+        val start = p.lns[a].start; val end = p.lns[b].end
+        val at = start + open.sumOf { it.length + 1 }
+        return (t.substring(0, start) + (open + me + done).joinToString("\n") + t.substring(end)) to at
+    }
+
+    /** Paire vide « mk|mk » autour du curseur : mise en forme en attente. */
+    private fun pend(t: String, s: Int, mk: String): Boolean {
+        val n = mk.length
+        if (s - n < 0 || s + n > t.length || t.substring(s - n, s) != mk || t.substring(s, s + n) != mk) return false
+        return mk != "*" || (t.getOrNull(s - 2) != '*' && t.getOrNull(s + 1) != '*')
+    }
+
+    /** Retire les paires vides (« **** », « ** »…) qui ne sont pas autour du curseur. */
+    fun tidy(t0: String, s0: Int, e0: Int): Edit {
+        var t = t0; var s = s0; var e = e0
+        var again = true
+        while (again) {
+            again = false
+            val p = parse(t); val marked = BooleanArray(t.length + 1)
+            p.marks.forEach { r -> for (i in r) marked[i] = true }
+            loop@ for ((_, mk) in INLINE) {
+                val pair = mk + mk
+                var i = t.indexOf(pair)
+                while (i >= 0) {
+                    val skip = (mk == "*" && (t.getOrNull(i - 1) == '*' || t.getOrNull(i + 2) == '*')) ||
+                        (i until i + pair.length).any { marked[it] } || (s == e && s == i + mk.length)
+                    if (!skip) {
+                        t = t.removeRange(i, i + pair.length)
+                        val ii = i
+                        fun mp(o: Int) = if (o <= ii) o else if (o >= ii + pair.length) o - pair.length else ii
+                        s = mp(s); e = mp(e); again = true; break@loop
+                    }
+                    i = t.indexOf(pair, i + 1)
+                }
+            }
+        }
+        return Edit(t, s, e)
+    }
+
+    /** Listes numérotées : 1, 2, 3… à la suite (le premier numéro d'une liste est gardé). */
+    fun renumber(t: String, s: Int, e: Int): Edit {
+        val p = parse(t); val out = StringBuilder(); var last = 0; var inList = false; var num = 0
+        data class D(val at: Int, val old: Int, val d: Int, val nl: Int)
+        val ds = ArrayList<D>()
+        for (l in p.lns) {
+            if (l.kind != "ol") { inList = false; continue }
+            val cur = t.substring(l.start).takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+            num = if (inList) num + 1 else cur; inList = true
+            if (num == cur) continue
+            val np = "$num. "
+            out.append(t, last, l.start).append(np); last = l.start + l.len
+            ds += D(l.start, l.len, np.length - l.len, np.length)
+        }
+        if (ds.isEmpty()) return Edit(t, s, e)
+        out.append(t, last, t.length)
+        fun mp(o: Int): Int { var r = o; for (d in ds) { if (o >= d.at + d.old) r += d.d else if (o >= d.at) r = r - (o - d.at) + d.nl }; return r }
+        return Edit(out.toString(), mp(s), mp(e))
+    }
+
+    /** Après chaque changement : paires vides retirées, numéros refaits. */
+    fun fix(t: String, s: Int, e: Int): Edit { val a = tidy(t, s, e); return renumber(a.t, a.s, a.e) }
+
+    /** Retour arrière juste après une puce, un numéro, une case ou « # » : retire tout le préfixe. */
+    fun backspace(t: String, s: Int): Edit? {
+        val l = parse(t).lns.firstOrNull { it.start <= s && s <= it.end } ?: return null
+        if (l.kind == null || s != l.start + l.len) return null
+        return Edit(t.substring(0, l.start) + t.substring(l.start + l.len), l.start, l.start)
+    }
+
+    /** Caractères cachés (signes, préfixes sauf la case) : le curseur les saute. */
+    fun hidden(t: String): BooleanArray {
+        val p = parse(t); val h = BooleanArray(t.length)
+        (p.marks + p.empties).forEach { r -> for (i in r) h[i] = true }
+        for (l in p.lns) when (l.kind) {
+            "h" -> { h[l.start] = true; h[l.start + 1] = true }
+            "c", "x" -> { h[l.start] = true; h[l.start + 1] = true; h[l.start + 3] = true; h[l.start + 4] = true }
+        }
+        return h
+    }
+
+    /** Un pas du curseur (dir = 1 ou -1) d'un caractère visible, en sautant les caractères cachés. */
+    fun step(t: String, s: Int, dir: Int): Int {
+        val h = hidden(t); var p = s
+        if (dir > 0) { while (p < t.length && h[p]) p++; if (p < t.length) p++ }
+        else { while (p > 0 && h[p - 1]) p--; if (p > 0) p-- }
+        return p
     }
 
     /** Boutons allumés : types actifs au curseur / sur la sélection. */
     fun active(t: String, s: Int, e: Int): Set<String> = buildSet {
         val p = parse(t)
         for (x in p.spans) if (x.s <= s && e <= x.e) add(if (x.k == "h") "hl" else x.k)
+        if (s == e) for ((k, mk) in INLINE) if (pend(t, s, mk)) add(if (k == "h") "hl" else k)
         val l = p.lns.firstOrNull { it.start <= s && s <= it.end }
         when (l?.kind) { null -> {}; "x" -> add("c"); "h" -> add("title"); else -> add(l.kind) }
     }
@@ -304,13 +427,13 @@ internal object Md {
                 else -> SpanStyle(color = CartBlue, textDecoration = TextDecoration.Underline)
             }, x.s, x.e,
         )
-        for (r in p.marks) add(Hidden, r.first, r.last + 1)
+        for (r in p.marks + p.empties) add(Hidden, r.first, r.last + 1)
         return AnnotatedString(chars.concatToString(), styles, src.paragraphStyles)
     }
 }
 
 /** Applique une modification de la barre au champ. */
-private fun TextFieldValue.with(ed: Md.Edit) = TextFieldValue(ed.t, TextRange(ed.s, ed.e))
+private fun TextFieldValue.with(ed: Md.Edit) = Md.renumber(ed.t, ed.s, ed.e).let { TextFieldValue(it.t, TextRange(it.s, it.e)) }
 
 /**
  * Nouvelle valeur tapée dans le texte d'une note : Entrée continue les listes, une touche sur une case la coche.
@@ -318,31 +441,49 @@ private fun TextFieldValue.with(ed: Md.Edit) = TextFieldValue(ed.t, TextRange(ed
  */
 internal fun noteInput(old: TextFieldValue, new: TextFieldValue, cap: (String) -> String): TextFieldValue {
     val o = old.text; val n = new.text
-    // une seule fin de ligne tapée
+    fun done(ed: Md.Edit): TextFieldValue { val f = Md.fix(cap(ed.t), ed.s, ed.e); return TextFieldValue(f.t, TextRange(f.s, f.e)) }
+    // une seule fin de ligne tapée : la liste continue
     if (n.length == o.length + 1 && new.selection.collapsed) {
         val at = new.selection.start - 1
-        if (at >= 0 && n[at] == '\n' && n.removeRange(at, at + 1) == o) {
-            val ed = Md.enter(o, at, at)
-            return TextFieldValue(cap(ed.t), TextRange(ed.s, ed.e))
+        if (at >= 0 && n[at] == '\n' && n.removeRange(at, at + 1) == o) return done(Md.enter(o, at, at))
+    }
+    // retour arrière juste après une puce, une case… : tout le préfixe part (2.7.10)
+    if (n.length == o.length - 1 && new.selection.collapsed && old.selection.collapsed) {
+        val at = new.selection.start
+        if (at == old.selection.start - 1 && o.removeRange(at, at + 1) == n) Md.backspace(o, old.selection.start)?.let { return done(it) }
+    }
+    if (n == o && new.selection != old.selection) {
+        // curseur posé sur une case : la coche ou la décoche
+        if (new.selection.collapsed) Md.tapCheck(n, new.selection.start)?.let { return done(it) }
+        // un pas à gauche ou à droite (flèches, glisser sur la barre d'espace) : les signes cachés sont sautés
+        if (new.selection.collapsed && old.selection.collapsed) {
+            val d = new.selection.start - old.selection.start
+            if (d == 1 || d == -1) {
+                val p = Md.step(n, old.selection.start, d)
+                val f = Md.tidy(n, p, p)
+                return TextFieldValue(f.t, TextRange(f.s, f.e))
+            }
         }
+        val f = Md.tidy(n, new.selection.min, new.selection.max)
+        return if (f.t == n) new else TextFieldValue(f.t, TextRange(f.s, f.e))
     }
-    // texte inchangé, curseur posé ailleurs : peut-être sur une case
-    if (n == o && new.selection.collapsed && new.selection != old.selection) {
-        Md.tapCheck(n, new.selection.start)?.let { return new.with(it) }
-    }
-    return if (n == o) new else new.copy(text = cap(n))
+    if (n == o) return new
+    // texte tapé : on garde la composition du clavier, seuls les numéros sont refaits
+    val r = Md.renumber(cap(n), new.selection.min, new.selection.max)
+    return if (r.t == n) new else TextFieldValue(r.t, TextRange(r.s, r.e))
 }
 
 /** Barre de mise en forme (option A) : une ligne fine au-dessus du clavier, qui défile au doigt. */
 @Composable
-internal fun NoteFormatBar(value: TextFieldValue, onValue: (TextFieldValue) -> Unit) {
+internal fun NoteFormatBar(value: TextFieldValue, visible: Boolean = true, onValue: (TextFieldValue) -> Unit) {
     val s = value.selection.min; val e = value.selection.max
     val on = remember(value.text, s, e) { Md.active(value.text, s, e) }
     var link by remember { mutableStateOf<Pair<String, String>?>(null) } // texte, adresse
     val uri = LocalUriHandler.current
     fun inline(k: String) = onValue(value.with(Md.toggleInline(value.text, s, e, k)))
     fun line(k: String) = onValue(value.with(Md.toggleLine(value.text, s, e, k)))
-    Column {
+    // cachée avec le clavier, mais la fenêtre Lien (qui ferme le clavier) reste ouverte
+    if (visible) Column {
         HorizontalDivider(color = Color(0xFFE1E5EE))
         Row(
             Modifier.fillMaxWidth().height(40.dp).background(Color.White).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),

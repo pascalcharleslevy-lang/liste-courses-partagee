@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -69,6 +70,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2801,9 +2803,19 @@ private fun NoteRow(
                 } else if (cards) {
                     Text(noteBorn(l), fontSize = 11.sp, color = Color(0xFF8A92A8), maxLines = 1)
                     Spacer(Modifier.height(4.dp))
+                    // 2.7.10 : une case de l'aperçu se coche sans ouvrir la note (rangée comme Google Keep)
+                    var lay by remember { mutableStateOf<androidx.compose.ui.text.TextLayoutResult?>(null) }
+                    val canTick = query.isEmpty() && shift == Int.MIN_VALUE
                     Text(
                         Md.render(marked(ex, query, exCur)), fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
-                        color = if (unread) Color(0xFF1B1F2A) else Color(0xFF3D4459), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        color = if (unread) Color(0xFF1B1F2A) else Color(0xFF3D4459), overflow = TextOverflow.Ellipsis, onTextLayout = { lay = it },
+                        modifier = Modifier.weight(1f).then(if (!canTick) Modifier else Modifier.pointerInput(l.id, l.text) {
+                            detectTapGestures { pos ->
+                                val at = lay?.getOffsetForPosition(pos) ?: -1
+                                val ln = Md.parse(l.text).lns.firstOrNull { (it.kind == "c" || it.kind == "x") && at >= it.start && at <= it.start + 6 }
+                                if (ln != null) Md.toggleCheck(l.text, ln.start)?.let { Repo.setNoteText(l.id, it.first) } else onOpen(l.id)
+                            }
+                        }),
                     )
                 } else if (!locked && query.isNotEmpty() && !foldFr(nm).contains(foldFr(query))) {
                     // trouvé seulement dans le texte : un bout du texte autour du mot
@@ -3123,6 +3135,8 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
             }
         }
         // barre de mise en forme (2.7.9, option A) : toujours là, juste au-dessus du clavier
-        NoteFormatBar(tv) { tv = it; runCatching { focus.requestFocus() } }
+        // 2.7.10 (Pascal) : la barre n'est là que quand le clavier est ouvert
+        val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+        NoteFormatBar(tv, visible = imeOpen) { tv = it; runCatching { focus.requestFocus() } }
     }
 }

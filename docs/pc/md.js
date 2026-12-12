@@ -29,7 +29,7 @@
    * lns [{start,end,kind,len}], links [{s,e,url,ms,me}] (ms..me = tout le lien, signes compris).
    */
   function parse(t) {
-    const spans = [], marks = [], lns = [], links = [];
+    const spans = [], marks = [], lns = [], links = [], empties = [];
     for (const L of lines(t)) {
       const line = t.slice(L.start, L.end);
       const p = prefix(line);
@@ -58,15 +58,24 @@
           re2.lastIndex = st + mk.length * 2 + inner.length;
         }
       }
+      // paires vides (mise en forme en attente, 2.7.10) : cachées aussi
+      for (const [, mk] of INLINE) {
+        const pair = mk + mk;
+        for (let i = m.indexOf(pair); i >= 0; i = m.indexOf(pair, i + pair.length)) {
+          if (mk === "*" && (m[i - 1] === "*" || m[i + 2] === "*")) continue;
+          empties.push([off + i, off + i + pair.length]);
+          m = m.slice(0, i) + "\u0001".repeat(pair.length) + m.slice(i + pair.length);
+        }
+      }
     }
-    return { spans, marks, lns, links };
+    return { spans, marks, lns, links, empties };
   }
 
   /** Texte sans les signes, pour les aperçus (puces et cases montrées). */
   function plain(t) {
-    const { marks, lns } = parse(t);
+    const { marks, lns, empties } = parse(t);
     const hide = new Uint8Array(t.length);
-    for (const [s, e] of marks) for (let i = s; i < e; i++) hide[i] = 1;
+    for (const [s, e] of marks.concat(empties)) for (let i = s; i < e; i++) hide[i] = 1;
     let out = "";
     for (const L of lns) {
       if (out) out += "\n";
@@ -90,18 +99,22 @@
     const P = parse(t);
     // déjà dans un passage de ce type : on retire ses signes
     const sp = P.spans.find(x => x.k === k && inside(P, x, s, e));
+    if (sp && s === e) {
+      if (s === sp.e) return { t, s: sp.e + n, e: sp.e + n }; // fin du passage : la suite n'est plus en gras
+      if (s === sp.s) return { t, s: sp.s - n, e: sp.s - n };
+      // milieu : coupé en deux (italique : un espace invisible sépare « *a* » de « *b* », sinon « ** » serait lu comme du gras)
+      const cut = k === "i" ? "*\u200B*" : mk + mk;
+      return { t: t.slice(0, s) + cut + t.slice(s), s: s + n, e: s + n };
+    }
     if (sp) {
       const t2 = t.slice(0, sp.s - n) + t.slice(sp.s, sp.e) + t.slice(sp.e + n);
       const mp = o => o <= sp.s - n ? o : o <= sp.s ? sp.s - n : o <= sp.e ? o - n : o <= sp.e + n ? sp.e - n : o - 2 * n;
       return { t: t2, s: mp(s), e: mp(e) };
     }
-    if (s === e) { // curseur seul : le mot autour, sinon deux signes vides et le curseur au milieu
-      let a = s, b = s;
-      while (a > 0 && isWord(t[a - 1])) a--;
-      while (b < t.length && isWord(t[b])) b++;
-      if (a === b) return { t: t.slice(0, s) + mk + mk + t.slice(s), s: s + n, e: s + n };
-      const r = wrap(t, a, b, mk);
-      return { t: r.t, s: s + n, e: s + n };
+    if (s === e) { // curseur seul (2.7.10, comme Word) : agit sur ce qui sera tapé ensuite
+      if (t.slice(s - n, s) === mk && t.slice(s, s + n) === mk) // mise en forme en attente : annulée
+        return { t: t.slice(0, s - n) + t.slice(s + n), s: s - n, e: s - n };
+      return { t: t.slice(0, s) + mk + mk + t.slice(s), s: s + n, e: s + n };
     }
     return wrap(t, s, e, mk);
   }
@@ -187,19 +200,115 @@
   function tapCheck(t, s) {
     const L = parse(t).lns.find(x => x.start <= s && s <= x.end);
     if (!L || (L.kind !== "c" && L.kind !== "x") || s >= L.start + L.len) return null;
-    const c = L.kind === "c" ? "x" : " ";
-    return { t: t.slice(0, L.start + 3) + c + t.slice(L.start + 4), s: L.start + L.len, e: L.start + L.len };
+    const r = toggleCheck(t, L.start);
+    return { t: r.t, s: r.at + 6, e: r.at + 6 };
   }
 
   /** État de la barre : types actifs au curseur / sur la sélection. */
   function active(t, s, e) {
     const P = parse(t), on = {};
     for (const x of P.spans) if (x.s <= s && e <= x.e) on[x.k === "h" ? "hl" : x.k] = true;
+    if (s === e) for (const [k, mk] of INLINE) if (pend(t, s, mk)) on[k === "h" ? "hl" : k] = true;
     const L = P.lns.find(x => x.start <= s && s <= x.end);
     if (L && L.kind) on[L.kind === "x" ? "c" : L.kind === "h" ? "title" : L.kind] = true;
     return on;
   }
 
-  root.MD = { parse, plain, toggleInline, toggleLine, clear, linkAt, setLink, enter, tapCheck, active, prefix };
+  /** Paire vide « mk|mk » autour du curseur (mise en forme en attente). */
+  function pend(t, s, mk) {
+    const n = mk.length;
+    if (t.slice(s - n, s) !== mk || t.slice(s, s + n) !== mk) return false;
+    return mk !== "*" || (t[s - 2] !== "*" && t[s + 1] !== "*");
+  }
+
+  /** Retire les paires vides (« **** », « ** »…) qui ne sont pas autour du curseur [s]. */
+  function tidy(t, s, e) {
+    for (let again = true; again;) {
+      again = false;
+      const P = parse(t), marked = new Uint8Array(t.length + 1);
+      for (const [a, b] of P.marks) for (let i = a; i < b; i++) marked[i] = 1;
+      for (const [, mk] of INLINE) {
+        const pair = mk + mk;
+        for (let i = t.indexOf(pair); i >= 0; i = t.indexOf(pair, i + 1)) {
+          if (mk === "*" && (t[i - 1] === "*" || t[i + 2] === "*")) continue;
+          let used = false; for (let j = i; j < i + pair.length; j++) if (marked[j]) used = true;
+          if (used || (s === e && s === i + mk.length)) continue;
+          t = t.slice(0, i) + t.slice(i + pair.length);
+          const mp = o => o <= i ? o : o >= i + pair.length ? o - pair.length : i;
+          s = mp(s); e = mp(e); again = true; break;
+        }
+        if (again) break;
+      }
+    }
+    return { t, s, e };
+  }
+
+  /** Listes numérotées : 1, 2, 3… à la suite (le premier numéro d'une liste est gardé). */
+  function renumber(t, s, e) {
+    const P = parse(t); let out = "", last = 0, prev = null, num = 0; const ds = [];
+    for (const L of P.lns) {
+      if (L.kind !== "ol") { prev = null; continue; }
+      const cur = parseInt(t.slice(L.start), 10);
+      num = prev ? num + 1 : cur; prev = L;
+      if (num === cur) continue;
+      const np = num + ". ";
+      out += t.slice(last, L.start) + np; last = L.start + L.len;
+      ds.push({ at: L.start, old: L.len, d: np.length - L.len, nl: np.length });
+    }
+    if (!ds.length) return { t, s, e };
+    out += t.slice(last);
+    const mp = o => { let r = o; for (const D of ds) { if (o >= D.at + D.old) r += D.d; else if (o >= D.at) r = r - (o - D.at) + D.nl } return r };
+    return { t: out, s: mp(s), e: mp(e) };
+  }
+
+  /** Après chaque changement : paires vides retirées, numéros refaits. */
+  function fix(t, s, e) { const a = tidy(t, s, e); return renumber(a.t, a.s, a.e); }
+
+  /** Effacer (retour arrière) juste après une puce, un numéro, une case ou « # » : retire tout le préfixe. */
+  function backspace(t, s) {
+    const L = parse(t).lns.find(x => x.start <= s && s <= x.end);
+    if (!L || !L.kind || s !== L.start + L.len) return null;
+    return { t: t.slice(0, L.start) + t.slice(L.start + L.len), s: L.start, e: L.start };
+  }
+
+  /** Caractères cachés (signes, préfixes sauf la case) : le curseur les saute. */
+  function hidden(t) {
+    const P = parse(t), h = new Uint8Array(t.length);
+    for (const [a, b] of P.marks.concat(P.empties)) for (let i = a; i < b; i++) h[i] = 1;
+    for (const L of P.lns) {
+      if (L.kind === "h") { h[L.start] = h[L.start + 1] = 1; }
+      if (L.kind === "c" || L.kind === "x") { h[L.start] = h[L.start + 1] = h[L.start + 3] = h[L.start + 4] = 1; }
+    }
+    return h;
+  }
+  /** Un pas du curseur (dir = 1 ou -1) d'un caractère visible, en sautant les caractères cachés. */
+  function step(t, s, dir) {
+    const h = hidden(t); let p = s;
+    if (dir > 0) { while (p < t.length && h[p]) p++; if (p < t.length) p++; }
+    else { while (p > 0 && h[p - 1]) p--; if (p > 0) p--; }
+    return p;
+  }
+
+  /**
+   * Coche ou décoche la case de la ligne commençant en [ls] ; comme Google Keep, une case cochée descend
+   * sous les cases non cochées de sa liste, une case décochée remonte à la fin des non cochées.
+   * Rend aussi [at] = début de la ligne à sa nouvelle place.
+   */
+  function toggleCheck(t, ls) {
+    const P = parse(t), i = P.lns.findIndex(x => x.start === ls);
+    const L = P.lns[i]; if (!L || (L.kind !== "c" && L.kind !== "x")) return null;
+    const isCk = x => x && (x.kind === "c" || x.kind === "x");
+    let a = i, b = i; while (isCk(P.lns[a - 1])) a--; while (isCk(P.lns[b + 1])) b++;
+    const txt = x => t.slice(x.start, x.end);
+    const me = (L.kind === "c" ? "- [x] " : "- [ ] ") + t.slice(L.start + 6, L.end);
+    const others = P.lns.slice(a, b + 1).filter((x, j) => a + j !== i);
+    const open = others.filter(x => x.kind === "c").map(txt), done = others.filter(x => x.kind === "x").map(txt);
+    const block = L.kind === "c" ? [...open, me, ...done] : [...open, me, ...done];
+    const start = P.lns[a].start, end = P.lns[b].end;
+    const at = start + open.reduce((n, x) => n + x.length + 1, 0);
+    return { t: t.slice(0, start) + block.join("\n") + t.slice(end), at };
+  }
+
+  root.MD = { parse, plain, toggleInline, toggleLine, clear, linkAt, setLink, enter, tapCheck, toggleCheck, active, prefix, tidy, renumber, fix, backspace, step, hidden };
   if (typeof module !== "undefined") module.exports = root.MD;
 })(typeof window !== "undefined" ? window : globalThis);
