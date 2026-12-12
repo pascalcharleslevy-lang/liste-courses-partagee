@@ -106,3 +106,9 @@ expect val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher
 
 /** Lecture d'une page web (texte) ; null si erreur ou réponse autre que 200. Bloquant : à appeler sur [IoDispatcher]. */
 expect fun httpGetText(url: String, userAgent: String): String?
+
+/** Réponse HTTP : [code] = statut (200, 404, 429…), -1 si pas de réseau ou délai dépassé ; [body] même en cas d'erreur. */
+class HttpReply(val code: Int, val body: String?)
+
+/** Lecture d'une page web avec son statut, pour dire la vraie raison d'un échec. Bloquant : à appeler sur [IoDispatcher]. */
+expect fun httpGet(url: String, userAgent: String): HttpReply

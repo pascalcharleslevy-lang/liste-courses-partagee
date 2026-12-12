@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import fr.pascal.listecourses.data.BaseAnswer
 import fr.pascal.listecourses.data.Product
 import fr.pascal.listecourses.data.ProductLookup
 import fr.pascal.listecourses.data.formatQty
@@ -72,15 +73,17 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
 
     var phase by remember { mutableStateOf(Phase.CAMERA) }
     var code by remember { mutableStateOf("") }
-    val status = remember { mutableStateMapOf<String, Product?>() }
+    val status = remember { mutableStateMapOf<String, BaseAnswer>() }
+    var attempt by remember { mutableStateOf(0) }
     var results by remember { mutableStateOf<List<Product>>(emptyList()) }
 
     // Clé = le code lu, et non la phase : changer de phase ne doit pas annuler la recherche en cours.
-    LaunchedEffect(code) {
+    LaunchedEffect(code, attempt) {
         if (code.isNotEmpty()) {
-            delay(700)
+            if (attempt == 0) delay(700)
+            status.clear()
             phase = Phase.BASES
-            val found = ProductLookup.lookupAll(code) { base, p -> status[base] = p }
+            val found = ProductLookup.lookupAll(code) { base, a, _ -> status[base] = a }
             delay(500)
             // Toujours une confirmation, même avec une seule réponse.
             if (found.isEmpty()) phase = Phase.NONE else { results = found; phase = Phase.CHOICE }
@@ -139,9 +142,19 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                         Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text("Aucune base ne connaît ce produit.", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Saisissez-le : il sera retenu pour les prochains scans.", fontSize = 13.sp, color = Color(0xFF586055))
+                        // 2.7.11 : on distingue « inconnu » de « pas de réponse » (réseau, serveur saturé)
+                        val noAnswer = status[ProductLookup.OFF]?.let { it == BaseAnswer.BUSY || it == BaseAnswer.OFFLINE || it == BaseAnswer.ERROR } == true
+                        Text(
+                            if (noAnswer) "Les bases n’ont pas pu répondre." else "Aucune base ne connaît ce produit.",
+                            fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            if (noAnswer) "Open Food Facts : ${status[ProductLookup.OFF]?.label}. Réessayez dans un moment ou saisissez-le."
+                            else "Saisissez-le : il sera retenu pour les prochains scans.",
+                            fontSize = 13.sp, color = Color(0xFF586055),
+                        )
                         OkButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Saisir à la main") }
+                        if (noAnswer) LineButton(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth()) { Text("Réessayer") }
                         TextButton(onClick = { status.clear(); code = ""; phase = Phase.CAMERA }) { Text("Scanner un autre code") }
                     }
                 }
@@ -149,18 +162,19 @@ fun ScanFlow(onResult: (code: String, Product?) -> Unit, onCancel: () -> Unit) {
                     Header("Recherche du code $code")
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ProductLookup.BASES.forEach { b ->
-                            val done = status.containsKey(b)
-                            val p = status[b]
+                            val a = status[b]
+                            val done = a != null
+                            val ok = a == BaseAnswer.FOUND
                             Row(
                                 Modifier.fillMaxWidth().border(1.dp, Color(0xFFE3E6DF), RoundedCornerShape(10.dp)).padding(10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    if (!done) "…" else if (p != null) "✓" else "–", modifier = Modifier.width(24.dp), fontWeight = FontWeight.SemiBold,
-                                    color = if (!done) ScanBlue else if (p != null) Color(0xFF1F7A3A) else Color(0xFF9AA19A),
+                                    if (!done) "…" else if (ok) "✓" else "–", modifier = Modifier.width(24.dp), fontWeight = FontWeight.SemiBold,
+                                    color = if (!done) ScanBlue else if (ok) Color(0xFF1F7A3A) else Color(0xFF9AA19A),
                                 )
-                                Text(b, modifier = Modifier.weight(1f))
-                                Text(if (!done) "en cours" else if (p != null) "trouvé" else "rien", fontSize = 13.sp, color = Color(0xFF586055))
+                                Text(ProductLookup.baseTitle(b), modifier = Modifier.weight(1f))
+                                Text(a?.label ?: "en cours", fontSize = 13.sp, color = Color(0xFF586055))
                             }
                         }
                         TextButton(onClick = { onResult(code, null) }, modifier = Modifier.fillMaxWidth()) { Text("Retour à la saisie manuelle") }

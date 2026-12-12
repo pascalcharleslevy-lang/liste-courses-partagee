@@ -30,6 +30,23 @@ actual typealias Synchronized = kotlin.jvm.Synchronized
 
 actual val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
 
+actual fun httpGet(url: String, userAgent: String): HttpReply = try {
+    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+    c.setRequestProperty("User-Agent", userAgent)
+    c.setRequestProperty("Accept", "application/json")
+    c.connectTimeout = 8000
+    c.readTimeout = 10000
+    try {
+        val code = c.responseCode
+        val stream = if (code in 200..299) c.inputStream else c.errorStream
+        HttpReply(code, runCatching { stream?.bufferedReader()?.readText() }.getOrNull())
+    } finally {
+        c.disconnect()
+    }
+} catch (_: Exception) {
+    HttpReply(-1, null)
+}
+
 actual fun httpGetText(url: String, userAgent: String): String? = runCatching {
     val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
     c.setRequestProperty("User-Agent", userAgent)
