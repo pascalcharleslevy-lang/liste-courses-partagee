@@ -118,6 +118,7 @@ object Repo {
         _name.value = prefs.optString("name")
         nostrPriv = prefs.optString("nostr")
         examplesDone = prefs.optBoolean("examples")
+        examples2Done = prefs.optBoolean("examples2")
         savePrefs()
         dir.listFiles()?.filter { it.name.endsWith(".json") }?.forEach { f ->
             runCatching { ListDoc.fromJson(JSONObject(f.readText())) }.getOrNull()?.let { docs[it.id] = it }
@@ -142,7 +143,7 @@ object Repo {
     }
 
     private fun savePrefs() {
-        prefsFile.writeText(JSONObject().put("dev", deviceId).put("name", _name.value).put("nostr", nostrPriv).put("examples", examplesDone).toString())
+        prefsFile.writeText(JSONObject().put("dev", deviceId).put("name", _name.value).put("nostr", nostrPriv).put("examples", examplesDone).put("examples2", examples2Done).toString())
     }
 
     /** Clé privée Nostr de ce téléphone (sert seulement à signer les messages de rendez-vous). */
@@ -666,24 +667,75 @@ object Repo {
     }
 
     private var examplesDone = false
+    /** 2.7.11 : les 4 exemples « mode d'emploi » (aussi ajoutés une fois aux téléphones déjà installés). */
+    private var examples2Done = false
 
-    /** Une liste d'exemple de chaque type, créée une seule fois sur ce téléphone (supprimable comme les autres). */
+    /** Les exemples « 📘 » de chaque type, créés une seule fois sur ce téléphone (supprimables comme les autres), en bleu roi. */
     private fun addExamples() {
-        if (examplesDone || _name.value.isBlank()) return
+        if (examples2Done || _name.value.isBlank()) return
         examplesDone = true
+        examples2Done = true
         savePrefs()
-        val s = createList("Exemple de courses")
-        addItem(s, "Pommes", 1.0, QtyUnit.KG, "Golden ou Gala")
-        addItem(s, "Lait", 2.0, QtyUnit.L, "Demi-écrémé")
-        addItem(s, "Baguette", 2.0, QtyUnit.PIECE)
-        addItem(s, "Pâtes", 1.0, QtyUnit.PIECE, "Spaghetti n°5")
-        addItem(s, "Dentifrice", 1.0, QtyUnit.PIECE)
+        val blue = 0xFF2A4BC8
+        val me = deviceId
         val day = 24L * 3600 * 1000
         val today = todayUtcMs()
-        val t = createList("Exemple de choses à faire", kind = "todo")
-        addItem(t, "Réparer la fuite sous l’évier", 1.0, QtyUnit.PIECE, "Changer le joint du siphon", todo = TodoInfo(deviceId, 3, today + 2 * day))
-        addItem(t, "Appeler le plombier", 1.0, QtyUnit.PIECE, "Devis pour le chauffe-eau", todo = TodoInfo(deviceId, 2, today + 7 * day))
-        addItem(t, "Trier le grenier", 1.0, QtyUnit.PIECE, "", todo = TodoInfo(deviceId, 1, 0L))
+        val party = today + 14 * day
+        fun shop(l: String, n: String, q: Double, u: QtyUnit, d: String = "") = addItem(l, n, q, u, d)
+        fun task(l: String, n: String, d: String, to: String, prio: Int, due: Long, req: String? = null) =
+            addItem(l, n, 1.0, QtyUnit.PIECE, d, todo = TodoInfo(to, prio, due, req))
+
+        // Note : mode d'emploi
+        val n = createNote("📘 Bienvenue dans ListUp", EXAMPLE_NOTE)
+        Colors.set(Colors.listKey(n), blue)
+
+        // To do : soirée festive (responsable = moi)
+        val t = createList("📘 Préparer la soirée festive", kind = "todo")
+        Colors.set(Colors.listKey(t), blue)
+        val inv = task(t, "Envoyer les invitations", "12 personnes, réponse demandée avant J-7", me, 3, party - 7 * day)
+        setStatus(t, inv, Status.CART)
+        task(t, "Choisir le menu", "Apéritif, plat, dessert ; penser aux végétariens", me, 3, party - 10 * day)
+        task(t, "Emprunter tables et chaises", "2 tables et 8 chaises chez les voisins", me, 2, party - 7 * day)
+        task(t, "Commander le gâteau", "Boulangerie du quartier, pour 12", me, 2, party - 4 * day)
+        task(t, "Acheter les décorations", "Guirlandes lumineuses, nappe dorée", me, 2, party - 5 * day)
+        task(t, "Préparer la playlist", "", me, 1, party - 3 * day)
+        task(t, "Faire les courses chez Carrefour", "Voir la liste « 📘 Courses soirée festive »", me, 3, party - day)
+        task(t, "Mettre les boissons au frais", "Champagne au frais 3 h avant", me, 2, party)
+        task(t, "Ranger et nettoyer", "", me, 1, party + day)
+
+        // Action liste : projet logiciel avec IA (responsables libres)
+        val a = createList("📘 Projet logiciel avec IA", kind = "action")
+        Colors.set(Colors.listKey(a), blue)
+        val kick = task(a, "Réunion de lancement", "Assistant de rédaction de courriers", "Sophie", 3, today, "Direction")
+        setStatus(a, kick, Status.CART)
+        task(a, "Rédiger le besoin et les cas d’usage", "10 exemples de courriers types", "Sophie", 3, today + 3 * day, "Client")
+        task(a, "Choisir le modèle d’IA", "Comparer qualité, coût et délai de réponse", "Karim", 3, today + 7 * day, "Direction")
+        task(a, "Constituer les données de test", "100 demandes réelles anonymisées", "Julie", 3, today + 10 * day, "Sophie")
+        task(a, "Écrire et tester les instructions (prompts)", "", "Karim", 2, today + 14 * day, "Sophie")
+        task(a, "Vérifier la confidentialité (RGPD)", "Aucune donnée personnelle envoyée sans accord", "Marc", 3, today + 14 * day, "Direction")
+        task(a, "Mettre en place l’évaluation automatique", "Note de qualité sur les 100 tests", "Julie", 2, today + 21 * day, "Karim")
+        task(a, "Démonstration au client", "", "Sophie", 2, today + 30 * day, "Client")
+        task(a, "Suivre le coût de l’IA chaque mois", "", "Marc", 1, 0L, "Direction")
+
+        // Shopping list : courses de la soirée chez Carrefour
+        val s = createList("📘 Courses soirée festive", store = "Carrefour")
+        Colors.set(Colors.listKey(s), blue)
+        shop(s, "Champagne", 3.0, QtyUnit.PIECE, "Brut")
+        shop(s, "Jus de fruits", 2.0, QtyUnit.L, "Orange et pomme")
+        shop(s, "Eau pétillante", 6.0, QtyUnit.L)
+        shop(s, "Chips", 3.0, QtyUnit.PIECE)
+        shop(s, "Cacahuètes", 2.0, QtyUnit.PIECE)
+        shop(s, "Saumon fumé", 0.4, QtyUnit.KG)
+        shop(s, "Blinis", 2.0, QtyUnit.PIECE, "Paquets de 16")
+        shop(s, "Fromages assortis", 0.8, QtyUnit.KG, "Comté, brie, chèvre")
+        shop(s, "Baguettes", 4.0, QtyUnit.PIECE)
+        shop(s, "Tomates cerises", 0.5, QtyUnit.KG)
+        shop(s, "Clémentines", 1.5, QtyUnit.KG)
+        shop(s, "Bûche glacée", 1.0, QtyUnit.PIECE, "Pour 12")
+        shop(s, "Serviettes festives", 1.0, QtyUnit.PIECE)
+        shop(s, "Bougies", 1.0, QtyUnit.PIECE)
+        val ice = shop(s, "Glaçons", 2.0, QtyUnit.PIECE, "À prendre le jour même")
+        setStatus(s, ice, Status.LATER)
     }
 
     @Synchronized
@@ -727,6 +779,7 @@ object Repo {
             if (name.isNotBlank()) _name.value = name
             if (nostr.isNotEmpty()) nostrPriv = nostr
             examplesDone = true
+            examples2Done = true
             savePrefs()
         }
         // listes déjà sur ce téléphone (exemples…) : le « nouveau » téléphone en reste membre
@@ -1263,3 +1316,28 @@ object Repo {
         }
     }
 }
+
+/** Texte de la note d'exemple « 📘 Bienvenue dans ListUp » (Markdown léger des notes, 2.7.9). */
+internal const val EXAMPLE_NOTE = """# Les 4 types de listes
+- **Shopping list** : les courses, rangées par rayon, avec le magasin et son logo.
+- **To do list** : les tâches entre participants, avec responsable, priorité et échéance.
+- **Action liste** : le suivi d’un projet, le responsable peut être n’importe qui.
+- **Notes** : des textes mis en forme, verrouillables par un code.
+# Créer et partager
+- Choisis le type en bas de l’écran Listes, puis « + Nouvelle… ».
+- ⋮ d’une liste → **Partager** : l’invitation part par WhatsApp.
+- Les téléphones se synchronisent entre eux, **sans serveur**, à proximité ou par Internet.
+# Faire ses courses
+- ✓ met le produit dans le caddie, la flèche le **reporte** à la prochaine fois.
+- La poignée ≡ change l’ordre, une touche sur un rayon le replie.
+- **Scanner un code-barres** remplit la fiche tout seul.
+- Photographie ton ticket puis « Reconnaître les produits » : les prix vont dans les fiches.
+# Et aussi
+- **Mes cartes** : tes cartes de fidélité, à montrer en caisse.
+- La messagerie pour discuter de chaque élément.
+- Une couleur pour chaque liste, groupe ou produit (bouton couleur ou appui long).
+- ListUp sur ton PC, et la sauvegarde complète (touche sur le logo).
+# À essayer
+- [ ] Ajouter un produit à la liste de courses
+- [ ] Partager une liste avec un proche
+- [ ] Changer la couleur d’une liste"""
