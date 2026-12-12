@@ -499,6 +499,35 @@ input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 1
 .mpick { display: flex; flex-direction: column; gap: 6px; }
 .mpick button { text-align: left; border: 1px solid #DDE2EC; background: #fff; border-radius: 10px; padding: 10px 12px; font: 15px Roboto, sans-serif; cursor: pointer; }
 .mpick button:hover { border-color: #2A4BC8; }
+
+/* 2.7.11 : barre du bas de la colonne (Listes, Mes cartes, Messagerie) et pages Mes cartes / Messagerie à droite */
+aside .hbar { position: sticky; bottom: -16px; margin: auto -12px -16px; flex: none; display: grid; grid-template-columns: repeat(3, 1fr); height: 52px; background: #F4F6FB; border-top: 1px solid #E1E5EE; z-index: 3; }
+aside .hbar button { border: 0; background: none; display: grid; place-items: center; position: relative; cursor: pointer; padding: 0; }
+aside .hbar button span { width: 46px; height: 32px; border-radius: 16px; display: grid; place-items: center; }
+aside .hbar button.on span { background: #E4E9FA; }
+aside .hbar button:focus-visible span { outline: 2px solid var(--blue, #2A4BC8); }
+aside .hbar .badge { position: absolute; top: 4px; left: calc(50% + 8px); font-style: normal; }
+.wpage { padding: 18px 22px; background: #eef1f8; min-height: 100vh; }
+.wpage .dlg.wallet { width: auto; max-width: 900px; max-height: none; overflow: visible; box-shadow: none; padding: 0; background: transparent; }
+.mpage { padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; max-width: 900px; }
+.mpage h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.mpage .cvrow { display: flex; align-items: center; gap: 12px; background: #fff; border-radius: 12px; padding: 10px 12px; min-height: 52px; cursor: pointer; }
+.mpage .cvrow:hover { background: #f6f8fd; }
+.mpage .cvrow .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mpage .cvrow .nm b { font-weight: 400; font-size: 16px; }
+.mpage .cvrow .nm small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mpage .cvrow.u .nm b { font-weight: 700; }
+.mpage .cvrow.u .nm small { color: #1b1f2a; font-weight: 600; }
+.mpage .cnt { font-style: normal; background: #D93025; color: #fff; font-size: 13px; font-weight: 600; border-radius: 10px; padding: 0 7px; line-height: 20px; }
+.mpage .chip { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1.5px solid var(--blue, #2A4BC8); color: var(--blue, #2A4BC8); border-radius: 999px; padding: 5px 14px 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mpage input[type=text] { border: 1px solid #dfe4f0; border-radius: 10px; padding: 10px 12px; font-size: 16px; }
+.mpage .q { background: #fff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.mpage .q form { display: flex; gap: 8px; }
+.mpage .q form input { flex: 1; }
+.chit { background: #FFE58A; color: #1b1f2a; border-radius: 3px; padding: 0 1px; }
+/* champ de recherche de Mes cartes (dans .dlg.wallet) : en ligne, sans la croix native du navigateur */
+.dlg .nsearch { flex-direction: row; align-items: center; font-size: 16px; color: inherit; }
+.nsearch input::-webkit-search-cancel-button { display: none; }
 .mcb.sm { width: 26px; height: 26px; border-radius: 7px; flex: none; }
 .mbox { display: flex; gap: 8px; align-items: flex-start; }
 .mbox > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

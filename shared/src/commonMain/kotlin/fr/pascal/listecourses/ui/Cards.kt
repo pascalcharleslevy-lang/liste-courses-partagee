@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -61,6 +66,7 @@ import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -88,6 +94,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -98,6 +109,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.pascal.listecourses.data.Brand
+import fr.pascal.listecourses.data.Categories
 import fr.pascal.listecourses.data.Cards
 import fr.pascal.listecourses.data.Colors
 import fr.pascal.listecourses.data.ListState
@@ -367,10 +379,13 @@ fun CardShowScreen(cardId: String, onClose: () -> Unit) {
     }
 }
 
-/** Portefeuille « Mes cartes » (bouton de l'écran Listes, sans ouvrir de liste). */
+/**
+ * Portefeuille « Mes cartes » : page de l'écran principal (2.7.11), avec le haut commun [top] (on lui passe les boutons
+ * de droite) et la barre du bas [bottom] ; la fiche d'une carte et le scanner restent des pages plein écran.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
+fun CardsScreen(onShow: (String) -> Unit, top: @Composable (@Composable RowScope.() -> Unit) -> Unit, bottom: @Composable () -> Unit) {
     val platform = LocalPlatform.current
     val cards by Cards.cards.collectAsState()
     var editing by remember { mutableStateOf<Pair<LoyaltyCard, Boolean>?>(null) } // (carte, nouvelle)
@@ -387,6 +402,9 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     var searching by remember { mutableStateOf(false) }
     var searchMsg by remember { mutableStateOf<String?>(null) }
     var othersClosed by remember { mutableStateOf(false) }
+    // recherche (Pascal 2026-12-12, option B) : la loupe du haut ouvre le champ, à la place du titre
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     // auto : la carte avait déjà le style de son enseigne et son magasin a changé → le nouveau logo est mis directement (2.7.2)
     fun propose(cs: List<LoyaltyCard>, all: Boolean, auto: Boolean = false) {
         if (searching) return
@@ -433,28 +451,57 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        Column(Modifier.fillMaxSize().imePadding()) {
             val sel = picking
+            val closeSearch = { searchOpen = false; query = "" }
+            if (searchOpen) SystemBack(onBack = closeSearch)
             if (sel != null) {
-                SystemBack { picking = null }
-                ScreenTop("Cartes à partager", { picking = null }, close = true)
-            } else ScreenTop("Mes cartes", onClose) {
-                if (cards.isNotEmpty()) IconButton(onClick = { picking = emptySet(); withPay = false }, modifier = Modifier.size(RowBtn)) {
-                    Icon(Icons.Filled.Share, "Partager des cartes", tint = CartBlue)
+                SystemBack(enabled = !searchOpen) { picking = null }
+                Box(Modifier.background(Color.White).windowInsetsPadding(WindowInsets.statusBars)) {
+                    if (searchOpen) SearchTop(query, { query = it }, closeSearch)
+                    else ScreenTop("Cartes à partager", { picking = null }, close = true) {
+                        if (cards.isNotEmpty()) SearchButton { searchOpen = true }
+                    }
+                }
+            } else if (searchOpen) Box(Modifier.background(Color.White).windowInsetsPadding(WindowInsets.statusBars)) {
+                SearchTop(query, { query = it }, closeSearch)
+            }
+            else top {
+                if (cards.isNotEmpty()) {
+                    SearchButton { searchOpen = true }
+                    IconButton(onClick = { picking = emptySet(); withPay = false }, modifier = Modifier.size(RowBtn)) {
+                        Icon(Icons.Filled.Share, "Partager des cartes", tint = CartBlue)
+                    }
                 }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (cards.isEmpty()) Text("Aucune carte.", fontSize = 13.sp, color = Muted)
                 val (regular, others) = remember(cards) { Cards.sections(cards) }
                 val tap: (LoyaltyCard) -> Unit = { c -> if (sel != null) picking = if (c.id in sel) sel - c.id else sel + c.id else onShow(c.id) }
-                val grid: @Composable (List<LoyaltyCard>) -> Unit = { cs -> CardGrid(cs, sel, tap) { detail = it.id } }
-                if (regular.isNotEmpty()) {
+                val q = query.trim()
+                val grid: @Composable (List<LoyaltyCard>) -> Unit = { cs -> CardGrid(cs, sel, tap, q) { detail = it.id } }
+                if (q.isNotEmpty()) {
+                    // pendant une recherche : une seule grille, sections et « Ajouter une carte » masqués
+                    val hits = (regular + others).filter { Cards.matches(it, q) }
+                    if (hits.isEmpty()) Text("Aucune carte ne contient « $q ».", fontSize = 16.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
+                    else {
+                        Text(
+                            buildAnnotatedString {
+                                withStyle(SpanStyle(color = CartBlue, fontWeight = FontWeight.Bold)) { append("${hits.size}") }
+                                append(if (hits.size > 1) " cartes contiennent « $q »" else " carte contient « $q »")
+                            },
+                            fontSize = 13.sp, color = Muted,
+                        )
+                        grid(hits)
+                    }
+                } else if (regular.isNotEmpty()) {
                     SectionHead("Utilisées régulièrement", regular.size, null)
                     grid(regular)
                     if (others.isNotEmpty()) SectionHead("Autres", others.size, othersClosed.takeIf { sel == null }) { othersClosed = !othersClosed }
                     if (!othersClosed || sel != null) grid(others)
                 } else grid(others)
-                if (sel == null) {
+                if (sel == null && q.isEmpty()) {
                 Text("AJOUTER UNE CARTE", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = CartBlue, modifier = Modifier.padding(top = 8.dp))
                 GradientButton(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.Filled.QrCodeScanner, null, tint = Color.White); Spacer(Modifier.width(8.dp))
@@ -503,6 +550,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                     Text(if (n == 0) "Partager" else "Partager $n carte" + if (n > 1) "s" else "", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
             }
+            if (!imeOpen) bottom()
         }
     }
     editing?.let { (c, n) -> CardEditDialog(c, n, imported.takeIf { n }, onSaved = onSaved) { editing = null; imported = null } }
@@ -757,12 +805,58 @@ private fun CardScanScreen(onCancel: () -> Unit, onCode: (String, String) -> Uni
 // ---------- Tuiles de Mes cartes : tri par usage et style « comme la vraie carte » ----------
 
 @Composable
-private fun CardGrid(cs: List<LoyaltyCard>, sel: Set<String>?, onClick: (LoyaltyCard) -> Unit, onDetail: (LoyaltyCard) -> Unit) {
+private fun CardGrid(cs: List<LoyaltyCard>, sel: Set<String>?, onClick: (LoyaltyCard) -> Unit, query: String = "", onDetail: (LoyaltyCard) -> Unit) {
     cs.chunked(2).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { c -> CardTile(c, sel, Modifier.weight(1f), { onClick(c) }, { onDetail(c) }) }
+            row.forEach { c -> CardTile(c, sel, Modifier.weight(1f), { onClick(c) }, { onDetail(c) }, query) }
             if (row.size == 1) Spacer(Modifier.weight(1f))
         }
+    }
+}
+
+/** Loupe du haut de Mes cartes : ouvre le champ de recherche. */
+@Composable
+private fun SearchButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.Search, "Chercher une carte", tint = CartBlue) }
+}
+
+/** Haut de Mes cartes pendant une recherche : flèche retour (ferme la recherche), champ à la place du titre, croix pour effacer. */
+@Composable
+private fun SearchTop(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Fermer la recherche", tint = CartBlue) }
+        OutlinedTextField(
+            query, onQuery, singleLine = true, modifier = Modifier.weight(1f).padding(end = 8.dp).focusRequester(focus),
+            placeholder = { Text("Magasin ou numéro") },
+            leadingIcon = { Icon(Icons.Filled.Search, null, tint = CartBlue) },
+            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Effacer la recherche", tint = Muted) } },
+            shape = RoundedCornerShape(12.dp),
+        )
+    }
+}
+
+/** Texte avec le passage cherché surligné (majuscules et accents ignorés ; pour un numéro, espaces ignorés). */
+private fun hitText(text: String, query: String): AnnotatedString {
+    val q = Categories.normalize(query)
+    if (q.isEmpty()) return AnnotatedString(text)
+    val n = text.map { Categories.normalize(it.toString()).firstOrNull() ?: it }.joinToString("")
+    var start = n.indexOf(q)
+    var end = start + q.length
+    if (start < 0) {
+        // numéro : on cherche sans les espaces puis on revient aux positions du texte
+        val idx = text.indices.filter { !text[it].isWhitespace() }
+        val compact = idx.map { n[it] }.joinToString("")
+        val qd = q.filterNot { it.isWhitespace() }
+        val k = if (qd.isEmpty()) -1 else compact.indexOf(qd)
+        if (k < 0) return AnnotatedString(text)
+        start = idx[k]; end = idx[k + qd.length - 1] + 1
+    }
+    return buildAnnotatedString {
+        append(text.substring(0, start))
+        withStyle(SpanStyle(background = Color(0xFFFFE58A), color = Color(0xFF1B1F2A))) { append(text.substring(start, end)) }
+        append(text.substring(end))
     }
 }
 
@@ -791,7 +885,7 @@ private fun brandLogo(c: LoyaltyCard): androidx.compose.ui.graphics.ImageBitmap?
 }
 
 @Composable
-private fun CardTile(c: LoyaltyCard, sel: Set<String>?, modifier: Modifier, onClick: () -> Unit, onDetail: () -> Unit) {
+private fun CardTile(c: LoyaltyCard, sel: Set<String>?, modifier: Modifier, onClick: () -> Unit, onDetail: () -> Unit, query: String = "") {
     val on = sel?.contains(c.id) ?: true
     val logo = brandLogo(c)
     val ink = cardInk(c)
@@ -799,16 +893,19 @@ private fun CardTile(c: LoyaltyCard, sel: Set<String>?, modifier: Modifier, onCl
         modifier.height(92.dp).clip(RoundedCornerShape(14.dp)).background(cardColor(c).copy(alpha = if (on) 1f else 0.5f)).cardEdge(c, RoundedCornerShape(14.dp))
             .clickable(onClickLabel = if (sel != null) "Cocher la carte ${c.store}" else "Montrer la carte ${c.store}", onClick = onClick).padding(10.dp),
     ) {
-        val sub = when { c.code.isNotEmpty() -> "…" + c.code.takeLast(4); c.photo -> "Photo"; else -> "" }
+        // recherche par numéro : le numéro entier est montré (le passage trouvé surligné), sinon les 4 derniers chiffres
+        val byCode = query.isNotBlank() && c.code.isNotEmpty() && !Categories.normalize(c.store).contains(Categories.normalize(query))
+        val sub = when { byCode -> hitText(c.code, query); c.code.isNotEmpty() -> AnnotatedString("…" + c.code.takeLast(4)); c.photo -> AnnotatedString("Photo"); else -> AnnotatedString("") }
+        val name = hitText(c.store.ifEmpty { "Carte" }, query)
         if (logo != null) {
             // comme la vraie carte : grand logo au centre, nom du magasin en petit en haut à gauche (2.7.2), numéro en petit en bas
-            Text(c.store, color = ink.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart).padding(end = 34.dp))
+            Text(name, color = ink.copy(alpha = 0.9f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.TopStart).padding(end = 34.dp))
             Image(logo, c.store, contentScale = ContentScale.Fit, modifier = Modifier.align(Alignment.Center).padding(top = 8.dp).size(48.dp).clip(RoundedCornerShape(10.dp)))
             Text(sub, color = ink.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomStart))
         } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.Top) {
                 if (Stores.find(c.store) != null) { StoreLogo(c.store, 26.dp) {}; Spacer(Modifier.width(6.dp)) }
-                Text(c.store.ifEmpty { "Carte" }, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(name, color = ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(30.dp))
             }
             Text(sub, color = ink.copy(alpha = 0.85f), fontSize = 11.sp)

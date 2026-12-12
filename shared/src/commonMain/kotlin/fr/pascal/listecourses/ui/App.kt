@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AssistChip
@@ -247,6 +248,10 @@ fun App() {
     var tabKey by rememberSaveable { mutableStateOf(Tab.LISTS.key) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var chatItem by rememberSaveable { mutableStateOf<String?>(null) }
+    // 2.7.11 (Pascal) : écran principal à 4 pages (Listes, Mes cartes, PC, Messagerie) qu'on change par la barre du bas,
+    // comme des onglets ; conversation ouverte dans la page Messagerie
+    var homeKey by rememberSaveable { mutableStateOf("lists") }
+    var msgList by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
 
     val list = lists.firstOrNull { it.id == currentId }
@@ -254,7 +259,7 @@ fun App() {
     // Note (2.6.4) : pas d'onglets, la note s'ouvre en page sur l'écran Listes
     val noteOpen = list?.isNote == true && rawTab != Tab.LISTS
     val tab = if (noteOpen) Tab.LISTS else rawTab
-    fun open(id: String) { currentId = id; tabKey = Tab.SHOP.key; chatOpen = false }
+    fun open(id: String) { currentId = id; tabKey = Tab.SHOP.key; chatOpen = false; homeKey = "lists" }
 
     LaunchedEffect(list == null, currentId) {
         if (currentId != null && list == null) { currentId = null; tabKey = Tab.LISTS.key }
@@ -358,27 +363,15 @@ fun App() {
         askBackupPw = false
         updScope.launch { fr.pascal.listecourses.data.Backup.backupNow(auto = true) }
     }
-    var pcOpen by rememberSaveable { mutableStateOf(false) }
     val pcLinked by fr.pascal.listecourses.data.PcLink.linked.collectAsState()
     LaunchedEffect(pcLinked) {
         pcLinked?.let { fr.pascal.listecourses.data.PcLink.linked.value = null; snackbar.showSnackbar("PC relié ($it).") }
     }
-    if (pcOpen) {
-        SystemBack { pcOpen = false }
-        PcScreen(onClose = { pcOpen = false })
-        return
-    }
     // carte de fidélité en plein écran (caisse) et portefeuille « Mes cartes »
     var showCard by rememberSaveable { mutableStateOf<String?>(null) }
-    var walletOpen by rememberSaveable { mutableStateOf(false) }
     showCard?.let { id ->
         SystemBack { showCard = null }
         CardShowScreen(id, onClose = { showCard = null })
-        return
-    }
-    if (walletOpen) {
-        SystemBack { walletOpen = false }
-        CardsScreen(onClose = { walletOpen = false }, onShow = { showCard = it })
         return
     }
 
@@ -425,6 +418,30 @@ fun App() {
                 TopCounter(lists.count { it.isNote && Repo.noteUnread(it, notesRead) }, "à lire")
             }
             ListsScreen(lists, null, onOpen = { open(it) }, notesOnly = true)
+        }
+        return
+    }
+
+    // 2.7.11 : pages Mes cartes, PC et Messagerie de l'écran principal : même haut (« ListUp · page ») et même barre du bas
+    // que Listes, sans fenêtre ni flèche ; le retour du téléphone ramène sur Listes (puis quitte l'appli)
+    if ((tab == Tab.LISTS || list == null) && homeKey != "lists") {
+        SystemBack { if (homeKey == "msg" && msgList != null) msgList = null else homeKey = "lists" }
+        val bar: @Composable () -> kotlin.Unit = {
+            HomeBar(homeKey, lists) { k -> if (k == "msg" && homeKey == "msg") msgList = null; homeKey = k }
+        }
+        val onLogo = { aboutOpen = true }
+        when (homeKey) {
+            "cards" -> CardsScreen(
+                onShow = { showCard = it },
+                top = { actions -> HomeTop("Mes cartes", onLogo, actions) },
+                bottom = bar,
+            )
+            "pc" -> HomeFrame({ HomeTop("Relier un PC", onLogo) }, bar, snackbar) { PcScreen() }
+            else -> HomeFrame({ HomeTop("Messagerie", onLogo) }, bar, snackbar) {
+                val ml = lists.firstOrNull { it.id == msgList }
+                if (ml != null) ChatScreen(ml, null, onClose = { msgList = null }, onAll = { msgList = null })
+                else ConversationsPage(lists) { msgList = it }
+            }
         }
         return
     }
@@ -481,8 +498,9 @@ fun App() {
             )
         },
         bottomBar = {
+            if (tab == Tab.LISTS || list == null) HomeBar(homeKey, lists) { k -> msgList = null; homeKey = k }
             // Barre fine : à peine plus haute que les icônes.
-            Column(Modifier.background(Color(0xFFF4F6FB))) {
+            else Column(Modifier.background(Color(0xFFF4F6FB))) {
                 HorizontalDivider(color = Color(0xFFE1E5EE))
                 Row(
                     Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(44.dp),
@@ -519,39 +537,6 @@ fun App() {
                                     .background(CartBlue, RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
                             )
                         }
-                    }
-                    if (home) {
-                        val seenNow by Repo.seen.collectAsState()
-                        Box(Modifier.weight(1f).fillMaxSize().clickable(onClickLabel = "Mes cartes de fidélité") { walletOpen = true }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.CreditCard, "Mes cartes de fidélité", tint = CartBlue, modifier = Modifier.size(24.dp))
-                        }
-                        Box(Modifier.weight(1f).fillMaxSize().clickable(onClickLabel = "Relier un PC") { pcOpen = true }, contentAlignment = Alignment.Center) {
-                            Icon(Icons.Filled.Computer, "Relier un PC", tint = CartBlue, modifier = Modifier.size(24.dp))
-                        }
-                        Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                        // page Listes : messages non lus de toutes les listes, puis choix de la liste
-                        var pick by remember { mutableStateOf(false) }
-                        val unread = lists.associate { it.id to Repo.unread(it, seenNow).size }
-                        val total = unread.values.sum()
-                        IconButton(onClick = { if (lists.isNotEmpty()) pick = true }) {
-                            BadgedBox(badge = { if (total > 0) Badge(containerColor = Color(0xFFD93025)) { Text("$total", color = Color.White) } }) {
-                                Icon(Icons.Filled.QuestionAnswer, "Messages de toutes les listes", tint = CartBlue)
-                            }
-                        }
-                        DropdownMenu(expanded = pick, onDismissRequest = { pick = false }) {
-                            val withMsg = lists.filter { it.questions.isNotEmpty() }
-                                .sortedWith(compareByDescending<ListState> { unread[it.id] ?: 0 }.thenByDescending { l -> l.questions.maxOfOrNull { it.at } ?: 0L })
-                            if (withMsg.isEmpty()) DropdownMenuItem(text = { Text("Aucun message pour l’instant") }, onClick = { pick = false }, enabled = false)
-                            withMsg.forEach { l ->
-                                val n = unread[l.id] ?: 0
-                                DropdownMenuItem(
-                                    text = { Text(Repo.displayName(l) + if (n > 0) "  ·  $n non lu" + (if (n > 1) "s" else "") else "", fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal) },
-                                    leadingIcon = { Icon(kindIcon(l.kindKey), null, tint = CartBlue) },
-                                    onClick = { pick = false; currentId = l.id; chatItem = null; chatOpen = true },
-                                )
-                            }
-                        }
-                    }
                     }
                 }
             }
@@ -2430,7 +2415,7 @@ private fun aboutLine(list: ListState, x: Item): String =
     else "Pour ${x.name} · ${formatQty(x.qty, x.unit)}"
 
 @Composable
-private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.Unit) {
+private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.Unit, onAll: (() -> kotlin.Unit)? = null) {
     val item = list.item(itemId)
     val prefix = item?.let { aboutLine(list, it) + " : " } ?: ""
     var text by remember(itemId) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(prefix, androidx.compose.ui.text.TextRange(prefix.length))) }
@@ -2439,18 +2424,22 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
     // Ouvrir la messagerie = tout est lu ; on encadre ce qui était nouveau à l'ouverture.
     val wasUnread = remember { Repo.unread(list).map { it.first }.toSet() }
     LaunchedEffect(list) { Repo.markSeen(list) }
-    Scaffold(topBar = {
-        TopAppBar(
-            navigationIcon = { IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue) } },
-            title = {
-                Column {
-                    Text("Messages", fontWeight = FontWeight.SemiBold)
-                    Text(if (item != null) "Nouvelle question sur « ${item.name} »" else "${Repo.displayName(list)} · questions générales", fontSize = 13.sp)
+    // 2.7.11 : dans la page Messagerie de l'écran principal ([onAll] non nul), pas de barre du haut ni de flèche :
+    // une puce « Toutes les conversations » et le nom de la liste
+    val body: @Composable (PaddingValues) -> kotlin.Unit = { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().then(if (onAll == null) Modifier.imePadding() else Modifier)) {
+            if (onAll != null) Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    onClick = onAll, shape = RoundedCornerShape(50), color = Color.White, border = BorderStroke(1.5.dp, CartBlue),
+                ) {
+                    Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.QuestionAnswer, null, tint = CartBlue, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Toutes les conversations", color = CartBlue, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
                 }
-            },
-        )
-    }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+                Text(Repo.displayName(list), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (list.questions.isEmpty()) item { Text("Aucune question.") }
                 items(list.questions.reversed(), key = { it.id }) { q ->
@@ -2488,12 +2477,24 @@ private fun ChatScreen(list: ListState, itemId: String?, onClose: () -> kotlin.U
                 OkButton(onClick = {
                     if (text.text.isNotBlank() && text.text.trim() != prefix.trim()) {
                         Repo.ask(list.id, text.text.trim(), itemId)
-                        onClose()
+                        if (onAll == null) onClose() else text = androidx.compose.ui.text.input.TextFieldValue("")
                     }
                 }) { Text("Envoyer") }
             }
         }
     }
+    if (onAll != null) body(PaddingValues(0.dp))
+    else Scaffold(topBar = {
+        TopAppBar(
+            navigationIcon = { IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = CartBlue) } },
+            title = {
+                Column {
+                    Text("Messages", fontWeight = FontWeight.SemiBold)
+                    Text(if (item != null) "Nouvelle question sur « ${item.name} »" else "${Repo.displayName(list)} · questions générales", fontSize = 13.sp)
+                }
+            },
+        )
+    }) { pad -> body(pad) }
 }
 
 // ---------------------------------------------------------------- Icônes maison
@@ -3152,5 +3153,118 @@ private fun NotePage(list: ListState?, onClose: () -> kotlin.Unit, onChat: () ->
         // 2.7.10 (Pascal) : la barre n'est là que quand le clavier est ouvert
         val imeOpen = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
         NoteFormatBar(tv, visible = imeOpen) { tv = it; runCatching { focus.requestFocus() } }
+    }
+}
+
+// ---------------------------------------------------------------- Écran principal : 4 pages (2.7.11)
+
+/** Haut commun des pages de l'écran principal : logo (À propos), « ListUp », nom de la page en petit, boutons à droite. */
+@Composable
+internal fun HomeTop(page: String?, onLogo: () -> kotlin.Unit, actions: @Composable RowScope.() -> kotlin.Unit = {}) {
+    TopAppBar(
+        navigationIcon = {
+            Image(
+                painterResource(Res.drawable.logo_synclist), "ListUp",
+                modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(34.dp).clip(RoundedCornerShape(9.dp)).clickable { onLogo() },
+            )
+        },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("ListUp", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (page != null) Text(
+                    "  ·  $page", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        actions = actions,
+    )
+}
+
+/** Barre du bas de l'écran principal : Listes, Mes cartes, PC, Messagerie (pastille rouge = non lus de toutes les listes). */
+@Composable
+private fun HomeBar(page: String, lists: List<ListState>, onPage: (String) -> kotlin.Unit) {
+    val seenNow by Repo.seen.collectAsState()
+    val unread = lists.sumOf { Repo.unread(it, seenNow).size }
+    Column(Modifier.background(Color(0xFFF4F6FB))) {
+        HorizontalDivider(color = Color(0xFFE1E5EE))
+        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(
+                Triple("lists", Icons.Filled.Folder, "Listes"),
+                Triple("cards", Icons.Filled.CreditCard, "Mes cartes de fidélité"),
+                Triple("pc", Icons.Filled.Computer, "Relier un PC"),
+                Triple("msg", Icons.Filled.QuestionAnswer, "Messagerie de toutes les listes"),
+            ).forEach { (k, icon, label) ->
+                val on = k == page
+                Box(Modifier.weight(1f).fillMaxSize().clickable(onClickLabel = label) { onPage(k) }, contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(width = 46.dp, height = 32.dp).background(if (on) Color(0xFFE4E9FA) else Color.Transparent, RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, label, modifier = Modifier.size(24.dp), tint = if (on) CartBlue else Color(0xFF5B6276))
+                    }
+                    if (k == "msg" && unread > 0) Text(
+                        "$unread", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        modifier = Modifier.align(Alignment.TopCenter).padding(start = 26.dp, top = 1.dp)
+                            .background(Color(0xFFD93025), RoundedCornerShape(8.dp)).padding(horizontal = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Cadre d'une page de l'écran principal : haut commun, contenu, barre du bas (cachée quand le clavier est ouvert). */
+@Composable
+private fun HomeFrame(top: @Composable () -> kotlin.Unit, bar: @Composable () -> kotlin.Unit, snackbar: SnackbarHostState, content: @Composable () -> kotlin.Unit) {
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Column(Modifier.fillMaxSize().background(Color(0xFFEEF1F8)).imePadding()) {
+        top()
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            content()
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+        }
+        if (!imeOpen) bar()
+    }
+}
+
+/** Page Messagerie : une ligne par liste (partagée ou avec des messages), non lues d'abord ; une touche ouvre la conversation. */
+@Composable
+private fun ConversationsPage(lists: List<ListState>, onOpen: (String) -> kotlin.Unit) {
+    val seenNow by Repo.seen.collectAsState()
+    val me = Repo.name.value
+    fun who(w: String) = if (w == me) "Vous" else w
+    val rows = lists.filter { it.questions.isNotEmpty() || isShared(it) }.map { l ->
+        val msgs = l.questions.flatMap { q -> listOf(Triple(q.at, q.who, q.text)) + q.answers.map { Triple(it.at, it.who, it.text) } }
+        val last = msgs.maxByOrNull { it.first }
+        Triple(l, Repo.unread(l, seenNow).size, last)
+    }.sortedWith(compareByDescending<Triple<ListState, Int, Triple<Long, String, String>?>> { it.second }.thenByDescending { it.third?.first ?: 0L })
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (rows.isEmpty()) item { Text("Aucune conversation. Les messages des listes partagées arrivent ici.", fontSize = 13.sp, color = Color(0xFF5D6680)) }
+        items(rows, key = { it.first.id }) { (l, n, last) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).clickable { onOpen(l.id) }
+                    .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(kindIcon(l.kindKey), null, tint = CartBlue, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Repo.displayName(l), fontSize = 16.sp, fontWeight = if (n > 0) FontWeight.Bold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        last?.let { "${who(it.second)} : ${it.third}" } ?: "Aucun message",
+                        fontSize = 13.sp, color = if (n > 0) Color(0xFF1B1F2A) else Color(0xFF5D6680),
+                        fontWeight = if (n > 0) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (n > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "$n", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.background(Color(0xFFD93025), RoundedCornerShape(10.dp)).padding(horizontal = 7.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
     }
 }
