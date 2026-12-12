@@ -53,6 +53,9 @@ actual inline fun <T> locked(lock: Any, block: () -> T): T = block()
 
 actual val IoDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default
 
+// iPhone en pause : pas de statut détaillé, 200 si la page a été lue, sinon « pas de réseau ».
+actual fun httpGet(url: String, userAgent: String): HttpReply = httpGetText(url, userAgent)?.let { HttpReply(200, it) } ?: HttpReply(-1, null)
+
 actual fun httpGetText(url: String, userAgent: String): String? {
     // Lecture simple et bloquante (appelée hors du fil de l'interface).
     val u = platform.Foundation.NSURL.URLWithString(url) ?: return null

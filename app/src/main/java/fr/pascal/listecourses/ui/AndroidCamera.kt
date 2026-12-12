@@ -9,6 +9,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
@@ -63,6 +65,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import android.util.Size
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -86,7 +89,10 @@ internal object Torch {
 
 @Composable
 internal fun CameraView(active: Boolean, onCode: (String) -> Unit, qr: Boolean = false) =
-    CameraView(active, qr = qr, all = false) { onCode(it.text) }
+    CameraView(active, qr = qr, all = false) {
+        // 2.7.11 : un UPC-E (8 chiffres compressés) est déplié en UPC-A, la forme que connaissent les bases
+        onCode(if (it.barcodeFormat == BarcodeFormat.UPC_E) ProductLookup.upcEtoA(it.text) ?: it.text else it.text)
+    }
 
 /** [all] : tous les formats (cartes de fidélité : EAN, Code 128, Code 39, ITF, QR, PDF417, Aztec, DataMatrix…). */
 @Composable
@@ -112,6 +118,9 @@ internal fun CameraView(active: Boolean, qr: Boolean, all: Boolean, onResult: (R
             )
         }
     }
+    // 2.7.11 : produits (EAN/UPC) : on ne garde un code qu'après 2 lectures identiques (évite un mauvais numéro)
+    val product = !all && !qr
+    val last = remember { Ref<Pair<String, Long>?>(null) }
     val currentActive = rememberUpdated(active)
     val currentOnCode = rememberUpdated(onResult)
     val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
@@ -120,10 +129,23 @@ internal fun CameraView(active: Boolean, qr: Boolean, all: Boolean, onResult: (R
         future.addListener({
             val provider = future.get()
             val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+            // 2.7.11 : image analysée en 1280×720 (640×480 par défaut) : les barres fines se lisent mieux
+            val analysis = ImageAnalysis.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder().setResolutionStrategy(
+                        ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+                    ).build(),
+                )
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
             analysis.setAnalyzer(executor) { img ->
-                val c = if (currentActive.value) decode(reader, img) else null
+                var c = if (currentActive.value) decode(reader, img, centre = product) else null
                 img.close()
+                if (c != null && product) {
+                    val now = System.currentTimeMillis()
+                    val prev = last.value
+                    if (prev == null || prev.first != c.text || now - prev.second > 1500) { last.value = c.text to now; c = null }
+                    else last.value = null
+                }
                 if (c != null) previewView.post { if (currentActive.value) currentOnCode.value(c) }
             }
             runCatching {
@@ -146,16 +168,18 @@ private class Ref<T>(var value: T)
 private fun <T> rememberUpdated(v: T): Ref<T> = remember { Ref(v) }.also { it.value = v }
 
 /** Lecture du code dans l'image (plan de luminance), à l'endroit puis tourné d'un quart de tour. */
-private fun decode(reader: MultiFormatReader, img: ImageProxy): Result? {
+private fun decode(reader: MultiFormatReader, img: ImageProxy, centre: Boolean = false): Result? {
     val plane = img.planes[0]
-    val w = img.width
-    val h = img.height
     val stride = plane.rowStride
+    // 2.7.11 : pour les produits, seulement le carré central (il contient le cadre de visée) : lecture plus rapide
+    val (x0, y0, w, h) = if (centre && img.width > img.height) listOf((img.width - img.height) / 2, 0, img.height, img.height)
+        else if (centre && img.height > img.width) listOf(0, (img.height - img.width) / 2, img.width, img.width)
+        else listOf(0, 0, img.width, img.height)
     val buf = plane.buffer
     buf.rewind()
     val data = ByteArray(w * h)
     for (y in 0 until h) {
-        buf.position(y * stride)
+        buf.position((y + y0) * stride + x0)
         buf.get(data, y * w, w)
     }
     fun tryDecode(bytes: ByteArray, bw: Int, bh: Int): Result? = try {

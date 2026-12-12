@@ -1306,46 +1306,82 @@
     } catch { return null; }
   }
 
-  // produits : toutes les bases gratuites en direct (comme ProductLookup.kt), résultat toujours à confirmer
-  const OPEN_FACTS = [["Open Food Facts", "https://world.openfoodfacts.org"], ["Open Beauty Facts", "https://world.openbeautyfacts.org"], ["Open Pet Food Facts", "https://world.openpetfoodfacts.org"], ["Open Products Facts", "https://world.openproductsfacts.org"]];
+  // produits (comme ProductLookup.kt, 2.7.11) : Open Food/Beauty/Pet Food/Products Facts = UNE seule base,
+  // donc UNE demande par scan (15 lectures/min autorisées), nouvel essai si saturé ; UPCitemdb seulement si rien.
+  const OFF = "Open Food Facts", UPC = "UPCitemdb";
+  const BASE_TITLE = { [OFF]: "Open Food Facts (aliments, beauté, animaux, objets)", [UPC]: UPC };
+  const ANSWER = { found: "trouvé", unknown: "inconnu", empty: "fiche sans nom", busy: "serveur saturé", limit: "limite du jour atteinte", offline: "pas de réseau", error: "ne répond pas", skipped: "pas nécessaire" };
+  const OFF_FIELDS = "product_type,product_name_fr,product_name,generic_name_fr,generic_name,product_name_en,abbreviated_product_name_fr,abbreviated_product_name,brands,quantity,categories_tags";
   function parseQty(s) {
     const all = [...String(s || "").matchAll(/(\d+(?:[.,]\d+)?)\s*(kg|g|mg|l|cl|ml|dl)\b/gi)]; const m = all.pop(); if (!m) return [1, "piece"];
     const n = parseFloat(m[1].replace(",", ".")); if (!(n > 0)) return [1, "piece"];
     return ({ kg: [n, "kg"], g: [n / 1000, "kg"], mg: [n / 1e6, "kg"], l: [n, "l"], dl: [n / 10, "l"], cl: [n / 100, "l"], ml: [n / 1000, "l"] })[m[2].toLowerCase()];
   }
+  function upcEtoA(e) {
+    if (!/^\d{8}$/.test(e)) return null; const s = e[0], m = e.slice(1, 7);
+    const body = "012".includes(m[5]) ? m[0] + m[1] + m[5] + "0000" + m[2] + m[3] + m[4] : m[5] === "3" ? m.slice(0, 3) + "00000" + m[3] + m[4] : m[5] === "4" ? m.slice(0, 4) + "00000" + m[4] : m.slice(0, 5) + "0000" + m[5];
+    const a = s + body + e[7]; return eanOk(a) ? a : null;
+  }
+  async function getJson(url) {
+    try { const r = await fetch(url, { headers: { Accept: "application/json" } }); let j = null; try { j = await r.json(); } catch {} return { code: r.status, j }; }
+    catch { return { code: navigator.onLine === false ? -1 : 0, j: null }; } // 0 : refusé par le navigateur ou le PC
+  }
+  function offProduct(code, j) {
+    const p = j && j.product; if (!p) return null;
+    const brand = String(p.brands || "").split(",")[0].trim();
+    const name = ["product_name_fr", "product_name", "generic_name_fr", "generic_name", "product_name_en", "abbreviated_product_name_fr", "abbreviated_product_name"].map(k => String(p[k] || "").trim()).find(Boolean) || brand;
+    if (!name) return null;
+    const label = ({ beauty: "Open Beauty Facts", petfood: "Open Pet Food Facts", product: "Open Products Facts" })[p.product_type] || OFF;
+    const [q, u] = parseQty(p.quantity);
+    return { code, name, brand: name === brand ? "" : brand, qty: q, unit: u, source: label };
+  }
   async function lookup(code, onBase) {
+    code = String(code).trim().replace(/\D/g, "") || String(code).trim();
     const known = lists().map(l => l.products[code]).find(Boolean);
-    const jobs = OPEN_FACTS.map(([label, base]) => fetch(`${base}/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_fr,brands,quantity`).then(r => r.ok ? r.json() : null).then(j => {
-      const p = j && j.status === 1 && j.product; const name = p && String(p.product_name_fr || p.product_name || "").trim();
-      const r = name ? (([q, u]) => ({ code, name, brand: String(p.brands || "").split(",")[0].trim(), qty: q, unit: u, source: label }))(parseQty(p.quantity)) : null;
-      onBase(label, r); return r;
-    }).catch(() => { onBase(label, null); return null; }));
-    jobs.push(fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(code)}`).then(r => r.ok ? r.json() : null).then(j => {
-      const it = j && j.items && j.items[0]; const t = it && String(it.title || "").trim();
-      const r = t ? (([q, u]) => ({ code, name: t, brand: String(it.brand || "").trim(), qty: q, unit: u, source: "UPCitemdb" }))(parseQty(it.size)) : null;
-      onBase("UPCitemdb", r); return r;
-    }).catch(() => { onBase("UPCitemdb", null); return null; }));
-    const found = [known && Object.assign({}, known, { source: (known.source || "") + " (déjà scanné)" }), ...(await Promise.all(jobs))].filter(Boolean);
-    const seen = new Set(); return found.filter(p => { const k = (p.name.trim() + "|" + p.brand.trim()).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+    const url = `https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(code)}?product_type=all&lc=fr&fields=${OFF_FIELDS}`;
+    let r = await getJson(url);
+    if (r.code === 429 || r.code === 503) { await new Promise(ok => setTimeout(ok, 2500)); r = await getJson(url); }
+    const off = r.code === 200 ? offProduct(code, r.j) : null;
+    const offA = r.code === 200 ? (off ? "found" : "empty") : r.code === 404 ? "unknown" : (r.code === 429 || r.code === 503) ? "busy" : r.code === -1 ? "offline" : "error";
+    onBase(OFF, offA, off);
+    let upc = null;
+    if (off) onBase(UPC, "skipped", null);
+    else {
+      const u = await getJson(`https://api.upcitemdb.com/prod/trial/lookup?upc=${encodeURIComponent(code)}`);
+      const it = u.code === 200 && u.j && u.j.items && u.j.items[0]; const t = it && String(it.title || "").trim();
+      upc = t ? (([q, un]) => ({ code, name: t, brand: String(it.brand || "").trim(), qty: q, unit: un, source: UPC }))(parseQty(it.size)) : null;
+      onBase(UPC, upc ? "found" : (u.code === 200 || u.code === 404 || u.code === 400) ? "unknown" : u.code === 429 ? "limit" : u.code === 503 ? "busy" : u.code === -1 ? "offline" : "error", upc);
+    }
+    const found = [known && Object.assign({}, known, { source: (known.source || "") + " (déjà scanné)" }), off, upc].filter(Boolean);
+    const seen = new Set(); return { found: found.filter(p => { const k = (p.name.trim() + "|" + p.brand.trim()).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }), offA };
   }
   /** Scanner un produit : code → bases → choix à confirmer → cb(produit) ; « retour à la saisie manuelle » partout. */
   function scanProduct(cb) {
-    scanCode("Scanner un code-barres", async code => {
-      const bases = [...OPEN_FACTS.map(b => b[0]), "UPCitemdb"];
-      const d = overlay(`<h2>Code ${esc(code)}</h2><div id="bs">${bases.map(b => `<div class="bline" data-b="${esc(b)}"><span>${esc(b)}</span><small>…</small></div>`).join("")}</div>
-        <div class="acts"><button class="btn-line" data-x="manual">Retour à la saisie manuelle</button></div>`);
-      d.addEventListener("click", e => { if (e.target.closest("[data-x='manual']")) d.close(); });
-      const found = await lookup(code, (b, r) => { const el = d.querySelector(`[data-b="${CSS.escape(b)}"] small`); if (el) el.textContent = r ? "trouvé" : "rien"; });
-      if (!document.body.contains(d)) return;
-      d.innerHTML = `<h2>${found.length ? (found.length > 1 ? "Quel produit ?" : "Est-ce ce produit ?") : "Produit inconnu"}</h2>
-        ${found.map((p, i) => `<button class="pick" data-i="${i}"><b>${esc(p.name)}</b><small>${esc([p.brand, formatQty(p.qty, p.unit), p.source].filter(Boolean).join(" · "))}</small></button>`).join("")}
-        ${found.length ? "" : `<div class="muted">Aucune base ne connaît ce code. Saisissez le produit : il sera retenu pour la prochaine fois.</div>`}
-        <div class="acts"><button class="btn-line" data-x="manual">Retour à la saisie manuelle</button></div>`;
+    scanCode("Scanner un code-barres", async (code0, fmt) => {
+      const code = fmt === "UPC_E" ? (upcEtoA(code0) || code0) : code0; // UPC-E déplié en UPC-A (2.7.11)
+      const d = overlay("");
       d.addEventListener("click", e => {
         const b = e.target.closest("button"); if (!b) return;
+        if (b.dataset.x === "retry") run();
         if (b.dataset.i) { d.close(); cb(found[+b.dataset.i]); }
         if (b.dataset.x === "manual") { d.close(); if (!found.length) cb({ code, name: "", brand: "", qty: 1, unit: "piece", source: "saisie" }); }
       });
+      let found = [];
+      async function run() {
+        found = [];
+        d.innerHTML = `<h2>Recherche du code ${esc(code)}</h2><div id="bs">${[OFF, UPC].map(b => `<div class="bline" data-b="${esc(b)}"><span>${esc(BASE_TITLE[b])}</span><small>en cours</small></div>`).join("")}</div>
+          <div class="acts"><button class="btn-line" data-x="manual">Retour à la saisie manuelle</button></div>`;
+        const res = await lookup(code, (b, a) => { const el = d.querySelector(`[data-b="${CSS.escape(b)}"] small`); if (el) el.textContent = ANSWER[a]; });
+        if (!document.body.contains(d)) return;
+        found = res.found;
+        const noAnswer = !found.length && ["busy", "offline", "error"].includes(res.offA);
+        d.innerHTML = `<h2>${found.length ? (found.length > 1 ? "Quel produit ?" : "Est-ce ce produit ?") : noAnswer ? "Pas de réponse" : "Produit inconnu"}</h2>
+          ${found.map((p, i) => `<button class="pick" data-i="${i}"><b>${esc(p.name)}</b><small>${esc([p.brand, formatQty(p.qty, p.unit), p.source].filter(Boolean).join(" · "))}</small></button>`).join("")}
+          ${found.length ? "" : noAnswer ? `<div class="muted">Les bases n’ont pas pu répondre (Open Food Facts : ${esc(ANSWER[res.offA])}). Réessayez dans un moment ou saisissez le produit.</div>`
+            : `<div class="muted">Aucune base ne connaît ce code. Saisissez le produit : il sera retenu pour la prochaine fois.</div>`}
+          <div class="acts">${noAnswer ? `<button class="btn-line" data-x="retry">Réessayer</button>` : ""}<button class="btn-line" data-x="manual">${found.length ? "Retour à la saisie manuelle" : "Saisir à la main"}</button></div>`;
+      }
+      run();
     });
   }
 
