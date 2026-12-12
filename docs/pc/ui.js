@@ -720,11 +720,11 @@
       if (L.kind === "ol") add("num", L.start, L.start + L.len);
     }
     for (const x of P.spans) add({ b: "b", i: "i", u: "u", s: "st", h: "hl", a: "ln" }[x.k], x.s, x.e);
-    for (const [s, e] of P.marks) add("mk", s, e);
+    for (const [s, e] of P.marks.concat(P.empties)) add("mk", s, e);
     if (q) hitsIn(t, q).forEach(k => add(k === cur ? "qc" : "q", k, k + String(q).trim().length));
     let out = "", i = 0;
     while (i < n) {
-      if (pre.has(i)) { const [c, g, len] = pre.get(i); out += `<span class="pre ${c}" data-g="${g}">${esc(t.slice(i, i + len))}</span>`; i += len; continue; }
+      if (pre.has(i)) { const [c, g, len] = pre.get(i); out += `<span class="pre ${c}" data-g="${g}" data-at="${i}">${esc(t.slice(i, i + len))}</span>`; i += len; continue; }
       const key = cls[i].join(" "); let j = i + 1;
       while (j < n && !pre.has(j) && cls[j].join(" ") === key) j++;
       out += key ? `<span class="${key}">${esc(t.slice(i, j))}</span>` : esc(t.slice(i, j));
@@ -747,11 +747,16 @@
     }
     function draw(s, e) { el.innerHTML = mdSpans(t, q, -1, true); el.classList.toggle("empty", !t); if (s != null) select(s, e); bar.querySelectorAll("button[data-f]").forEach(b => b.classList.toggle("on", !!onNow[b.dataset.k])); }
     let onNow = {};
-    const refresh = () => { const [s, e] = getSel(); onNow = MD.active(t, s, e); bar.querySelectorAll("button[data-f]").forEach(b => b.classList.toggle("on", !!onNow[b.dataset.k])); };
+    const refresh = () => {
+      const [s, e] = getSel();
+      // curseur parti ailleurs : une mise en forme en attente (« **** ») est retirée
+      const f = MD.tidy(t, s, e); if (f.t !== t) { t = f.t; onNow = MD.active(t, f.s, f.e); draw(f.s, f.e); return; }
+      onNow = MD.active(t, s, e); bar.querySelectorAll("button[data-f]").forEach(b => b.classList.toggle("on", !!onNow[b.dataset.k])); };
     function apply(r, keep) {
       if (!keep) { undo.push([t, ...getSel()]); if (undo.length > 200) undo.shift(); redo = []; }
       t = r.t; if (t && t[0] !== t[0].toUpperCase()) t = cap(t);
-      onNow = MD.active(t, r.s, r.e); draw(r.s, r.e);
+      const f = MD.fix(t, r.s, r.e); t = f.t;
+      onNow = MD.active(t, f.s, f.e); draw(f.s, f.e);
     }
     const BTN = [["b", "fbold", "Gras (Ctrl+B)"], ["i", "fital", "Italique (Ctrl+I)"], ["u", "funder", "Souligné (Ctrl+U)"], ["s", "fstrike", "Barré"], null,
       ["c", "fcheck", "Liste à cocher"], ["ul", "ful", "Liste à puces"], ["ol", "fol", "Liste numérotée"], ["title", "ftitle", "Titre"], null,
@@ -786,8 +791,9 @@
     el.addEventListener("beforeinput", () => { if (!composing) { undo.push([t, ...getSel()]); if (undo.length > 200) undo.shift(); redo = []; } });
     el.addEventListener("input", () => {
       if (composing) return;
-      const [s, e] = getSel(); t = el.textContent;
+      let [s, e] = getSel(); t = el.textContent;
       if (t && t[0] !== t[0].toUpperCase()) t = cap(t);
+      const r = MD.renumber(t, s, e); t = r.t; s = r.s; e = r.e;
       onNow = MD.active(t, s, e); draw(s, e);
     });
     el.addEventListener("keydown", e => {
@@ -795,6 +801,15 @@
       if (e.key === "Enter" && !e.shiftKey && !composing) { e.preventDefault(); const [s, en] = getSel(); apply(MD.enter(t, s, en)); return; }
       if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); const [s, en] = getSel(); apply({ t: t.slice(0, s) + "\n" + t.slice(en), s: s + 1, e: s + 1 }); return; }
       if (mod && !e.altKey && INL[k] && "biu".includes(k)) { e.preventDefault(); act(k); return; }
+      // retour arrière juste après une puce, une case… : tout le préfixe part (2.7.10)
+      if (e.key === "Backspace" && !mod) { const [s, en] = getSel(); if (s === en) { const r = MD.backspace(t, s); if (r) { e.preventDefault(); apply(r); } } return; }
+      // flèches : un caractère visible à la fois, les signes cachés sont sautés
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !e.shiftKey && !e.altKey) {
+        e.preventDefault(); const [s, en] = getSel(), dir = e.key === "ArrowRight" ? 1 : -1;
+        const p = s !== en ? (dir > 0 ? en : s) : MD.step(t, s, dir);
+        const f = MD.tidy(t, p, p); if (f.t !== t) { t = f.t; draw(f.s, f.e); } else select(p, p);
+        onNow = MD.active(t, f.s, f.e); bar.querySelectorAll("button[data-f]").forEach(b => b.classList.toggle("on", !!onNow[b.dataset.k])); return;
+      }
       if (mod && k === "z" && !e.shiftKey) { e.preventDefault(); const u = undo.pop(); if (u) { redo.push([t, ...getSel()]); t = u[0]; draw(u[1], u[2]); } return; }
       if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); const r = redo.pop(); if (r) { undo.push([t, ...getSel()]); t = r[0]; draw(r[1], r[2]); } return; }
     });
@@ -1544,7 +1559,9 @@
   async function cardDetail(id) {
     const c = S().cards.list.find(x => x.id === id); if (!c) return;
     const ph = c.photo ? await LU.cardPhoto(c.id) : null;
-    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2><button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
+    // 2.7.10 (Pascal) : l'épingle directement sur la page de la carte
+    const pinB = () => { const on = cardRegular(c); return `<button class="icon-del" data-x="pin" aria-label="${on ? "Désépingler (descendre dans Autres)" : "Épingler dans Utilisées régulièrement"}" title="${on ? "Désépingler" : "Épingler"}">${ic(on ? "pin" : "pinoff", BLUE, 24)}</button>`; };
+    const d = overlay(`<div class="dh"><h2>${esc(c.store || "Carte")}</h2>${pinB()}<button class="icon-del" data-x="x" aria-label="Fermer">${ic("x", "#4a5370", 24)}</button></div>
       ${barcodeHtml(c, false)}${c.code ? `<div class="cnum">${esc(pretty(c.code, c.format))}</div>` : ""}
       ${ph ? `<img class="cph" src="${URL.createObjectURL(ph)}" alt="Photo de la carte">` : ""}
       ${c.pay ? `<div class="pay"><span>Code de paiement</span><b id="pv">••••</b><button class="icon-del" data-x="eye" aria-label="Voir le code">${ic("eye", BLUE, 22)}</button></div>` : ""}
@@ -1555,6 +1572,7 @@
     d.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.x === "x") d.close();
+      if (b.dataset.x === "pin") { c.pin = cardRegular(c) ? -Date.now() : Date.now(); LU.cardPut(Object.assign({}, c)); b.outerHTML = pinB(); drawWallet(); return; }
       if (b.dataset.x === "eye") { shown = !shown; d.querySelector("#pv").textContent = shown ? c.pay : "••••"; b.innerHTML = ic(shown ? "eyeoff" : "eye", BLUE, 22); }
       if (b.dataset.x === "show") cardShow(c.id);
       if (b.dataset.x === "edit") { d.close(); cardEdit(c, false); }
@@ -2090,6 +2108,14 @@
     const grp = t.closest(".grp"), one = grp && grp.querySelector("[data-list]");
     return one ? kindOfList(one.dataset.list) : null;
   }
+  // page Notes (2.7.10) : une case de l'aperçu se coche sans ouvrir la note (rangée comme Google Keep)
+  app.addEventListener("click", e => {
+    const p = e.target.closest && e.target.closest(".ncard .ntx .pre.ck"); if (!p || (ui.nq || "").trim()) return;
+    e.stopPropagation(); e.preventDefault();
+    const id = p.closest(".ncard").dataset.list, L = S().lists[id], st = L && LU.state(L);
+    if (!st || isLocked(id)) return;
+    const r = MD.toggleCheck(st.text, +p.dataset.at); if (r) { LU.setNoteText(id, r.t); render(); }
+  }, true);
   // glisser-déposer : produits (ordre personnel, changement de catégorie), catégories, fichiers
   app.addEventListener("dragstart", e => {
     const r = e.target.closest && e.target.closest("[data-item],[data-catdrag],[data-list],[data-grpdrag]"); if (!r) return;

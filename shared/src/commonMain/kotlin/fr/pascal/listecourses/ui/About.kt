@@ -46,6 +46,13 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.10" to listOf(
+            "Notes : gras, italique, souligné, barré et surligné marchent comme dans Word. Sans sélection, le bouton s’applique à ce que vous tapez ensuite et un 2e appui l’arrête ; avec une sélection, il met ou retire la mise en forme.",
+            "Cases à cocher comme dans Google Keep : une case cochée descend sous les autres, décochée elle remonte. Elles se cochent aussi directement sur l’aperçu de la page Notes.",
+            "Effacer juste après une puce ou une case la retire proprement ; les listes numérotées se renumérotent seules ; le curseur saute les signes cachés.",
+            "La barre de mise en forme se cache quand le clavier est fermé.",
+            "Mes cartes : l’épingle est en haut à droite de la page de la carte.",
+        ),
         "2.7.9" to listOf(
             "Notes : barre de mise en forme fine au-dessus du clavier (elle défile au doigt) : gras, italique, souligné, barré, liste à cocher, puces, numéros, titre, surligné, lien, effacer. Les cases se cochent d’un appui. Sur PC, la même barre en haut de la feuille, et Ctrl+B, Ctrl+I, Ctrl+U.",
             "La mise en forme voyage avec la note chez tous les participants (les versions plus anciennes voient de petits signes autour des mots).",
