@@ -46,6 +46,20 @@ import org.jetbrains.compose.resources.painterResource
 /** Nouveautés de chaque version, la plus récente en premier. */
 object Changelog {
     val notes: List<Pair<String, List<String>>> = listOf(
+        "2.7.11" to listOf(
+            "Mes cartes, PC et Messagerie sont des pages de l’écran principal : même haut « ListUp · nom de la page » et même barre de 4 icônes en bas. On passe de l’une à l’autre sans fenêtre ni flèche retour.",
+            "Messagerie : les conversations de toutes les listes, non lues d’abord. La conversation s’ouvre dans la page (puce « Toutes les conversations » pour revenir).",
+            "Le retour du téléphone ramène sur Listes, puis quitte l’appli. La carte montrée en caisse reste en plein écran.",
+            "PC : Listes, Mes cartes et Messagerie en bas de la colonne de gauche ; Mes cartes et Messagerie s’affichent à droite.",
+            "Mes cartes : loupe en haut (à côté de Partager). On cherche par magasin ou par numéro ; seules les cartes qui correspondent restent affichées, avec le passage trouvé surligné. Majuscules et accents ignorés. Aussi sur le PC.",
+            "4 exemples 📘 en bleu, un de chaque type : note mode d’emploi de ListUp, To do « Préparer la soirée festive », Action liste « Projet logiciel avec IA », courses Carrefour pour la soirée. Ajoutés une fois aussi aux téléphones déjà installés.",
+            "Ticket de caisse, écran Correspondances : une coche dans chaque case, à gauche pour garder mon nom, à droite pour garder le nom du ticket (l’une ou l’autre ; sans coche, ce n’est pas le même produit). Les noms restent modifiables pendant le choix. Le prix, le magasin et la date du ticket vont toujours dans la Description. PC pareil.",
+            "Scan des codes-barres : une seule demande par scan à Open Food Facts (qui couvre aussi beauté, animaux et objets) au lieu de quatre, pour ne plus être bloqué par le serveur ; nouvel essai automatique s’il est saturé.",
+            "Les produits connus sans nom français sont proposés (autre nom, sinon la marque) au lieu d’être ignorés ; UPCitemdb n’est interrogé que si Open Food Facts ne trouve rien.",
+            "Chaque base dit la vraie raison : inconnu, fiche sans nom, serveur saturé, pas de réseau ; bouton Réessayer si les bases n’ont pas répondu.",
+            "Caméra plus nette, lecture au centre de l’image, un code n’est gardé qu’après 2 lectures identiques ; les petits codes UPC-E sont reconnus. Sur PC, même recherche.",
+            "Glisser : la ligne ne dépasse plus du tout le bord ; la première ne monte pas, la dernière ne descend pas.",
+        ),
         "2.7.10" to listOf(
             "Notes : gras, italique, souligné, barré et surligné marchent comme dans Word. Sans sélection, le bouton s’applique à ce que vous tapez ensuite et un 2e appui l’arrête ; avec une sélection, il met ou retire la mise en forme.",
             "Cases à cocher comme dans Google Keep : une case cochée descend sous les autres, décochée elle remonte. Elles se cochent aussi directement sur l’aperçu de la page Notes.",
