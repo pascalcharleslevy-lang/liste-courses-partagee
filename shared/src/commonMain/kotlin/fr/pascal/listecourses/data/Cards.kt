@@ -297,6 +297,18 @@ object Cards {
 
     fun sameStore(a: String, b: String) = a.isNotBlank() && norm(a) == norm(b)
 
+    /**
+     * Recherche dans Mes cartes (Pascal 2026-12-12) : le magasin contient le texte (majuscules et accents ignorés)
+     * ou le numéro le contient (espaces ignorés). Le code de paiement n'est jamais cherché. Texte vide = toutes.
+     */
+    fun matches(c: LoyaltyCard, query: String): Boolean {
+        val q = Categories.normalize(query)
+        if (q.isEmpty()) return true
+        if (Categories.normalize(c.store).contains(q)) return true
+        val qd = q.filterNot { it.isWhitespace() }
+        return qd.isNotEmpty() && c.code.filterNot { it.isWhitespace() }.lowercase().contains(qd)
+    }
+
     /** Cartes de ce téléphone pour ce magasin. */
     fun forStore(store: String, all: List<LoyaltyCard> = _cards.value): List<LoyaltyCard> =
         if (store.isBlank()) emptyList() else all.filter { sameStore(it.store, store) }

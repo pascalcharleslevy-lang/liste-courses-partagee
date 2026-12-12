@@ -524,3 +524,7 @@ aside .hbar .badge { position: absolute; top: 4px; left: calc(50% + 8px); font-s
 .mpage .q { background: #fff; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
 .mpage .q form { display: flex; gap: 8px; }
 .mpage .q form input { flex: 1; }
+.chit { background: #FFE58A; color: #1b1f2a; border-radius: 3px; padding: 0 1px; }
+/* champ de recherche de Mes cartes (dans .dlg.wallet) : en ligne, sans la croix native du navigateur */
+.dlg .nsearch { flex-direction: row; align-items: center; font-size: 16px; color: inherit; }
+.nsearch input::-webkit-search-cancel-button { display: none; }
