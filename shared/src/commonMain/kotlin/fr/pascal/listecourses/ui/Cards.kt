@@ -21,6 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -367,10 +372,13 @@ fun CardShowScreen(cardId: String, onClose: () -> Unit) {
     }
 }
 
-/** Portefeuille « Mes cartes » (bouton de l'écran Listes, sans ouvrir de liste). */
+/**
+ * Portefeuille « Mes cartes » : page de l'écran principal (2.7.11), avec le haut commun [top] (on lui passe les boutons
+ * de droite) et la barre du bas [bottom] ; la fiche d'une carte et le scanner restent des pages plein écran.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
+fun CardsScreen(onShow: (String) -> Unit, top: @Composable (@Composable RowScope.() -> Unit) -> Unit, bottom: @Composable () -> Unit) {
     val platform = LocalPlatform.current
     val cards by Cards.cards.collectAsState()
     var editing by remember { mutableStateOf<Pair<LoyaltyCard, Boolean>?>(null) } // (carte, nouvelle)
@@ -433,12 +441,15 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
     }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        Column(Modifier.fillMaxSize().imePadding()) {
             val sel = picking
             if (sel != null) {
                 SystemBack { picking = null }
-                ScreenTop("Cartes à partager", { picking = null }, close = true)
-            } else ScreenTop("Mes cartes", onClose) {
+                Box(Modifier.background(Color.White).windowInsetsPadding(WindowInsets.statusBars)) {
+                    ScreenTop("Cartes à partager", { picking = null }, close = true)
+                }
+            } else top {
                 if (cards.isNotEmpty()) IconButton(onClick = { picking = emptySet(); withPay = false }, modifier = Modifier.size(RowBtn)) {
                     Icon(Icons.Filled.Share, "Partager des cartes", tint = CartBlue)
                 }
@@ -503,6 +514,7 @@ fun CardsScreen(onClose: () -> Unit, onShow: (String) -> Unit) {
                     Text(if (n == 0) "Partager" else "Partager $n carte" + if (n > 1) "s" else "", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                 }
             }
+            if (!imeOpen) bottom()
         }
     }
     editing?.let { (c, n) -> CardEditDialog(c, n, imported.takeIf { n }, onSaved = onSaved) { editing = null; imported = null } }

@@ -267,12 +267,19 @@
     if (!ls.some(l => l.id === ui.cur)) ui.cur = (ls.find(l => !l.isNote) || ls[0] || {}).id || null;
     // une note s'ouvre en fiche (fenêtre) : au centre, la page Notes, sauf pour la partager
     if (!ui.notes && curList() && curList().isNote && ui.tab !== "share") ui.notes = true;
-    const st = ui.notes ? null : curList();
+    const st = ui.notes || (ui.page && ui.page !== "lists") ? null : curList();
     const y = window.scrollY;
     // la recherche dans les notes garde le curseur malgré le rafraîchissement
-    const a = document.activeElement, keep = a && a.id === "nq" ? [a.selectionStart, a.selectionEnd] : null;
-    app.innerHTML = `<div class="shell">${sidebar(ls, st)}<main>${ui.notes ? notesView(ls) : st ? mainView(st) : `<div class="empty">Aucune liste. Créez-en une avec « + Nouvelle liste », ou attendez celles du téléphone.</div>`}</main></div>`;
-    if (keep) { const q = document.getElementById("nq"); if (q) { q.focus(); q.setSelectionRange(keep[0], keep[1]); } }
+    // (2.7.11 : aussi les champs de la page Messagerie, avec leur texte)
+    const a = document.activeElement, keepId = a && (a.id === "nq" || (a.id || "").startsWith("mq")) ? a.id : null,
+      keep = keepId ? [a.selectionStart, a.selectionEnd, a.value] : null;
+    // 2.7.11 (Pascal) : Mes cartes et Messagerie sont des pages de l'écran principal (icônes en bas de la colonne), plus des fenêtres
+    const page = ui.page || "lists";
+    app.innerHTML = `<div class="shell">${sidebar(ls, st)}<main>${page === "cards" ? `<div id="wallet" class="wpage"></div>` : page === "msg" ? msgPage(ls)
+      : ui.notes ? notesView(ls) : st ? mainView(st) : `<div class="empty">Aucune liste. Créez-en une avec « + Nouvelle liste », ou attendez celles du téléphone.</div>`}</main></div>`;
+    if (page === "cards") drawWallet();
+    if (page === "msg") app.querySelectorAll(".mform input").forEach(capInput);
+    if (keep) { const q = document.getElementById(keepId); if (q) { q.value = keep[2]; q.focus(); q.setSelectionRange(keep[0], keep[1]); } }
     // 2.7.4 : le haut de la page (jusqu'à « + Ajouter ») reste fixe sous la barre du titre
     const hd = app.querySelector("main header.top"); if (hd) app.querySelector("main").style.setProperty("--hh", hd.offsetHeight + "px");
     window.scrollTo(0, y);
@@ -294,11 +301,9 @@
     const unreadAll = ls.reduce((a, l) => a + LU.unread(l).length, 0);
     const fk = firstKind(), order = [fk, ...KINDS.map(k => k[0]).filter(k => k !== fk)];
     const L = lay(), all = arranged(ls);
-    // haut comme l'écran Listes du téléphone : logo (À propos), ListUp, Mes cartes, messagerie
+    // haut comme l'écran Listes du téléphone : logo (À propos), ListUp ; Mes cartes et Messagerie dans la barre du bas (2.7.11)
     let html = `<aside>
-      <div class="head"><button class="logo-btn" data-act="about" aria-label="À propos de ListUp"><img src="logo.png" alt=""></button><b>ListUp</b>
-        <button class="icon-btn" style="margin-left:auto" data-act="cards" aria-label="Mes cartes de fidélité" title="Mes cartes">${ic("card", BLUE)}</button>
-        <button class="icon-btn" data-act="allmsg" aria-label="Messages de toutes les listes">${ic("msg", BLUE)}${unreadAll ? `<span class="badge">${unreadAll}</span>` : ""}</button></div>
+      <div class="head"><button class="logo-btn" data-act="about" aria-label="À propos de ListUp"><img src="logo.png" alt=""></button><b>ListUp</b></div>
       ${fk === "note" ? `<button class="btn-grad tall" data-act="newnote">+ Note</button>` : `<button class="btn-grad tall" data-act="newlist">+ ${{ todo: "To do list", action: "Action list" }[fk] || "Shopping list"}</button>`}
       <div style="display:flex;gap:8px"><div class="seg">
         ${KINDS.map(([k, i, l]) => `<button class="${fk === k ? "on" : ""}" data-act="order" data-v="${k}" title="${l} en premier" aria-label="${l} en premier">${ic(i, fk === k ? "#fff" : BLUE, 20)}</button>`).join("")}</div></div>`;
@@ -340,7 +345,11 @@
           ${shut ? "" : `<div class="gin">${inside.map(lrowK).join("")}</div>`}</div>`;
       }
     }
-    html += `<div class="foot"><span>PC relié au téléphone de ${esc(S().ident.name)}</span><button data-act="unlink">Délier ce PC</button></div></aside>`;
+    html += `<div class="foot"><span>PC relié au téléphone de ${esc(S().ident.name)}</span><button data-act="unlink">Délier ce PC</button></div>`;
+    // 2.7.11 : barre du bas comme sur le téléphone (sans PC) : Listes, Mes cartes, Messagerie ; page active sur pastille bleu léger
+    const pg = ui.page || "lists";
+    html += `<nav class="hbar">${[["lists", "folder", "Listes"], ["cards", "card", "Mes cartes de fidélité"], ["msg", "msg", "Messagerie de toutes les listes"]].map(([k, i, t]) =>
+      `<button class="${pg === k ? "on" : ""}" data-act="page" data-v="${k}" title="${t}" aria-label="${t}"><span>${ic(i, pg === k ? BLUE : "#5b6276")}</span>${k === "msg" && unreadAll ? `<i class="badge">${unreadAll}</i>` : ""}</button>`).join("")}</nav></aside>`;
     return html;
   }
   // ---------- couleurs (2.6.8) : bord foncé + intérieur pâle, propres au téléphone et à ses PC, jamais transmises
@@ -1080,6 +1089,41 @@
     });
   }
 
+  // ------------------------------------------------------------ page Messagerie (2.7.11, comme ConversationsPage du téléphone)
+  function msgPage(ls) {
+    const L = ui.msgList && S().lists[ui.msgList];
+    if (L) return msgConv(LU.state(L));
+    const me = S().ident.name, who = w => w === me ? "Vous" : w;
+    const rows = ls.filter(l => l.questions.length || l.members.some(m => m.active && m.name !== me)).map(l => {
+      const all = l.questions.flatMap(q => [q, ...q.answers]); const last = all.sort((a, b) => b.at - a.at)[0];
+      return { l, n: LU.unread(l).length, last };
+    }).sort((a, b) => b.n - a.n || ((b.last || {}).at || 0) - ((a.last || {}).at || 0));
+    return `<div class="mpage"><h2>Messagerie</h2>${rows.length ? rows.map(({ l, n, last }) =>
+      `<div class="cvrow ${n ? "u" : ""}" data-act="msgopen" data-id="${l.id}" role="button" tabindex="0"><span class="lic">${ic(KINDS.find(k => k[0] === l.kindKey)[1], BLUE, 22)}</span>
+        <span class="nm"><b>${esc(displayName(l))}</b><small>${last ? esc(who(last.who) + " : " + last.text) : "Aucun message"}</small></span>${n ? `<i class="cnt">${n}</i>` : ""}</div>`).join("")
+      : `<div class="muted">Aucune conversation. Les messages des listes partagées arrivent ici.</div>`}</div>`;
+  }
+  function msgConv(st) {
+    const unread = new Set(LU.unread(st).map(u => u[0]));
+    const when = t => new Date(t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const qs = st.questions.slice().sort((a, b) => b.at - a.at);
+    if (unread.size) setTimeout(() => LU.markSeen(st), 0); // seulement s'il y a du nouveau (markSeen redessine)
+    return `<div class="mpage"><button class="chip" data-act="msgall">${ic("msg", BLUE, 18)} Toutes les conversations</button><h2>${esc(displayName(st))}</h2>
+      <form class="mform" data-mq="" style="display:flex;gap:8px"><input type="text" id="mq" placeholder="Message à tous" style="flex:1"><button class="btn-grad">Envoyer</button></form>
+      ${qs.length ? "" : `<div class="muted">Aucun message.</div>`}
+      ${qs.map(q => { const it = q.item ? st.items.find(x => x.id === q.item) : null;
+        return `<div class="q"><div class="who">${unread.has(q.id) ? `<span class="new">● </span>` : ""}${esc(q.who)} · ${when(q.at)}${it ? " · " + esc(it.name) : ""}</div><div>${esc(q.text)}</div>
+        ${q.answers.map(a => `<div class="ans"><div class="who">${esc(a.who)} · ${when(a.at)}</div>${esc(a.text)}</div>`).join("")}
+        <form class="mform" data-mq="${q.id}"><input type="text" id="mq-${q.id}" placeholder="Répondre"><button class="btn-line">Répondre</button></form></div>`; }).join("")}</div>`;
+  }
+  app.addEventListener("submit", e => {
+    const f = e.target.closest(".mform"); if (!f) return;
+    e.preventDefault();
+    const inp = f.querySelector("input"), t = inp.value.trim(); if (!t || !ui.msgList) return;
+    if (f.dataset.mq) LU.answer(ui.msgList, f.dataset.mq, t); else LU.ask(ui.msgList, t, null);
+    inp.value = ""; inp.blur(); setTimeout(render, 100);
+  });
+
   let chatCtx = null;
   function chatDialog(listId, itemId) {
     chatCtx = { listId, itemId };
@@ -1430,11 +1474,13 @@
   }
 
   let wallet = null; // null = fermé ; {pick:Set|null, pay:bool, detail:id|null}
-  function walletView() { wallet = { pick: null, pay: false }; drawWallet(); }
+  function walletView() { wallet = { pick: null, pay: false }; ui.page = "cards"; saveUi(); render(); }
+  // 2.7.11 : Mes cartes = page de l'écran principal (partie droite), dessinée dans #wallet par render()
   function drawWallet() {
-    let el = document.getElementById("wallet");
-    if (!wallet) { if (el) el.remove(); return; }
-    if (!el) { el = document.createElement("div"); el.id = "wallet"; el.className = "veil top2"; document.body.appendChild(el); el.addEventListener("mousedown", e => { if (e.target === el) { wallet = null; drawWallet(); } }); el.addEventListener("click", walletClick); el.addEventListener("change", walletChange); }
+    const el = document.getElementById("wallet");
+    if (!el) return;
+    if (!wallet) wallet = { pick: null, pay: false };
+    if (!el.dataset.bound) { el.dataset.bound = "1"; el.addEventListener("click", walletClick); el.addEventListener("change", walletChange); }
     const cs = S().cards.list, sel = wallet.pick;
     const tile = c => { const on = !sel || sel.has(c.id), dom = cardDomain(c), sub = c.code ? "…" + esc(c.code.slice(-4)) : c.photo ? "Photo" : "";
       const btn = sel ? `<span class="chk">${on ? ic("check", BLUE, 16) : ""}</span>` : `<button class="ced" data-ed="${c.id}" aria-label="Détail de la carte ${esc(c.store)}">${ic("edit", lightC(c.color) ? "#1b1f2a" : "#fff", 16)}</button>`;
@@ -1449,7 +1495,7 @@
     const tiles = reg.length ? `<div class="csec">Utilisées régulièrement <span>${reg.length}</span></div>${grid(reg)}${oth.length ? `<button class="csec fold" data-w="fold">Autres <span>${oth.length}</span>${sel ? "" : ic(wallet.closed ? "chevr" : "down", BLUE, 20)}</button>${wallet.closed && !sel ? "" : grid(oth)}` : ""}` : grid(oth);
     const n = sel ? sel.size : 0;
     el.innerHTML = `<div class="dlg wallet" role="dialog" aria-modal="true">
-      <div class="dh">${sel ? `<button class="icon-del" data-w="cancel" aria-label="Annuler">${ic("x", "#5d6680", 24)}</button><h2 style="flex:1">Cartes à partager</h2>` : `<h2 style="flex:1">Mes cartes</h2>${cs.length ? `<button class="icon-btn" data-w="share" aria-label="Partager des cartes" title="Partager">${ic("sharei", BLUE)}</button>` : ""}<button class="icon-del" data-w="close" aria-label="Fermer">${ic("x", "#5d6680", 24)}</button>`}</div>
+      <div class="dh">${sel ? `<button class="icon-del" data-w="cancel" aria-label="Annuler">${ic("x", "#5d6680", 24)}</button><h2 style="flex:1">Cartes à partager</h2>` : `<h2 style="flex:1">Mes cartes</h2>${cs.length ? `<button class="icon-btn" data-w="share" aria-label="Partager des cartes" title="Partager">${ic("sharei", BLUE)}</button>` : ""}`}</div>
       ${cs.length ? tiles : `<div class="muted">Aucune carte.</div>`}
       ${sel ? `<div class="sel"><span>${n ? `${n} carte${n > 1 ? "s cochées" : " cochée"}` : "Aucune carte cochée"}</span><button class="lnk" data-w="all">${n === cs.length ? "Tout décocher" : "Tout cocher"}</button></div>
         ${cs.some(c => sel.has(c.id) && c.pay) ? `<label class="cb"><input type="checkbox" id="wpay" ${wallet.pay ? "checked" : ""}> Avec les codes de paiement</label>` : ""}
@@ -1467,7 +1513,6 @@
     const w = t.dataset.w;
     if (t.dataset.ed) { e.stopPropagation(); cardDetail(t.dataset.ed); return; }
     if (t.dataset.c && !w) { if (wallet.pick) { wallet.pick.has(t.dataset.c) ? wallet.pick.delete(t.dataset.c) : wallet.pick.add(t.dataset.c); drawWallet(); } else cardShow(t.dataset.c); return; }
-    if (w === "close") { wallet = null; drawWallet(); }
     if (w === "fold") { if (!wallet.pick) { wallet.closed = !wallet.closed; drawWallet(); } return; }
     if (w === "brand") { const f = S().cards.list.map(c => [c, brandFor(c)]).filter(([c, b]) => b && !c.brand); if (f.length) brandDialog(f); else toast("Rien de nouveau trouvé."); return; }
     if (w === "share") { wallet.pick = new Set(); wallet.pay = false; drawWallet(); }
@@ -1689,7 +1734,12 @@
     const el = e.target.closest("[data-act]"); if (!el) return;
     const act = el.dataset.act, id = el.dataset.id, v = el.dataset.v;
     const st = curList();
+    // 2.7.11 : ouvrir une liste ou les notes depuis la colonne ramène sur la page Listes
+    if (["open", "notes", "newlist", "newnote"].includes(act) && !e.target.closest(".more")) ui.page = "lists";
     switch (act) {
+      case "page": ui.page = v; ui.msgList = null; if (v === "cards") wallet = { pick: null, pay: false }; saveUi(); window.scrollTo(0, 0); render(); break;
+      case "msgopen": ui.msgList = id; saveUi(); window.scrollTo(0, 0); render(); break;
+      case "msgall": ui.msgList = null; saveUi(); render(); break;
       case "notes": ui.notes = true; saveUi(); render(); break;
       case "opennote": {
         if (e.target.closest(".more")) return;
@@ -1771,11 +1821,6 @@
           { label: "Couleur", dot: true, run: () => colorDialog(`Couleur du groupe « ${v} »`, LU.colOf(LU.colKey.group(v)), c => { LU.setCol(LU.colKey.group(v), c); render(); }) },
           { label: "Supprimer le groupe", red: true, run: () => deleteGroup(v) },
         ]);
-        break;
-      }
-      case "allmsg": {
-        const ls = lists().filter(l => l.questions.length).sort((a, b) => LU.unread(b).length - LU.unread(a).length);
-        menu(el, ls.length ? ls.map(l => { const n = LU.unread(l).length; return { label: displayName(l) + (n ? `  ·  ${n} non lu${n > 1 ? "s" : ""}` : ""), run: () => { ui.cur = l.id; saveUi(); render(); chatDialog(l.id, null); } }; }) : [{ label: "Aucun message pour l’instant", off: true }]);
         break;
       }
       case "tab": ui.tab = v; saveUi(); render(); break;
@@ -2194,5 +2239,4 @@
   render();
   LU.start();
   if (S() && S().ident) checkImport();
-  LU.on(() => { if (wallet && !document.querySelector(".veil.top2:not(#wallet)")) drawWallet(); });
 })();

@@ -62,11 +62,11 @@ private val Muted = Color(0xFF5D6680)
 val BlueGradient = Brush.linearGradient(listOf(Color(0xFF5B9BFF), Color(0xFF2A4BC8), Color(0xFF0B1F6E)))
 
 /**
- * Écran « Relier un PC » (bouton PC de l'écran Listes) : la marche à suivre, l'appareil photo pour scanner
+ * Page « Relier un PC » (icône PC de la barre du bas de l'écran principal) : la marche à suivre, l'appareil photo pour scanner
  * le QR code affiché par ListUp sur le PC, et la liste des PC déjà reliés (« Délier »).
  */
 @Composable
-fun PcScreen(onClose: () -> Unit) {
+fun PcScreen() {
     val platform = LocalPlatform.current
     val perm = platform.rememberCameraPermission()
     val pcs by PcLink.pcs.collectAsState()
@@ -78,11 +78,8 @@ fun PcScreen(onClose: () -> Unit) {
     LaunchedEffect(wrong) { if (wrong) { delay(2500); wrong = false } }
 
     Surface(Modifier.fillMaxSize(), color = Color(0xFFEEF1F8)) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Row(Modifier.fillMaxWidth().background(Color.White).height(64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose, modifier = Modifier.size(RowBtn)) { Icon(Icons.Filled.ArrowBack, "Retour", tint = Blue) }
-                Text("Relier un PC", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            }
+        // 2.7.11 : page de l'écran principal (haut « ListUp · Relier un PC » et barre du bas fournis par App)
+        Column(Modifier.fillMaxSize()) {
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
