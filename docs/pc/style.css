@@ -478,7 +478,7 @@ input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 1
 .menu .mdot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: -3px; margin-right: 8px; }
 
 /* 2.7.8 : écran Correspondances (ma liste | ticket) */
-.mhd, .mrow { display: grid; grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr); gap: 8px; align-items: stretch; }
+.mhd, .mrow { display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); gap: 8px; align-items: stretch; }
 .mhd { font: 700 13px Roboto, sans-serif; color: var(--blue, #2A4BC8); padding: 4px 2px 0; }
 .msec { font: 700 13px Roboto, sans-serif; color: #2A4BC8; margin: 8px 2px 0; }
 .msec.good { color: #2F9E44; }
@@ -499,3 +499,10 @@ input.code4 { font-size: 22px; letter-spacing: 8px; text-align: center; width: 1
 .mpick { display: flex; flex-direction: column; gap: 6px; }
 .mpick button { text-align: left; border: 1px solid #DDE2EC; background: #fff; border-radius: 10px; padding: 10px 12px; font: 15px Roboto, sans-serif; cursor: pointer; }
 .mpick button:hover { border-color: #2A4BC8; }
+.mcb.sm { width: 26px; height: 26px; border-radius: 7px; flex: none; }
+.mbox { display: flex; gap: 8px; align-items: flex-start; }
+.mbox > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mc.keep { border: 2px solid #2A4BC8; background: #F4F7FF; }
+.mrow.val .mc.keep { border-color: #2A4BC8; }
+.mc.lose input[type=text] { color: #8A92A6; font-weight: 400; }
+.mpr { white-space: nowrap; }
