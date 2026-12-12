@@ -118,6 +118,8 @@
   const isPair = r => !!r.it && !r.f && !!r.ln;
   const leftOnly = r => !!r.it && !r.f && !r.ln;
   const rightOnly = r => !!r.ln && (!r.it || !!r.f);
+  // 2.7.11 : nom gardé = côté coché (k « L » = le mien, sinon celui du ticket)
+  const kept = r => isPair(r) && r.k === "L" ? r.l : r.n;
   const rank = r => isPair(r) ? 1000 - (r.pr || 0) : leftOnly(r) ? 2000 : 3000;
   function matchRows(read, cart) {
     const pairs = [];
@@ -140,7 +142,7 @@
     return [gone, now];
   }
 
-  const api = { rows, parse, propose, priceNote, niceName, score, matchRows, rank, isPair, leftOnly, rightOnly, replacedNames };
+  const api = { rows, parse, propose, priceNote, niceName, score, matchRows, rank, kept, isPair, leftOnly, rightOnly, replacedNames };
   G.LUReceipt = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

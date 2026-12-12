@@ -105,6 +105,11 @@ class ReceiptTest {
         val m = Receipt.Match("t1", "11/12/2026", "Leclerc", 7.85, 3, rows.mapIndexed { i, x -> if (i == 0) x.copy(v = true, old = "Lait demi-écrémé", applied = "Lait demi écrémé Lactel", note = "n") else x }, listOf(Receipt.Line("REMISE", -0.5, "R")))
         val back = Receipt.matchOf("t1", fr.pascal.listecourses.json.JSONObject(Receipt.matchJson(m).toString()))
         assertEquals(m, back)
+        // 2.7.11 : nom gardé à gauche (le mien) ou à droite (ticket, par défaut)
+        val mine = rows[0].copy(keep = "L")
+        assertEquals("Lait demi-écrémé", mine.kept); assertEquals("Lait demi ecreme lactel", rows[0].kept)
+        val m2 = m.copy(rows = listOf(mine))
+        assertEquals(m2, Receipt.matchOf("t1", fr.pascal.listecourses.json.JSONObject(Receipt.matchJson(m2).toString())))
         val (gone, now) = Receipt.replacedNames(listOf(back))
         assertTrue(Categories.normalize("Lait demi-écrémé") in gone); assertTrue(Categories.normalize("Lait demi écrémé Lactel") in now)
     }

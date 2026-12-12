@@ -697,14 +697,14 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                     if (isNotes) TopCounter(allOfKind.count { Repo.noteUnread(it, notesRead) }, "à lire")
                 }
             }
-            fun row(l: ListState, move: (Int) -> Boolean): @Composable () -> kotlin.Unit = {
-                if (isNotes) NoteRow(l, noteCards, noteQuery.trim(), Repo.noteUnread(l, notesRead), drag, gap, layout, onOpen, flash = l.id in flash, cur = curOcc?.takeIf { it.note == l.id }, move = move)
-                else ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash, move = move)
+            fun row(l: ListState, can: (Int) -> Boolean, move: (Int) -> Boolean): @Composable () -> kotlin.Unit = {
+                if (isNotes) NoteRow(l, noteCards, noteQuery.trim(), Repo.noteUnread(l, notesRead), drag, gap, layout, onOpen, flash = l.id in flash, cur = curOcc?.takeIf { it.note == l.id }, can = can, move = move)
+                else ListRow(l, l.id == current?.id, drag, gap, layout, onOpen, flash = l.id in flash, can = can, move = move)
             }
             val loose = ofKind.filter { layout.groupOf[it.id] !in layout.groups }
             val looseIds = loose.map { it.id }
             items(loose, key = { it.id }) { l ->
-                val r = row(l) { d -> !searching && Repo.moveList(all, looseIds, l.id, d) }
+                val r = row(l, { d -> !searching && looseIds.indexOf(l.id) + d in looseIds.indices }) { d -> !searching && Repo.moveList(all, looseIds, l.id, d) }
                 r()
             }
             val groupsHere = layout.groups.filter { g -> ofKind.any { layout.groupOf[it.id] == g } }
@@ -722,7 +722,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                             DragHandle(gdrag, gk, "le groupe $g", gap, step = { d ->
                                 val j = groupsHere.indexOf(g) + d
                                 (groupsHere.getOrNull(j)?.let { gdrag.heights["$kind:$it"] } ?: 150) + gap
-                            }) { d -> Repo.moveGroup(g, groupsHere, d) }
+                            }, can = { d -> groupsHere.indexOf(g) + d in groupsHere.indices }) { d -> Repo.moveGroup(g, groupsHere, d) }
                             Row(
                                 Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).clickable { Repo.toggleGroup(g) }.padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -760,7 +760,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
                         // ou la dernière vers le bas la sort du groupe
                         if (!shut) inside.forEach { l -> key(l.id) {
                             Box(Modifier.padding(start = 24.dp)) {
-                                val r = row(l) { d ->
+                                val r = row(l, { !searching }) { d ->
                                     !searching && (Repo.moveList(all, ids, l.id, d) || run { Repo.setListGroup(l.id, null); freed(listOf(l.id)); drag.id = null; drag.y = 0f; false })
                                 }
                                 r()
@@ -840,7 +840,7 @@ private fun ListsScreen(lists: List<ListState>, current: ListState?, onOpen: (St
 @Composable
 private fun ListRow(
     l: ListState, on: Boolean, drag: DragState, gap: Float, layout: Repo.ListsLayout,
-    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, move: (Int) -> Boolean,
+    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, can: (Int) -> Boolean = { true }, move: (Int) -> Boolean,
 ) {
     val platform = LocalPlatform.current
     var menu by remember { mutableStateOf(false) }
@@ -856,7 +856,7 @@ private fun ListRow(
         modifier = Modifier.fillMaxWidth().dragRow(drag, l.id),
     ) {
         Row(Modifier.tintBar(tint), verticalAlignment = Alignment.CenterVertically) {
-            DragHandle(drag, l.id, nm, gap, move = move)
+            DragHandle(drag, l.id, nm, gap, can = can, move = move)
             val logo = !l.isTodo && Stores.find(l.store) != null
             Box(
                 // 2.7.9 (Pascal) : icône de type posée sur la couleur de la ligne, sans carré ; les logos gardent le leur
@@ -1073,6 +1073,8 @@ private class DragState {
     var id by mutableStateOf<String?>(null)
     var y by mutableStateOf(0f)
     val heights = mutableMapOf<String, Int>()
+    /** sens refusé pendant ce glisser (1 = bas, -1 = haut, 0 = aucun) : la ligne ne bouge plus de ce côté */
+    var blocked = 0
 }
 
 @Composable
@@ -1084,15 +1086,19 @@ private fun Modifier.dragRow(d: DragState, id: String): Modifier = this
     .graphicsLayer { translationY = if (d.id == id) d.y else 0f; shadowElevation = if (d.id == id) 12f else 0f }
 
 @Composable
-private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step: ((Int) -> Float)? = null, move: (Int) -> Boolean) {
+private fun DragHandle(
+    d: DragState, id: String, name: String, gap: Float, step: ((Int) -> Float)? = null,
+    can: ((Int) -> Boolean)? = null, move: (Int) -> Boolean,
+) {
     val mv by rememberUpdatedState(move)
     val st by rememberUpdatedState(step)
+    val cn by rememberUpdatedState(can)
     // la ligne peut changer de place dans l'écran (produit passé dans une autre catégorie) : fin du glisser
     DisposableEffect(id) { onDispose { if (d.id == id) { d.id = null; d.y = 0f } } }
     Box(
         Modifier.size(width = 32.dp, height = 48.dp).pointerInput(id) {
             detectDragGestures(
-                onDragStart = { d.id = id; d.y = 0f },
+                onDragStart = { d.id = id; d.y = 0f; d.blocked = 0 },
                 onDragEnd = { d.id = null; d.y = 0f },
                 onDragCancel = { d.id = null; d.y = 0f },
             ) { change, amount ->
@@ -1100,9 +1106,11 @@ private fun DragHandle(d: DragState, id: String, name: String, gap: Float, step:
                 d.y += amount.y
                 val down = st?.invoke(1) ?: ((d.heights[id] ?: 150) + gap)
                 val up = st?.invoke(-1) ?: ((d.heights[id] ?: 150) + gap)
-                // 2.7.9 (Pascal) : au bord (début ou fin de la section), la ligne s'arrête au lieu de suivre le doigt
-                if (d.y > down / 2) { if (mv(1)) d.y -= down else if (d.id == id) d.y = down / 2 }
-                else if (d.y < -up / 2) { if (mv(-1)) d.y += up else if (d.id == id) d.y = -up / 2 }
+                // 2.7.11 (Pascal) : première ligne = ne monte pas du tout, dernière = ne descend pas du tout (aucun décalage)
+                if (d.y > 0f && (d.blocked == 1 || cn?.invoke(1) == false)) d.y = 0f
+                if (d.y < 0f && (d.blocked == -1 || cn?.invoke(-1) == false)) d.y = 0f
+                if (d.y > down / 2) { if (mv(1)) { d.y -= down; d.blocked = 0 } else if (d.id == id) { d.y = 0f; d.blocked = 1 } }
+                else if (d.y < -up / 2) { if (mv(-1)) { d.y += up; d.blocked = 0 } else if (d.id == id) { d.y = 0f; d.blocked = -1 } }
             }
         },
         contentAlignment = Alignment.Center,
@@ -1637,7 +1645,7 @@ private fun CatList(
                         DragHandle(catDrag, cat, "la catégorie $cat", gap, step = { d ->
                             val sh = curShown; val j = sh.indexOf(cat) + d
                             (sh.getOrNull(j)?.let { catDrag.heights[it] } ?: 150) + gap
-                        }) { d -> Repo.moveShopCategory(cat, curShown, d) }
+                        }, can = { d -> curShown.indexOf(cat) + d in curShown.indices }) { d -> Repo.moveShopCategory(cat, curShown, d) }
                         Row(
                             Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                                 .background(if (newInside) NewBg else Color.Transparent)
@@ -1672,7 +1680,10 @@ private fun CatList(
                     if (!shut) xs.forEach { x -> key(x.id) {
                         Box(Modifier.fillMaxWidth().dragRow(drag, x.id)) {
                             row(x, {
-                                DragHandle(drag, x.id, x.name, gap) { d ->
+                                DragHandle(drag, x.id, x.name, gap, can = { d ->
+                                    // au bord de sa catégorie, le produit peut passer dans la voisine ; sinon tout en haut/bas : bloqué
+                                    xs.indexOfFirst { it.id == x.id } + d in xs.indices || curShown.indexOf(cat) + d in curShown.indices
+                                }) { d ->
                                     val l = cur
                                     Repo.moveShop(l.id, l.items, curRows.filter { Repo.categoryOf(it) == cat }, x.id, d) || run {
                                         // au bord de sa catégorie : le produit passe dans la catégorie voisine
@@ -2140,7 +2151,10 @@ private fun TodoScreen(list: ListState, status: Status, conflicts: List<Conflict
                 ItemCard(
                     isNew, tint = itemTint(list, x, colors),
                     handle = {
-                        DragHandle(drag, x.id, x.name, gap) { d ->
+                        DragHandle(drag, x.id, x.name, gap, can = { d ->
+                            val v = (if (sort == "date") xs.filter { it.due == x.due } else xs).map { it.id }
+                            v.indexOf(x.id) + (if (sort == "date" && flip) -d else d) in v.indices
+                        }) { d ->
                             val l = cur
                             if (sort == "date") Repo.move(l.id, l.items, xs.filter { it.due == x.due }, x.id, if (flip) -d else d)
                             else Repo.move(l.id, l.items, xs, x.id, d)
@@ -2764,7 +2778,7 @@ private fun noteBorn(l: ListState) =
 @Composable
 private fun NoteRow(
     l: ListState, cards: Boolean, query: String, unread: Boolean, drag: DragState, gap: Float, layout: Repo.ListsLayout,
-    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, cur: Occ? = null, move: (Int) -> Boolean,
+    onOpen: (String) -> kotlin.Unit, flash: Boolean = false, cur: Occ? = null, can: (Int) -> Boolean = { true }, move: (Int) -> Boolean,
 ) {
     val platform = LocalPlatform.current
     var menu by remember { mutableStateOf(false) }
@@ -2784,7 +2798,7 @@ private fun NoteRow(
     ) {
         Row(Modifier.tintBar(tint), verticalAlignment = if (cards) Alignment.Top else Alignment.CenterVertically) {
             Box(if (cards) Modifier.fillMaxHeight() else Modifier, contentAlignment = Alignment.Center) {
-                DragHandle(drag, l.id, nm, gap, move = move)
+                DragHandle(drag, l.id, nm, gap, can = can, move = move)
             }
             Column(
                 Modifier.weight(1f).then(if (cards) Modifier.fillMaxHeight() else Modifier).clickable { if (locked) dialog = "open" else onOpen(l.id) }

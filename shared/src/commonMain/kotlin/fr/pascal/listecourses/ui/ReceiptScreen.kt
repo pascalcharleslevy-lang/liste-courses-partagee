@@ -216,15 +216,18 @@ internal fun ReceiptPage(req: ReceiptReq, onClose: () -> Unit) {
     val order = rows.indices.sortedBy { Receipt.rank(rows[it]) }
     val todo = order.filter { !rows[it].v }
     val valid = order.filter { rows[it].v }
-    fun toggle(i: Int) {
+    /** 2.7.11 (choix B) : coche dans la case du nom gardé, [side] « L » ou « T » ; les 2 s'excluent ; décocher = pas le même produit. */
+    fun toggle(i: Int, side: String) {
         val r = rows[i]
+        val mine = r.on && (!r.pair || r.keep == side)
         when {
-            r.v -> rows[i] = r.copy(on = !r.on)
-            r.pair && r.on -> { // séparer la paire : mon produit seul, l'article du ticket seul (non coché)
-                rows[i] = r.copy(line = null, name = "", pr = 0, on = false)
+            !mine -> rows[i] = r.copy(on = true, keep = side)
+            r.v -> rows[i] = r.copy(on = false)
+            r.pair -> { // séparer la paire : mon produit seul, l'article du ticket seul (non coché)
+                rows[i] = r.copy(line = null, name = "", pr = 0, on = false, keep = "T")
                 rows.add(Receipt.MRow(line = r.line, name = r.name, on = false))
             }
-            r.line != null -> rows[i] = r.copy(on = !r.on)
+            else -> rows[i] = r.copy(on = false)
         }
     }
     Column(Modifier.fillMaxSize().background(Color(0xFFEEF1F8)).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
@@ -257,10 +260,10 @@ internal fun ReceiptPage(req: ReceiptReq, onClose: () -> Unit) {
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (todo.isNotEmpty()) item { Sec("À valider · du plus probable au moins probable", CartBlue) }
-            items(todo, key = { "t$it" }) { i -> MatchLine(rows[i], { rows[i] = it }, { toggle(i) }) { right -> picking = i to right } }
+            items(todo, key = { "t$it" }) { i -> MatchLine(rows[i], { rows[i] = it }, { side -> toggle(i, side) }) { right -> picking = i to right } }
             if (valid.isNotEmpty()) {
                 item { Sec("Déjà validées (${valid.size}) · décocher = annuler", Ok) }
-                items(valid, key = { "v$it" }) { i -> MatchLine(rows[i], { rows[i] = it }, { toggle(i) }) { right -> picking = i to right } }
+                items(valid, key = { "v$it" }) { i -> MatchLine(rows[i], { rows[i] = it }, { side -> toggle(i, side) }) { right -> picking = i to right } }
             }
             if (skipped.isNotEmpty() && !eq) {
                 item { Sec("Non pris en compte", Warn) }
@@ -316,56 +319,68 @@ private fun Sec(text: String, color: Color) =
 
 /** Une ligne : mon produit | case + probabilité | article du ticket. */
 @Composable
-private fun MatchLine(r: Receipt.MRow, onEdit: (Receipt.MRow) -> Unit, onToggle: () -> Unit, onPick: (right: Boolean) -> Unit) {
+private fun MatchLine(r: Receipt.MRow, onEdit: (Receipt.MRow) -> Unit, onToggle: (String) -> Unit, onPick: (right: Boolean) -> Unit) {
     val dim = !r.on && !r.leftOnly
+    val keepL = r.pair && r.on && r.keep == "L"
+    val keepT = r.on && r.line != null && !keepL
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).fillMaxSize()) {
-            if (r.item != null && !r.fresh) Cell(r.v, dim) {
-                EditText(r.left, { onEdit(r.copy(left = cap(it))) })
+            if (r.item != null && !r.fresh) Cell(r.v, dim, keep = keepL, lose = r.pair && r.on && !keepL) {
+                Row(verticalAlignment = Alignment.Top) {
+                    if (r.pair) { CheckBox(keepL, "Garder mon nom") { onToggle("L") }; Spacer(Modifier.width(6.dp)) }
+                    Box(Modifier.weight(1f)) { EditText(r.left, r.pair && r.on && !keepL) { onEdit(r.copy(left = cap(it))) } }
+                }
             } else if (r.fresh) Cell(r.v, dim) { Text("Nouveau produit", fontSize = 13.sp, color = Color(0xFF7A839A)) }
             else EmptyCell("Nouveau produit\n(choisir…)") { onPick(false) }
         }
         Column(Modifier.width(MidW), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (r.line != null) {
-                val on = r.on
-                Box(
-                    Modifier.size(28.dp).clip(RoundedCornerShape(7.dp))
-                        .then(if (on) Modifier.background(Brush.linearGradient(listOf(Color(0xFF3D63E0), Color(0xFF1E3AA8)))) else Modifier.background(Color.White).border(2.dp, Color(0xFFAEB6C8), RoundedCornerShape(7.dp)))
-                        .clickable(onClickLabel = if (r.pair) "Même produit" else "Garder", onClick = onToggle),
-                    contentAlignment = Alignment.Center,
-                ) { if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
-                if (r.pair) {
-                    val c = when { r.pr >= 80 -> Ok; r.pr >= 50 -> Color(0xFFE8890C); else -> Color(0xFF9AA3B8) }
-                    Text("${r.pr} %", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(c).padding(horizontal = 4.dp))
-                }
+            if (r.pair) {
+                val c = when { r.pr >= 80 -> Ok; r.pr >= 50 -> Color(0xFFE8890C); else -> Color(0xFF9AA3B8) }
+                Text("${r.pr} %", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, softWrap = false, modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(c).padding(horizontal = 4.dp))
             }
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
             val l = r.line
-            if (l != null) Cell(r.v, dim) {
-                EditText(r.name, { onEdit(r.copy(name = cap(it))) })
-                Text((if (l.qty > 1) "${l.qty} × " else "") + eur(l.price), fontSize = 13.sp, color = Color(0xFF5D6680))
-                Text(l.raw, fontSize = 11.sp, color = Color(0xFF8A92A6), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (l != null) Cell(r.v, dim, keep = keepT && r.pair, lose = keepL) {
+                Row(verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        EditText(r.name, keepL) { onEdit(r.copy(name = cap(it))) }
+                        Text((if (l.qty > 1) "${l.qty} × " else "") + eur(l.price), fontSize = 13.sp, color = Color(0xFF5D6680))
+                        Text(l.raw, fontSize = 11.sp, color = Color(0xFF8A92A6), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    CheckBox(keepT, if (r.pair) "Garder le nom du ticket" else "Ajouter") { onToggle("T") }
+                }
             } else EmptyCell("Pas sur le ticket\n(choisir…)") { onPick(true) }
         }
     }
 }
 
 @Composable
-private fun Cell(valid: Boolean, dim: Boolean, content: @Composable () -> Unit) {
+private fun CheckBox(on: Boolean, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(26.dp).clip(RoundedCornerShape(7.dp))
+            .then(if (on) Modifier.background(Brush.linearGradient(listOf(Color(0xFF3D63E0), Color(0xFF1E3AA8)))) else Modifier.background(Color.White).border(2.dp, Color(0xFFAEB6C8), RoundedCornerShape(7.dp)))
+            .clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { if (on) Icon(Icons.Filled.Check, label, tint = Color.White, modifier = Modifier.size(18.dp)) }
+}
+
+@Composable
+private fun Cell(valid: Boolean, dim: Boolean, keep: Boolean = false, lose: Boolean = false, content: @Composable () -> Unit) {
     Column(
         Modifier.fillMaxSize().heightIn(min = 56.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (valid) Color(0xFFF1F7F2) else Color.White)
-            .border(1.dp, if (valid) Color(0xFFCFE6D4) else Color(0xFFDDE2EC), RoundedCornerShape(10.dp))
+            .background(if (valid) Color(0xFFF1F7F2) else if (keep) Color(0xFFF4F7FF) else Color.White)
+            .border(if (keep) 2.dp else 1.dp, if (keep) CartBlue else if (valid) Color(0xFFCFE6D4) else Color(0xFFDDE2EC), RoundedCornerShape(10.dp))
             .alpha(if (dim) 0.55f else 1f).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.Center,
     ) { content() }
 }
 
 @Composable
-private fun EditText(value: String, onChange: (String) -> Unit) {
+private fun EditText(value: String, grey: Boolean = false, onChange: (String) -> Unit) {
     BasicTextField(
-        value, onChange, textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1B1F2A)),
+        value, onChange, textStyle = TextStyle(fontSize = 16.sp, fontWeight = if (grey) FontWeight.Normal else FontWeight.SemiBold, color = if (grey) Color(0xFF8A92A6) else Color(0xFF1B1F2A)),
         keyboardOptions = CapKb, modifier = Modifier.fillMaxWidth(),
     )
 }
